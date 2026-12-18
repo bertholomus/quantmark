@@ -371,10 +371,11 @@
           workflow so private prompts match the exact domain structure of the public pack without ever leaking online.
         </div>
         <div class="alarm-step">
-          <div class="alarm-step-k">02 · BOOTSTRAP GAP TEST</div>
-          <strong>Private vs. public KL with 95% CIs.</strong> Every verified quant is checked for a statistically
-          significant gap between public and held-out KL, flagging <code>WATCH</code> or <code>ALARM</code> plus the
-          exact affected domains.
+          <div class="alarm-step-k">02 · FAMILY-NORMALIZED DiD</div>
+          <strong>Anchor-normalized private vs. public check.</strong> Every verified quant is compared against its
+          model family's highest-fidelity clean unhealed reference anchor via slice-stratified IVW log-ratio DiD with
+          Holm correction so intrinsic doc difficulty cancels out and only genuine overfitting flags
+          <code>WATCH</code> or <code>ALARM</code>.
         </div>
         <div class="alarm-step">
           <div class="alarm-step-k">03 · DIFFERENCE-IN-DIFFERENCES</div>

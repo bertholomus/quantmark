@@ -1183,7 +1183,7 @@
               <option value="cvar">Tail Risk (CVaR-5%)</option>
               <option value="long">Long-Context 32K KL</option>
               <option value="proc">Layer-2 Procedural KL</option>
-              <option value="bm">Benchmax Ratio</option>
+              <option value="bm">Benchmax DiD</option>
               <option value="name">Quant Name</option>
             </select>
             <button class="mobile-sort-dir" id="mobile-sort-dir" type="button" title="Toggle sort direction">ASC ▲</button>
@@ -1256,7 +1256,7 @@
                 <th class="sortable right" data-sort="cvar" aria-sort="none"><button class="th-btn" type="button" data-tip="cvar5">Tail Risk<span class="th-sub">CVaR-5% KL</span><span class="arrow"></span></button></th>
                 <th class="sortable right" data-sort="long" aria-sort="none"><button class="th-btn" type="button" data-tip="long_32k">Long Context<span class="th-sub">32K KL · position decay</span><span class="arrow"></span></button></th>
                 <th class="sortable right" data-sort="proc" aria-sort="none"><button class="th-btn" type="button" data-tip="l2_proc">L2 Procedural<span class="th-sub">fidelity · KL</span><span class="arrow"></span></button></th>
-                <th class="sortable center" data-sort="bm" aria-sort="none"><button class="th-btn" type="button" data-tip="benchmax">Benchmax<span class="th-sub">priv / pub KL</span><span class="arrow"></span></button></th>
+                <th class="sortable center" data-sort="bm" aria-sort="none"><button class="th-btn" type="button" data-tip="benchmax">Benchmax<span class="th-sub">DiD / priv:pub</span><span class="arrow"></span></button></th>
                 <th class="center"><span class="th-static">Actions</span></th>
               </tr>
             </thead>
@@ -1315,8 +1315,8 @@
         <article class="feat" id="m-benchmax">
           <div class="feat-k">05 · BENCHMAX</div>
           <h3>Overfitting verification</h3>
-          <p>Every quant is scored on public prompts and on an offline private vault. Benchmax tests the private-minus-public KL gap with bootstrap 95% confidence intervals; a significant gap (WATCH / ALARM) signals calibration overfitting to public data.</p>
-          <div class="feat-foot"><span class="feat-stat" data-stat="benchmax"></span><button class="link-btn" type="button" data-sort-goto="bm">Rank by Benchmax ratio</button></div>
+          <p>Every quant is scored on public prompts and on an offline private vault. Benchmax runs family-normalized paired Difference-in-Differences (IVW log-ratio DiD with Holm correction) against each model family's highest-fidelity clean unhealed reference anchor so intrinsic prompt difficulty cancels out and only genuine calibration overfitting triggers WATCH or ALARM.</p>
+          <div class="feat-foot"><span class="feat-stat" data-stat="benchmax"></span><button class="link-btn" type="button" data-sort-goto="bm">Rank by Benchmax DiD</button></div>
         </article>
         <article class="feat" id="m-proc">
           <div class="feat-k">06 · LAYER-2</div>
@@ -1639,19 +1639,19 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         h: "Higher Fidelity % / lower KL is better, and should closely track the primary 10-domain score."
       },
       benchmax: {
-        t: "Benchmax Overfitting Check",
-        b: "Compares KL on an offline private prompt vault against public prompts using bootstrap 95% confidence intervals to detect calibration overfitting.",
-        h: "OK (~1.00x) = generalizes honestly. WATCH or ALARM means public prompts look artificially better than unseen private text."
+        t: "Benchmax Overfitting Check (Family-Normalized DiD)",
+        b: "Runs slice-stratified IVW log-ratio Difference-in-Differences (DiD) with Holm correction on paired public vs offline private-vault prompts against each model family's highest-fidelity clean unhealed reference anchor (with Welch t + Holm fallback excluding n<5 strata when no family peer exists).",
+        h: "Cancels out intrinsic private-vs-public doc difficulty. OK (~0% DiD) = generalizes honestly; WATCH or ALARM = public prompts look artificially better than unseen private text."
       },
       benchmax_ratio: {
-        t: "Private / Public KL Ratio",
-        b: "Ratio of offline private-vault KL divided by public-prompt KL.",
-        h: "1.00x = identical fidelity on public and private data. Values well above 1.00x signal overfitting to public data."
+        t: "Raw Private / Public KL Ratio",
+        b: "Unadjusted ratio of offline private-vault KL divided by public-prompt KL. Can deviate from 1.00x when private and public docs differ in intrinsic difficulty; status is gated by family-normalized Benchmax DiD.",
+        h: "Shown for transparency alongside family-normalized DiD."
       },
       benchmax_gap: {
-        t: "Benchmax Relative Gap",
-        b: "Signed percentage gap: (private KL - public KL) / public KL.",
-        h: "Near 0% is ideal; positive values mean the quant degrades on unseen private text."
+        t: "Raw Private vs Public KL Gap",
+        b: "Unadjusted signed percentage gap: (private KL - public KL) / public KL before baseline anchor normalization.",
+        h: "Use Family DiD for apples-to-apples overfitting detection across intrinsic doc difficulty."
       },
       pareto: {
         t: "Pareto Frontier",
@@ -1990,7 +1990,11 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       if (key === "cvar") return s && isNum(s.cvar5_kl) ? Number(s.cvar5_kl) : null;
       if (key === "long") return s && isNum(s.long_32k_kl) ? Number(s.long_32k_kl) : null;
       if (key === "proc") return a.proc && isNum(a.proc.macro_all_kl) ? Number(a.proc.macro_all_kl) : null;
-      if (key === "bm") return s && isNum(s.benchmax_ratio) ? Number(s.benchmax_ratio) : null;
+      if (key === "bm") {
+        if (!s) return null;
+        if (isNum(s.benchmax_did_pct)) return Number(s.benchmax_did_pct);
+        return isNum(s.benchmax_ratio) ? (Number(s.benchmax_ratio) - 1.0) * 100.0 : null;
+      }
       return s && isNum(s.macro_all_kl) ? Number(s.macro_all_kl) : null;
     }
     function posDecayPct(s) {
@@ -2584,9 +2588,27 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
     }
     function bmCellHtml(s) {
       const st = s ? (s.benchmax_status || "N/A") : "N/A";
-      const ratio = s && isNum(s.benchmax_ratio) ? `<div class="cell-sub">${Number(s.benchmax_ratio).toFixed(2)}× priv/pub</div>` : "";
-      const tip = s && isNum(s.benchmax_gap_pct) ? ` title="Private-vault vs public KL gap ${fmtSignedPct(s.benchmax_gap_pct, 1)}"` : "";
-      return `<span class="bm-pill ${bmClass(st)}"${tip}>${esc(st)}</span>${ratio}`;
+      const hasDid = s && isNum(s.benchmax_did_pct);
+      const hasRatio = s && isNum(s.benchmax_ratio);
+      let sub = "";
+      if (hasDid && hasRatio) {
+        sub = `<div class="cell-sub">${fmtSignedPct(s.benchmax_did_pct, 1)} DiD · ${Number(s.benchmax_ratio).toFixed(2)}×</div>`;
+      } else if (hasDid) {
+        sub = `<div class="cell-sub">${fmtSignedPct(s.benchmax_did_pct, 1)} DiD</div>`;
+      } else if (hasRatio) {
+        sub = `<div class="cell-sub">${Number(s.benchmax_ratio).toFixed(2)}× priv/pub</div>`;
+      }
+      let tipTxt = "";
+      if (hasDid) {
+        const anc = s.benchmax_anchor_label || s.benchmax_anchor || "family anchor";
+        const kind = s.benchmax_is_anchor ? "Anchor cross-check DiD" : "Family-normalized DiD";
+        const rawPart = hasRatio ? ` (raw ${Number(s.benchmax_ratio).toFixed(2)}x priv/pub)` : "";
+        tipTxt = `${kind} ${fmtSignedPct(s.benchmax_did_pct, 2)} vs ${anc}${rawPart}`;
+      } else if (s && isNum(s.benchmax_gap_pct)) {
+        tipTxt = `Private-vault vs public KL gap ${fmtSignedPct(s.benchmax_gap_pct, 1)}`;
+      }
+      const tip = tipTxt ? ` title="${esc(tipTxt)}"` : "";
+      return `<span class="bm-pill ${bmClass(st)}"${tip}>${esc(st)}</span>${sub}`;
     }
     function renderTable() {
       updateSortIndicators();
@@ -2707,7 +2729,9 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         const scCls = s ? fmtScoreClass(s.macro_all_kl) : "";
         const topCls = idx === 0 ? "top-1" : (idx === 1 ? "top-2" : (idx === 2 ? "top-3" : ""));
         const st = s ? (s.benchmax_status || "N/A") : "N/A";
-        const bmTxt = s && isNum(s.benchmax_ratio) ? `${esc(st)} ${Number(s.benchmax_ratio).toFixed(2)}×` : esc(st);
+        const bmTxt = s && isNum(s.benchmax_did_pct)
+          ? `${esc(st)} ${fmtSignedPct(s.benchmax_did_pct, 1)} DiD`
+          : (s && isNum(s.benchmax_ratio) ? `${esc(st)} ${Number(s.benchmax_ratio).toFixed(2)}×` : esc(st));
         const mHead = (groupByTier && ri.start)
           ? `<div class="m-tier-head tier-${t.id}"><span>Tier ${esc(t.code)} · ${esc(t.name)}</span><span class="m-tier-rng">${esc(t.range)} fidelity · ${ri.span}</span></div>`
           : "";
@@ -3378,7 +3402,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         box("Tail CVaR-5%", s && isNum(s.cvar5_kl) ? fmtKl(s.cvar5_kl) : "-", "cvar5"),
         box("32K KL", s && isNum(s.long_32k_kl) ? fmtKl(s.long_32k_kl) : "-", "long_32k"),
         box("L2 Proc", arm.proc && isNum(arm.proc.fidelity_pct) ? fmtFid(arm.proc.fidelity_pct) : "-", "l2_proc"),
-        box("Benchmax", `<span class="${bmClass(st)}">${esc(st)}</span>${s && isNum(s.benchmax_ratio) ? ` ${Number(s.benchmax_ratio).toFixed(2)}×` : ""}`, "benchmax"),
+        box("Benchmax", `<span class="${bmClass(st)}">${esc(st)}</span>${s && isNum(s.benchmax_did_pct) ? ` ${fmtSignedPct(s.benchmax_did_pct, 1)}` : (s && isNum(s.benchmax_ratio) ? ` ${Number(s.benchmax_ratio).toFixed(2)}×` : "")}`, "benchmax", s && isNum(s.benchmax_did_pct) && isNum(s.benchmax_ratio) ? `DiD · raw ${Number(s.benchmax_ratio).toFixed(2)}×` : ""),
       ].join("");
 
       document.querySelectorAll(".dtab").forEach(b => {
@@ -3516,12 +3540,17 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       const flaggedTxt = flagged.length
         ? flagged.map(f => esc(typeof f === "string" ? (DOMAIN_LABELS[f] || f) : (f.label || f.domain || JSON.stringify(f)))).join(", ")
         : "None";
+      const hasDid = isNum(s.benchmax_did_pct);
+      const ancName = s.benchmax_anchor_label || s.benchmax_anchor || "";
+      const didSub = hasDid
+        ? `${s.benchmax_is_anchor ? "anchor cross-check vs " : "vs "}${ancName}${isNum(s.benchmax_did_p) ? ` (p=${Number(s.benchmax_did_p).toFixed(3)})` : ""}`
+        : "single-arm Welch + Holm fallback";
       const bm = `
         <div class="sub-h" data-tip="benchmax" tabindex="0">Benchmax Overfitting Check</div>
         <div class="kv-grid kv-3">
-          ${kv("Status", `<span class="bm-pill ${bmClass(st)}">${esc(st)}</span>`, null, "benchmax")}
-          ${kv("Private / public KL", isNum(s.benchmax_ratio) ? Number(s.benchmax_ratio).toFixed(4) + "×" : "-", "1.00× = no gap", "benchmax_ratio")}
-          ${kv("Gap", isNum(s.benchmax_gap_pct) ? fmtSignedPct(s.benchmax_gap_pct, 2) : "-", "private vs public, relative", "benchmax_gap")}
+          ${kv("Status", `<span class="bm-pill ${bmClass(st)}">${esc(st)}</span>`, hasDid ? "family-normalized paired DiD" : "single-arm Welch + Holm", "benchmax")}
+          ${kv("Family DiD", hasDid ? fmtSignedPct(s.benchmax_did_pct, 2) : "-", didSub, "benchmax_did")}
+          ${kv("Raw priv / pub KL", isNum(s.benchmax_ratio) ? Number(s.benchmax_ratio).toFixed(4) + "×" : "-", isNum(s.benchmax_gap_pct) ? `raw gap ${fmtSignedPct(s.benchmax_gap_pct, 2)}` : "unadjusted raw ratio", "benchmax_ratio")}
         </div>
         ${kv("Flagged domains", flaggedTxt, null, "priv_vs_pub")}`;
 
@@ -3676,7 +3705,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         ["Tail CVaR-5% KL", "cvar5", x => x.s && isNum(x.s.cvar5_kl) ? fmtKl(x.s.cvar5_kl) : "-"],
         ["32K long-context KL", "long_32k", x => x.s && isNum(x.s.long_32k_kl) ? fmtKl(x.s.long_32k_kl) : "-"],
         ["L2 procedural fidelity", "l2_proc", x => x.a.proc && isNum(x.a.proc.fidelity_pct) ? fmtFid(x.a.proc.fidelity_pct) : "-"],
-        ["Benchmax ratio", "benchmax_ratio", x => x.s && isNum(x.s.benchmax_ratio) ? `${Number(x.s.benchmax_ratio).toFixed(2)}× <span class="${bmClass(x.s.benchmax_status)}">${esc(x.s.benchmax_status || "")}</span>` : `<span class="bm-na">${esc((x.s && x.s.benchmax_status) || "N/A")}</span>`],
+        ["Benchmax DiD / raw", "benchmax", x => x.s && isNum(x.s.benchmax_did_pct) ? `${fmtSignedPct(x.s.benchmax_did_pct, 2)} <span class="${bmClass(x.s.benchmax_status)}">${esc(x.s.benchmax_status || "")}</span>${isNum(x.s.benchmax_ratio) ? ` (${Number(x.s.benchmax_ratio).toFixed(2)}×)` : ""}` : (x.s && isNum(x.s.benchmax_ratio) ? `${Number(x.s.benchmax_ratio).toFixed(2)}× <span class="${bmClass(x.s.benchmax_status)}">${esc(x.s.benchmax_status || "")}</span>` : `<span class="bm-na">${esc((x.s && x.s.benchmax_status) || "N/A")}</span>`)],
         ["Top-1 match", "top1_match", x => top1(x.a)],
       ];
       const A = { a: arm, s }, B = { a: peer, s: pp };
@@ -3816,7 +3845,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
           <div class="kv-item"><div class="kv-k" data-tip="flip_regret" tabindex="0">FlipRegret</div><div class="kv-v">${s && s.flip_regret != null ? fmtNum(s.flip_regret, 5) : "-"}</div></div>
           <div class="kv-item"><div class="kv-k" data-tip="nkl_control" tabindex="0">NKL / ControlKL</div><div class="kv-v">${s && s.nkl != null ? (Number(s.nkl) * 100).toFixed(2) + "%" : "-"} / ${s && s.control_kl != null ? fmtNum(s.control_kl, 5) : "-"}</div></div>
           <div class="kv-item"><div class="kv-k" data-tip="beta_ctx" tabindex="0">&beta;_ctx Drift</div><div class="kv-v">${betaCtxHtml}</div></div>
-          <div class="kv-item"><div class="kv-k" data-tip="benchmax" tabindex="0">Benchmax Verification</div><div class="kv-v"><span class="${bmClass(s ? s.benchmax_status : "N/A")}">${esc(s ? s.benchmax_status : "N/A")}</span>${s && s.benchmax_ratio != null ? " (ratio " + esc(s.benchmax_ratio) + "x)" : ""}</div></div>
+          <div class="kv-item"><div class="kv-k" data-tip="benchmax" tabindex="0">Benchmax Verification</div><div class="kv-v"><span class="${bmClass(s ? s.benchmax_status : "N/A")}">${esc(s ? s.benchmax_status : "N/A")}</span>${s && isNum(s.benchmax_did_pct) ? " (DiD " + esc(fmtSignedPct(s.benchmax_did_pct, 2)) + (s.benchmax_anchor_label ? " vs " + esc(s.benchmax_anchor_label) : "") + (s.benchmax_ratio != null ? ", raw " + esc(s.benchmax_ratio) + "x" : "") + ")" : (s && s.benchmax_ratio != null ? " (ratio " + esc(s.benchmax_ratio) + "x)" : "")}</div></div>
         </div>
 
         ${posHtml ? `<div class="sub-h" data-tip="pos_buckets" tabindex="0">Context Position Scaling</div><div class="kv-grid">${posHtml}</div>` : ""}
