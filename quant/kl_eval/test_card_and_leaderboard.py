@@ -751,7 +751,9 @@ def test_leaderboard_model_picker_teacher_explainer_filters_and_top10_ux(tmp_pat
         'id="view-group"',
         'id="submit-modal"',
         "DEFAULT_TOP_N = 15",
-        'data-xmetric="gib"',
+        'data-xmetric="vram" aria-pressed="true"',
+        'data-xmetric="total"',
+        'data-xmetric="bpw"',
         'data-ymetric="fidelity"',
     ):
         assert token in html_text, f"Missing redesigned UX element: {token}"

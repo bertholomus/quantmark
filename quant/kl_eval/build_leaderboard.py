@@ -5179,7 +5179,7 @@ def build_index_html(public: bool = False) -> str:
         if public
         else """  <div class="priv-banner" role="alert">
     <div class="wrap priv-row">
-      <span class="priv-pill">PRIVATE INTERNAL PREVIEW</span>
+      <span class="priv-pill">LOCAL PREVIEW</span>
       <span>DO NOT PUBLISH - Preview build containing unverified / internal arms.</span>
     </div>
   </div>
