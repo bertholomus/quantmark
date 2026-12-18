@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>About QuantMark · Kindling AI</title>
+  <meta name="description" content="Why we built QuantMark: an unbiased, apples-to-apples quantization benchmark with a turnkey held-out Benchmax alarm bell for the open-source community.">
+  <meta name="theme-color" content="#0A0908">
+  <link rel="icon" type="image/svg+xml" href="./assets/kindling-favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --canvas: #0A0908;
+      --surface-0: #100E0C;
+      --surface-1: #161310;
+      --surface-2: #1E1A15;
+      --surface-3: #27221B;
+      --line: #29231C;
+      --line-strong: #3C342B;
+      --line-ignited: rgba(255, 107, 26, 0.55);
+      --white-hot: #FFF8F0;
+      --paper: #EAE2D7;
+      --muted: #A39A8C;
+      --dim: #736B60;
+      --ember: #FF6B1A;
+      --amber: #FFC24A;
+      --gold: #EAB531;
+      --good: #6EE7A0;
+      --good-bg: rgba(110, 231, 160, 0.10);
+      --warn: #FFC24A;
+      --warn-bg: rgba(255, 194, 74, 0.11);
+      --bad: #F87171;
+      --bad-bg: rgba(248, 113, 113, 0.12);
+      --ink: #120F0B;
+      --font-display: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      --radius: 14px;
+      --radius-sm: 10px;
+      --max-w: 1120px;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      color: var(--paper);
+      font-family: var(--font-display);
+      font-size: 15.5px;
+      line-height: 1.6;
+      background:
+        radial-gradient(960px 440px at 82% -60px, rgba(255, 107, 26, 0.12), transparent 62%),
+        radial-gradient(640px 360px at 10% 10%, rgba(255, 194, 74, 0.05), transparent 60%),
+        var(--canvas);
+      min-height: 100vh;
+    }
+    a { color: var(--amber); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.88em;
+      background: var(--surface-3);
+      border: 1px solid var(--line);
+      padding: 1px 6px;
+      border-radius: 6px;
+      color: var(--white-hot);
+    }
+    .wrap { max-width: var(--max-w); margin: 0 auto; padding: 0 22px; }
+    .priv-banner {
+      background: linear-gradient(90deg, #7C1D13, #B91C1C);
+      color: #FFF8F0;
+      border-bottom: 1px solid rgba(255, 194, 74, 0.45);
+      font-size: 13px;
+    }
+    .priv-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; flex-wrap: wrap; }
+    .priv-pill {
+      font-family: var(--font-mono); font-size: 11px; font-weight: 700;
+      padding: 2px 8px; border-radius: 999px; background: rgba(10, 9, 8, 0.4);
+      border: 1px solid rgba(255, 194, 74, 0.55); letter-spacing: 0.06em;
+    }
+
+    /* Header (matches QuantMark leaderboard) */
+    .site-header {
+      position: sticky; top: 0; z-index: 40;
+      background: rgba(10, 9, 8, 0.88);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--line);
+    }
+    .header-row {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 16px; min-height: 60px; flex-wrap: wrap; padding: 8px 0;
+    }
+    .brand { display: inline-flex; align-items: center; gap: 12px; color: var(--white-hot); text-decoration: none; }
+    .brand:hover { text-decoration: none; }
+    .brand img { height: 28px; width: auto; display: block; }
+    .brand-sep { width: 1px; height: 20px; background: var(--line-strong); }
+    .brand-sub { font-size: 15px; font-weight: 600; color: var(--paper); letter-spacing: -0.01em; }
+    .nav { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; font-size: 13.5px; }
+    .nav a { color: var(--muted); font-weight: 500; text-decoration: none; }
+    .nav a:hover, .nav a.active { color: var(--white-hot); text-decoration: none; }
+    .nav a.active { color: var(--amber); font-weight: 600; }
+    .nav .nav-ext { font-size: 12.5px; color: var(--dim); }
+    .nav .nav-ext:hover { color: var(--paper); }
+    .nav .nav-cta {
+      border: 1px solid var(--line-ignited); background: rgba(255, 107, 26, 0.14); color: var(--amber);
+      padding: 6px 12px; border-radius: 8px; font-weight: 600;
+    }
+    .nav .nav-cta:hover { background: var(--ember); color: var(--ink); border-color: var(--ember); }
+
+    /* Hero */
+    .about-hero { padding: 42px 0 28px; border-bottom: 1px solid var(--line); }
+    .kicker {
+      display: inline-flex; align-items: center; gap: 8px;
+      font-family: var(--font-mono); font-size: 11.5px; font-weight: 600;
+      letter-spacing: 0.08em; text-transform: uppercase;
+      color: var(--amber); background: rgba(255, 107, 26, 0.10);
+      border: 1px solid rgba(255, 107, 26, 0.34);
+      padding: 4px 11px; border-radius: 999px;
+    }
+    .kicker-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ember); }
+    .about-hero h1 {
+      margin: 14px 0 12px;
+      font-size: clamp(30px, 4.4vw, 46px);
+      line-height: 1.08;
+      letter-spacing: -0.03em;
+      color: var(--white-hot);
+      max-width: 18ch;
+    }
+    .about-hero h1 .ember { color: var(--ember); }
+    .about-lede {
+      margin: 0;
+      font-size: 17px;
+      color: var(--muted);
+      max-width: 66ch;
+      line-height: 1.62;
+    }
+
+    /* Story section */
+    .story-section { padding: 34px 0 28px; }
+    .story-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(260px, 0.85fr);
+      gap: 24px;
+      align-items: start;
+    }
+    .story-card {
+      background: var(--surface-1);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 26px 28px;
+    }
+    .sec-kicker {
+      font-family: var(--font-mono); font-size: 11px; font-weight: 700;
+      letter-spacing: 0.09em; text-transform: uppercase; color: var(--amber);
+      margin-bottom: 8px;
+    }
+    .story-card h2 {
+      margin: 0 0 14px; font-size: 24px; line-height: 1.2; letter-spacing: -0.02em; color: var(--white-hot);
+    }
+    .story-card p { margin: 0 0 15px; color: var(--paper); font-size: 15.5px; line-height: 1.72; }
+    .story-card p:last-child { margin-bottom: 0; }
+    .story-sig {
+      margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line);
+      font-size: 13.5px; color: var(--muted);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .story-sig strong { color: var(--white-hot); }
+
+    /* Side highlight: Problems solved */
+    .principles-card {
+      background: linear-gradient(180deg, rgba(255, 107, 26, 0.08), var(--surface-1) 46%);
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius);
+      padding: 22px 22px;
+    }
+    .principles-card h3 { margin: 0 0 12px; font-size: 16px; color: var(--white-hot); }
+    .p-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+    .p-list li {
+      padding: 10px 12px; border-radius: var(--radius-sm);
+      background: rgba(16, 14, 12, 0.72); border: 1px solid var(--line);
+      font-size: 13.5px; color: var(--muted); line-height: 1.5;
+    }
+    .p-list strong { display: block; color: var(--white-hot); font-size: 13.5px; margin-bottom: 2px; }
+
+    /* Featured Benchmax Alarm Callout */
+    .alarm-card {
+      margin: 8px 0 30px;
+      padding: 24px 26px;
+      border-radius: var(--radius);
+      background:
+        radial-gradient(620px 240px at 96% 0%, rgba(255, 107, 26, 0.16), transparent 65%),
+        var(--surface-1);
+      border: 1px solid var(--line-ignited);
+      box-shadow: 0 18px 46px rgba(0, 0, 0, 0.36);
+    }
+    .alarm-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 10px; }
+    .alarm-badge {
+      display: inline-flex; align-items: center; gap: 7px;
+      font-family: var(--font-mono); font-size: 11px; font-weight: 700; letter-spacing: 0.06em;
+      text-transform: uppercase; color: var(--good); background: var(--good-bg);
+      border: 1px solid rgba(110, 231, 160, 0.35); padding: 4px 10px; border-radius: 999px;
+    }
+    .alarm-card h2 { margin: 6px 0 10px; font-size: 22px; color: var(--white-hot); letter-spacing: -0.02em; }
+    .alarm-card p { margin: 0 0 12px; color: var(--paper); font-size: 15px; max-width: 82ch; line-height: 1.66; }
+    .alarm-steps {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 16px;
+    }
+    .alarm-step {
+      background: rgba(16, 14, 12, 0.78); border: 1px solid var(--line); border-radius: var(--radius-sm);
+      padding: 13px 14px; font-size: 13.5px; color: var(--muted);
+    }
+    .alarm-step-k { font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--amber); margin-bottom: 4px; }
+    .alarm-step strong { color: var(--white-hot); }
+
+    /* Feature Grid */
+    .feat-sec { padding: 8px 0 38px; }
+    .feat-sec-head { margin-bottom: 18px; }
+    .feat-sec-head h2 { margin: 4px 0 6px; font-size: 24px; color: var(--white-hot); letter-spacing: -0.02em; }
+    .feat-sec-head p { margin: 0; color: var(--muted); font-size: 14.5px; max-width: 72ch; }
+    .feat-grid {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px;
+    }
+    .feat-card {
+      background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius);
+      padding: 18px 20px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .feat-k { font-family: var(--font-mono); font-size: 11px; font-weight: 700; letter-spacing: 0.07em; color: var(--amber); text-transform: uppercase; }
+    .feat-card h3 { margin: 0; font-size: 16.5px; color: var(--white-hot); }
+    .feat-card p { margin: 0; font-size: 14px; color: var(--muted); line-height: 1.58; }
+
+    /* CTA Bar */
+    .cta-box {
+      margin: 0 0 42px; padding: 22px 24px;
+      background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: var(--radius);
+      display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap;
+    }
+    .cta-box h2 { margin: 0 0 4px; font-size: 19px; color: var(--white-hot); }
+    .cta-box p { margin: 0; font-size: 14px; color: var(--muted); max-width: 58ch; }
+    .cta-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px; padding: 9px 15px; border-radius: 9px;
+      border: 1px solid var(--line-strong); background: var(--surface-3); color: var(--paper);
+      font-family: var(--font-display); font-size: 13.5px; font-weight: 600; text-decoration: none;
+    }
+    .btn:hover { border-color: var(--amber); color: var(--white-hot); text-decoration: none; }
+    .btn-primary { background: var(--ember); border-color: var(--ember); color: var(--ink); }
+    .btn-primary:hover { background: var(--amber); border-color: var(--amber); color: var(--ink); }
+
+    /* Footer */
+    .site-footer { border-top: 1px solid var(--line); padding: 20px 0 32px; color: var(--muted); font-size: 13px; }
+    .footer-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+    .footer-links { display: flex; flex-wrap: wrap; gap: 16px; }
+    .footer-links a { color: var(--muted); text-decoration: none; }
+    .footer-links a:hover { color: var(--amber); }
+
+    @media (max-width: 860px) {
+      .story-grid, .feat-grid, .alarm-steps { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 600px) {
+      .wrap { padding: 0 14px; }
+      .story-card, .alarm-card { padding: 20px 18px; }
+      .about-hero { padding: 28px 0 22px; }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="site-header">
+    <div class="wrap header-row">
+      <a class="brand" href="./index.html">
+        <img src="./assets/kindling-lockup-on-dark.svg" alt="Kindling AI" height="28">
+        <span class="brand-sep"></span>
+        <span class="brand-sub">QuantMark</span>
+      </a>
+      <nav class="nav" aria-label="Primary">
+        <a href="./index.html#leaderboard">Leaderboard</a>
+        <a href="./index.html#pareto-panel">Frontier</a>
+        <a href="./index.html#methodology">Methodology</a>
+        <a href="./about.html" class="active" aria-current="page">About</a>
+        <a class="nav-ext" href="https://kindlingai.github.io/businessmark/" target="_blank" rel="noopener">BusinessMark</a>
+        <a class="nav-ext" href="https://github.com/kindlingai/realmark" target="_blank" rel="noopener">RealMark</a>
+        <a class="nav-cta" href="https://github.com/kindlingai/quantmark" target="_blank" rel="noopener">GitHub Repo</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="about-hero">
+      <div class="kicker"><span class="kicker-dot"></span> About QuantMark · Open Quantization Benchmark</div>
+      <h1>Why we built <span class="ember">QuantMark.</span></h1>
+      <p class="about-lede">
+        QuantMark is an open, apples-to-apples benchmark for measuring how closely any quantized model matches its
+        unmodified native-precision teacher, built so the open-source community can test, compare, and understand quants
+        without guesswork.
+      </p>
+    </section>
+
+    <section class="story-section" aria-labelledby="story-title">
+      <div class="story-grid">
+        <article class="story-card">
+          <div class="sec-kicker">The Story</div>
+          <h2 id="story-title">Started as a way to check our own quants. Turned into an open platform.</h2>
+          <p>
+            To understand how our own quants actually compared to everyone else's, we had to measure all of them.
+            Once we started doing that seriously, we realized that measuring quants cleanly is a lot harder than it
+            looks. There are so many different ways people run evaluations, and so many different corpora used to score
+            them, that comparing two published charts rarely tells you what is actually going on.
+          </p>
+          <p>
+            On top of that, it is remarkably easy to accidentally calibrate or train a quant on the same data you later
+            use to measure it. When that happens, the quant looks great on paper even if it falls apart on real prompts.
+            And across the ecosystem, a lot of published numbers either look unrealistic or disagree so sharply with
+            each other that it is hard for anyone to know what is what.
+          </p>
+          <p>
+            So I built a completely unbiased, rigorous measurement suite to do true apples-to-apples comparisons against
+            the exact same unmodified teacher. Somewhere along the way, I found it was genuinely fun to study all the
+            quants being built across the community, measure them side by side, and see where each method shines or
+            breaks.
+          </p>
+          <p>
+            That is why I created QuantMark: to give the open-source community an open platform where anyone can measure
+            their quants fairly, inspect what happens across domains and long context, and understand them better.
+          </p>
+          <div class="story-sig">
+            <span><strong>Chuck</strong> · Kindling AI / Adapt AI Systems</span>
+            <span>Open-source · Apache-2.0</span>
+          </div>
+        </article>
+
+        <aside class="principles-card" aria-label="Core measurement principles">
+          <div class="sec-kicker">Why existing numbers clash</div>
+          <h3>Three traps QuantMark removes</h3>
+          <ul class="p-list">
+            <li>
+              <strong>Different datasets, different stories</strong>
+              WikiText-only perplexity hides regressions in coding, tool calling, multilingual text, and 32K context.
+            </li>
+            <li>
+              <strong>Accidental calibration overlap</strong>
+              If a quantizer's calibration mix overlaps the eval corpus, scores look artificially strong until real use.
+            </li>
+            <li>
+              <strong>Unpinned or mismatched baselines</strong>
+              Every quant of a model on QuantMark is measured against the exact same frozen teacher pack and pinned to its Hugging Face commit SHA.
+            </li>
+          </ul>
+        </aside>
+      </div>
+    </section>
+
+    <section class="alarm-card" aria-labelledby="benchmax-alarm-title">
+      <div class="alarm-head">
+        <div>
+          <div class="sec-kicker">Anti-Gaming Architecture</div>
+          <h2 id="benchmax-alarm-title">Turnkey Held-Out Corpus &amp; Benchmax Alarm Bell</h2>
+        </div>
+        <span class="alarm-badge">OK / WATCH / ALARM</span>
+      </div>
+      <p>
+        Any public benchmark eventually faces the temptation to optimize for the test set. QuantMark ships with a
+        turnkey workflow for building a private, offline held-out corpus that sits alongside the public evaluation pack
+        and acts as an automatic alarm bell. If anyone ever tries to benchmax a quant on QuantMark's public prompts
+        (intentionally or by accidental data overlap), the held-out split catches the divergence immediately so nobody
+        can game the leaderboard.
+      </p>
+      <div class="alarm-steps">
+        <div class="alarm-step">
+          <div class="alarm-step-k">01 · TURNKEY PRIVATE VAULT</div>
+          <strong>Built offline from the same pipeline.</strong> Generate and lock a held-out corpus with one turnkey
+          workflow so private prompts match the exact domain structure of the public pack without ever leaking online.
+        </div>
+        <div class="alarm-step">
+          <div class="alarm-step-k">02 · BOOTSTRAP GAP TEST</div>
+          <strong>Private vs. public KL with 95% CIs.</strong> Every verified quant is checked for a statistically
+          significant gap between public and held-out KL, flagging <code>WATCH</code> or <code>ALARM</code> plus the
+          exact affected domains.
+        </div>
+        <div class="alarm-step">
+          <div class="alarm-step-k">03 · DIFFERENCE-IN-DIFFERENCES</div>
+          <strong>Verified even on head-to-heads.</strong> Paired receipts run a Benchmax DiD check to confirm that a
+          quant's win over a rival holds equally on unseen private text, not just public prompts.
+        </div>
+      </div>
+    </section>
+
+    <section class="feat-sec" aria-labelledby="features-title">
+      <div class="feat-sec-head">
+        <div class="sec-kicker">What QuantMark Measures</div>
+        <h2 id="features-title">Built for deep inspection, not a single mystery number</h2>
+        <p>Every score on the leaderboard opens into a full deepdive teardown with hover definitions for every technical metric.</p>
+      </div>
+      <div class="feat-grid">
+        <article class="feat-card">
+          <div class="feat-k">01 · Exact Full-Vocab KL</div>
+          <h3>Token-for-token FP64 fidelity</h3>
+          <p>
+            Computes exact full-vocabulary KL divergence in FP64 against the unmodified native-precision teacher (BF16,
+            or native FP8/FP4 where released natively). Converts cleanly to <code>Fidelity % = 100 * exp(-KL)</code> and
+            visual tier bands (S / A / B / C / D).
+          </p>
+        </article>
+        <article class="feat-card">
+          <div class="feat-k">02 · 10 Domains</div>
+          <h3>6 core workloads + 4 held-out canaries</h3>
+          <p>
+            Unweighted Macro KL across Agentic, Code, Multilingual, Prose, RealMark sessions, and Reasoning, paired with
+            4 harder held-out canary domains (Legal, Literary, Scientific, Syslogs) that catch narrow calibration blind
+            spots.
+          </p>
+        </article>
+        <article class="feat-card">
+          <div class="feat-k">03 · Tail Risk</div>
+          <h3>CVaR-5%, Cliffs, Clean Run &amp; FlipRegret</h3>
+          <p>
+            Mean KL hides rare catastrophic tokens that break JSON, code syntax, or math. QuantMark tracks the worst 5%
+            of tokens (CVaR-5%), Cliff@1 and Cliff@2 rates, expected Clean Run length between cliffs, FlipRegret, and
+            Hard Flips where the teacher was &gt;50% confident.
+          </p>
+        </article>
+        <article class="feat-card">
+          <div class="feat-k">04 · Long Context</div>
+          <h3>32K long-context &amp; position decay</h3>
+          <p>
+            Measures a dedicated 32K long-context slice plus position buckets (<code>0-512</code>, <code>512-2K</code>,
+            <code>2K-8K</code>, <code>8K+</code>) and <code>beta_ctx</code> drift so you can see whether fidelity stays
+            flat or degrades deep in the context window.
+          </p>
+        </article>
+        <article class="feat-card">
+          <div class="feat-k">05 · Layer-2 Procedural</div>
+          <h3>Fresh seed-deterministic verification</h3>
+          <p>
+            Offline procedural generators synthesize brand-new agentic tool calls, code diffs, JSON/SQL queries, math
+            and logic problems, and long-context needles from a deterministic seed so nothing can be memorized.
+          </p>
+        </article>
+        <article class="feat-card">
+          <div class="feat-k">06 · Hardware &amp; Pareto</div>
+          <h3>Real VRAM + RAM footprints &amp; frontier picks</h3>
+          <p>
+            Separates GPU VRAM from System RAM offload (PLE / Engram tables), reports both Effective BPW and MoE Routed
+            BPW, plots the size-vs-quality Pareto frontier, and filters by real machine presets from 16 GiB GPUs to
+            multi-node unified-memory rigs.
+          </p>
+        </article>
+        <article class="feat-card">
+          <div class="feat-k">07 · Paired Receipts</div>
+          <h3>Side-by-side bootstrap 95% CIs</h3>
+          <p>
+            Compare any two quants of the same model row-for-row with paired bootstrap confidence intervals, per-domain
+            win counts, and shareable deep links plus @2x Retina PNG scorecards.
+          </p>
+        </article>
+        <article class="feat-card">
+          <div class="feat-k">08 · Open Community Packs</div>
+          <h3>Measure locally without a 400B teacher</h3>
+          <p>
+            Precomputed public teacher packs on Hugging Face let anyone score a locally served quant in minutes, verify
+            exact Hugging Face commit SHA provenance, and open a PR to join the leaderboard.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <section class="cta-box" aria-label="Explore QuantMark">
+      <div>
+        <h2>Explore the numbers or benchmark your own quant.</h2>
+        <p>Browse all verified models on the leaderboard, inspect the open-source CLI on GitHub, or pull a public teacher pack to score locally.</p>
+      </div>
+      <div class="cta-actions">
+        <a class="btn btn-primary" href="./index.html">Open Leaderboard</a>
+        <a class="btn" href="https://huggingface.co/datasets/kindlingai/quantmark-teacher-packs" target="_blank" rel="noopener">Public Teacher Packs</a>
+        <a class="btn" href="https://github.com/kindlingai/quantmark" target="_blank" rel="noopener">GitHub Repo</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-row">
+      <span>Kindling AI · QuantMark Open Quantization Benchmark (Apache-2.0 License)</span>
+      <div class="footer-links">
+        <a href="./index.html">Leaderboard</a>
+        <a href="./about.html">About</a>
+        <a href="https://github.com/kindlingai/quantmark" target="_blank" rel="noopener">kindlingai/quantmark</a>
+        <a href="https://github.com/kindlingai/businessmark" target="_blank" rel="noopener">kindlingai/businessmark</a>
+        <a href="https://github.com/kindlingai/realmark" target="_blank" rel="noopener">kindlingai/realmark</a>
+        <a href="https://huggingface.co/kindlingai" target="_blank" rel="noopener">Hugging Face</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
