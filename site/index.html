@@ -422,6 +422,63 @@
     .p-tip-v { color: var(--white-hot); font-family: var(--font-mono); font-size: 12px; text-align: right; white-space: nowrap; }
     .p-tip-hint { margin-top: 8px; color: var(--ember); font-size: 11.5px; font-weight: 600; }
     .p-tip-note { margin-top: 6px; color: var(--gold); font-size: 11.5px; }
+    /* Educational glossary hover tooltip (works on page + inside slide-over drawer) */
+    .g-tip {
+      position: fixed; left: 0; top: 0; z-index: 120; box-sizing: border-box; pointer-events: none;
+      width: max-content; max-width: min(336px, calc(100vw - 20px));
+      background: rgba(18, 15, 11, 0.97); backdrop-filter: blur(10px);
+      border: 1px solid var(--line-ignited); border-radius: 10px;
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 107, 26, 0.14);
+      padding: 10px 12px; color: var(--paper); font-family: var(--font-display);
+      font-size: 12.2px; line-height: 1.45; opacity: 0; transform: translateY(3px);
+      transition: opacity 0.11s ease, transform 0.11s ease;
+    }
+    .g-tip[hidden] { display: none; }
+    .g-tip.show { opacity: 1; transform: translateY(0); }
+    .g-tip-t { font-weight: 700; color: var(--amber); font-size: 12.5px; margin-bottom: 4px; letter-spacing: 0.01em; }
+    .g-tip-b { color: var(--paper); font-weight: 400; }
+    .g-tip-h { margin-top: 7px; padding-top: 6px; border-top: 1px solid var(--line); color: var(--gold); font-size: 11.4px; line-height: 1.4; }
+    .g-tip-h strong { color: var(--amber); font-weight: 600; }
+    .tip-hit {
+      text-decoration: underline dotted rgba(255, 194, 74, 0.44);
+      text-underline-offset: 3px; text-decoration-thickness: 1px; cursor: help;
+    }
+    .tip-hit:hover, .tip-hit:focus-visible { color: var(--white-hot); text-decoration-color: var(--amber); outline: none; }
+    .kv-k[data-tip], .kpi-lbl[data-tip], .sub-h[data-tip] {
+      display: inline-flex; align-items: center; gap: 5px; cursor: help; max-width: 100%;
+    }
+    .kv-k[data-tip]::after, .kpi-lbl[data-tip]::after, .sub-h[data-tip]::after {
+      content: "?"; display: inline-flex; align-items: center; justify-content: center;
+      width: 13px; height: 13px; border-radius: 999px; flex-shrink: 0;
+      font-family: var(--font-mono); font-size: 9px; font-weight: 700; line-height: 1;
+      color: var(--muted); border: 1px solid var(--line-strong); background: rgba(255, 255, 255, 0.03);
+      text-transform: none; letter-spacing: 0; transition: color 0.12s, border-color 0.12s, background 0.12s;
+    }
+    .kv-k[data-tip]:hover, .kpi-lbl[data-tip]:hover, .sub-h[data-tip]:hover { color: var(--amber); }
+    .kv-k[data-tip]:hover::after, .kpi-lbl[data-tip]:hover::after, .sub-h[data-tip]:hover::after,
+    .kv-k[data-tip]:focus-visible::after, .kpi-lbl[data-tip]:focus-visible::after, .sub-h[data-tip]:focus-visible::after {
+      color: var(--ink); background: var(--amber); border-color: var(--amber);
+    }
+    .dom-lbl[data-tip] { cursor: help; }
+    .dom-lbl[data-tip]:hover { color: var(--amber); }
+    .dom-row.dom-head [data-tip] { cursor: help; text-decoration: underline dotted rgba(255, 194, 74, 0.42); text-underline-offset: 3px; }
+    .dom-row.dom-head [data-tip]:hover { color: var(--amber); }
+    .th-btn[data-tip]:hover, .th-static[data-tip]:hover { text-decoration: underline dotted rgba(255, 194, 74, 0.55); text-underline-offset: 3px; }
+    .th-static[data-tip], .tier-key-item[data-tip], .pos-col[data-tip],
+    .fmt-badge[data-tip], .badge-tier[data-tip], .frontier-badge[data-tip],
+    .pin-badge[data-tip], .mode-badge[data-tip], .scope-badge[data-tip] { cursor: help; }
+    .cmp-table th[data-tip], .cmp-table td[data-tip], .receipt-stats dt[data-tip] {
+      cursor: help; text-decoration: underline dotted rgba(255, 194, 74, 0.36); text-underline-offset: 3px;
+    }
+    .cmp-table th[data-tip]:hover, .cmp-table td[data-tip]:hover, .receipt-stats dt[data-tip]:hover {
+      color: var(--amber); text-decoration-color: var(--amber);
+    }
+    .drawer-tip-hint { font-size: 11.5px; color: var(--muted); margin: 0 0 12px; display: flex; align-items: center; gap: 6px; }
+    .drawer-tip-hint .q-pill {
+      display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; border-radius: 999px;
+      font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; color: var(--amber);
+      border: 1px solid rgba(255, 194, 74, 0.45); background: rgba(255, 194, 74, 0.08); flex-shrink: 0;
+    }
     /* Memory footprint: GPU VRAM (default) vs Total (VRAM + System RAM offload) */
     .mem-sub { font-family: var(--font-mono); font-size: 11px; color: var(--gold); white-space: nowrap; margin-top: 1px; }
     .fit-pill {
@@ -1156,13 +1213,13 @@
           </div>
           <div class="pareto-controls">
             <div class="seg-group" role="group" aria-label="X axis metric">
-              <button class="seg-btn active" type="button" data-xmetric="vram" aria-pressed="true" title="GPU VRAM (GiB)">GPU VRAM</button>
-              <button class="seg-btn" type="button" data-xmetric="total" aria-pressed="false" title="Total footprint: GPU VRAM + System RAM offload (GiB)">Total GiB</button>
-              <button class="seg-btn" type="button" data-xmetric="bpw" aria-pressed="false" title="Effective bits per weight">Eff. BPW</button>
+              <button class="seg-btn active" type="button" data-xmetric="vram" aria-pressed="true" data-tip="vram_bpw">GPU VRAM</button>
+              <button class="seg-btn" type="button" data-xmetric="total" aria-pressed="false" data-tip="total_gib">Total GiB</button>
+              <button class="seg-btn" type="button" data-xmetric="bpw" aria-pressed="false" data-tip="eff_bpw">Eff. BPW</button>
             </div>
             <div class="seg-group" role="group" aria-label="Y axis metric">
-              <button class="seg-btn active" type="button" data-ymetric="fidelity" aria-pressed="true">Fidelity %</button>
-              <button class="seg-btn" type="button" data-ymetric="kl" aria-pressed="false">Macro KL</button>
+              <button class="seg-btn active" type="button" data-ymetric="fidelity" aria-pressed="true" data-tip="fidelity">Fidelity %</button>
+              <button class="seg-btn" type="button" data-ymetric="kl" aria-pressed="false" data-tip="macro_kl">Macro KL</button>
             </div>
           </div>
         </div>
@@ -1175,27 +1232,27 @@
       <!-- 4. Desktop Table + Mobile Score Cards -->
       <section class="table-shell" id="table-shell" aria-label="Quantization leaderboard">
         <div class="tier-key" aria-label="Fidelity tier legend">
-          <span class="tier-key-title">Fidelity Tiers</span>
-          <span class="tier-key-item"><span class="tier-key-dot" style="background:#6EE7A0"></span><strong style="color:#6EE7A0">S</strong> Near-Lossless &ge;97%</span>
-          <span class="tier-key-item"><span class="tier-key-dot" style="background:#FFC24A"></span><strong style="color:#FFC24A">A</strong> High 95-97%</span>
-          <span class="tier-key-item"><span class="tier-key-dot" style="background:#FF8542"></span><strong style="color:#FF8542">B</strong> Balanced 92-95%</span>
-          <span class="tier-key-item"><span class="tier-key-dot" style="background:#8FB3C9"></span><strong style="color:#8FB3C9">C</strong> Compact 88-92%</span>
-          <span class="tier-key-item"><span class="tier-key-dot" style="background:#F87171"></span><strong style="color:#F87171">D</strong> Extreme &lt;88%</span>
+          <span class="tier-key-title" data-tip="tier">Fidelity Tiers</span>
+          <span class="tier-key-item" data-tip="tier_s"><span class="tier-key-dot" style="background:#6EE7A0"></span><strong style="color:#6EE7A0">S</strong> Near-Lossless &ge;97%</span>
+          <span class="tier-key-item" data-tip="tier_a"><span class="tier-key-dot" style="background:#FFC24A"></span><strong style="color:#FFC24A">A</strong> High 95-97%</span>
+          <span class="tier-key-item" data-tip="tier_b"><span class="tier-key-dot" style="background:#FF8542"></span><strong style="color:#FF8542">B</strong> Balanced 92-95%</span>
+          <span class="tier-key-item" data-tip="tier_c"><span class="tier-key-dot" style="background:#8FB3C9"></span><strong style="color:#8FB3C9">C</strong> Compact 88-92%</span>
+          <span class="tier-key-item" data-tip="tier_d"><span class="tier-key-dot" style="background:#F87171"></span><strong style="color:#F87171">D</strong> Extreme &lt;88%</span>
         </div>
         <div class="table-scroll">
           <table id="lb-table">
             <caption class="sr-only">Quants for the selected base model. Activate a row to open its 10-domain breakdown, reliability diagnostics, side-by-side compare, and PNG card.</caption>
             <thead>
               <tr>
-                <th class="tier-rail-th" scope="col" title="Fidelity tier band">Tier</th>
+                <th class="tier-rail-th" scope="col" data-tip="tier">Tier</th>
                 <th class="sortable sticky-col" data-sort="name" aria-sort="none"><button class="th-btn" type="button">Quant / Provider<span class="arrow"></span></button></th>
-                <th class="sortable right" data-sort="size" aria-sort="none"><button class="th-btn" type="button" title="GPU VRAM (or Total VRAM + System RAM, per the size toggle) and effective bits per weight"><span id="size-th-label">GPU VRAM / BPW</span><span class="arrow"></span></button></th>
-                <th class="sortable right sort-active" data-sort="kl" aria-sort="ascending"><button class="th-btn" type="button" title="Fidelity % = 100 * exp(-macro KL) across all 10 domains">Fidelity / KL<span class="arrow"></span></button></th>
-                <th><span class="th-static" title="Per-domain fidelity: 6 core domains, then 4 held-out canary domains">10 Domains<span class="th-sub">6 core | 4 held-out</span></span></th>
-                <th class="sortable right" data-sort="cvar" aria-sort="none"><button class="th-btn" type="button" title="CVaR-5%: mean KL of the worst 5% of scored tokens (lower is better)">Tail Risk<span class="th-sub">CVaR-5% KL</span><span class="arrow"></span></button></th>
-                <th class="sortable right" data-sort="long" aria-sort="none"><button class="th-btn" type="button" title="Mean KL on the 32K long-context slice; sparkline shows KL across position buckets 0-512, 512-2K, 2K-8K, 8K+">Long Context<span class="th-sub">32K KL · position decay</span><span class="arrow"></span></button></th>
-                <th class="sortable right" data-sort="proc" aria-sort="none"><button class="th-btn" type="button" title="Layer-2 procedural verification: fidelity on freshly generated, seed-deterministic suites">L2 Procedural<span class="th-sub">fidelity · KL</span><span class="arrow"></span></button></th>
-                <th class="sortable center" data-sort="bm" aria-sort="none"><button class="th-btn" type="button" title="Benchmax overfitting check: private-vault vs public KL ratio with bootstrap 95% CI status">Benchmax<span class="th-sub">priv / pub KL</span><span class="arrow"></span></button></th>
+                <th class="sortable right" data-sort="size" aria-sort="none"><button class="th-btn" type="button" data-tip="vram_bpw"><span id="size-th-label">GPU VRAM / BPW</span><span class="arrow"></span></button></th>
+                <th class="sortable right sort-active" data-sort="kl" aria-sort="ascending"><button class="th-btn" type="button" data-tip="fidelity">Fidelity / KL<span class="arrow"></span></button></th>
+                <th><span class="th-static" data-tip="domains_10">10 Domains<span class="th-sub">6 core | 4 held-out</span></span></th>
+                <th class="sortable right" data-sort="cvar" aria-sort="none"><button class="th-btn" type="button" data-tip="cvar5">Tail Risk<span class="th-sub">CVaR-5% KL</span><span class="arrow"></span></button></th>
+                <th class="sortable right" data-sort="long" aria-sort="none"><button class="th-btn" type="button" data-tip="long_32k">Long Context<span class="th-sub">32K KL · position decay</span><span class="arrow"></span></button></th>
+                <th class="sortable right" data-sort="proc" aria-sort="none"><button class="th-btn" type="button" data-tip="l2_proc">L2 Procedural<span class="th-sub">fidelity · KL</span><span class="arrow"></span></button></th>
+                <th class="sortable center" data-sort="bm" aria-sort="none"><button class="th-btn" type="button" data-tip="benchmax">Benchmax<span class="th-sub">priv / pub KL</span><span class="arrow"></span></button></th>
                 <th class="center"><span class="th-static">Actions</span></th>
               </tr>
             </thead>
@@ -1363,6 +1420,9 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
   <!-- Pareto dot tooltip (filled and positioned by showPTip) -->
   <div class="p-tip" id="p-tip" role="tooltip" hidden></div>
 
+  <!-- Glossary educational hover tooltip (filled and positioned by initGlossaryTips) -->
+  <div class="g-tip" id="g-tip" role="tooltip" hidden></div>
+
   <!-- Community Submit Modal -->
   <div class="modal" id="submit-modal" role="dialog" aria-modal="true" aria-labelledby="submit-modal-title" aria-hidden="true" inert>
     <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
@@ -1447,6 +1507,281 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
     };
     const CORE_COUNT = 6;
     const POS_BUCKETS = [["0_512", "0-512"], ["512_2048", "512-2K"], ["2048_8192", "2K-8K"], ["8192_plus", "8K+"]];
+    const GLOSSARY = {
+      fidelity: {
+        t: "Fidelity %",
+        b: "Computed as 100 * exp(-Macro KL). Turns raw KL divergence into an intuitive 0-100% similarity score showing how closely the quant matches the unmodified native-precision teacher.",
+        h: "Higher is better. >=97% is Near-Lossless (Tier S); 95-97% is High Fidelity (Tier A)."
+      },
+      macro_kl: {
+        t: "Macro KL Divergence (nats)",
+        b: "Unweighted average of exact FP64 full-vocabulary Kullback-Leibler divergence across all 10 domains. Measures how much the quantized model's next-token probabilities drift from the teacher.",
+        h: "Lower is better. 0.00000 = identical to the teacher; below 0.030 is near-lossless."
+      },
+      tier: {
+        t: "Fidelity Tier Bands (S / A / B / C / D)",
+        b: "Visual grouping by Fidelity % so you can spot quality drop-offs at a glance while scrolling: S (>=97% Near-Lossless), A (95-97% High), B (92-95% Balanced), C (88-92% Compact), D (<88% Extreme).",
+        h: "Band rails group rows when sorted by Fidelity / KL; compact tier badges appear on other sorts."
+      },
+      tier_s: { t: "Tier S · Near-Lossless (>=97%)", b: "Macro KL <= 0.0305. Virtually indistinguishable from the native-precision teacher across code, reasoning, and long context.", h: "Best choice when VRAM allows and zero quality compromise matters." },
+      tier_a: { t: "Tier A · High Fidelity (95-97%)", b: "Macro KL roughly 0.0305 to 0.0513. Strong day-to-day fidelity with substantial memory savings over BF16/FP8.", h: "Sweet spot for most local daily-driver setups." },
+      tier_b: { t: "Tier B · Balanced (92-95%)", b: "Macro KL roughly 0.0513 to 0.0834. Aggressive compression that stays coherent on most prompts with modest tail drift.", h: "Great for fitting large models onto single GPUs or unified-memory boxes." },
+      tier_c: { t: "Tier C · Compact (88-92%)", b: "Macro KL roughly 0.0834 to 0.1278. Ultra-low-bit compression with noticeable divergence on strict syntax, code, or hard reasoning.", h: "Inspect the Reliability tab (CVaR-5% and Hard Flips) before using for coding/agents." },
+      tier_d: { t: "Tier D · Extreme (<88%)", b: "Macro KL > 0.1278. Heavy probability distortion from extreme bit-width reduction.", h: "Best reserved for experimentation or ultra-constrained hardware." },
+      vram_bpw: {
+        t: "GPU VRAM & Effective BPW",
+        b: "Weight footprint resident on GPU (GiB) alongside average bits per weight (BPW) across all parameters. Use the Total toggle to include CPU-offloaded embedding or Engram tables.",
+        h: "Smaller fits tighter GPUs; leave ~10-15% VRAM headroom for KV cache and activations."
+      },
+      total_gib: {
+        t: "Total Footprint (VRAM + System RAM)",
+        b: "Combined memory needed across GPU VRAM plus any weights offloaded to host System RAM (such as Gemma-4 Per-Layer Embeddings or Engram tables).",
+        h: "Critical for unified-memory machines (like DGX Spark or Apple Silicon) where GPU and CPU share one pool."
+      },
+      eff_bpw: {
+        t: "Effective BPW (Bits Per Weight)",
+        b: "Total weight bytes on disk multiplied by 8, divided by total model parameters. Accounts for quantization scales, block metadata, and higher-precision sensitive layers.",
+        h: "Lower = smaller model. BF16 is 16.0 bpw; 4-bit quants typically sit around 4.1-5.0 eff. bpw."
+      },
+      routed_bpw: {
+        t: "Effective vs Routed BPW",
+        b: "Effective BPW averages across every weight stored on disk. Routed BPW averages only across the active parameters touched per generated token in a Mixture-of-Experts (MoE) model.",
+        h: "Effective BPW governs memory footprint; Routed BPW governs decode memory bandwidth and tok/s speed."
+      },
+      top1_match: {
+        t: "Top-1 Token Match %",
+        b: "Percentage of scored positions where the quant's single highest-probability next token is identical to the teacher's top token.",
+        h: "Higher is better (90%+ is strong). KL still catches subtle probability shifts even when Top-1 matches."
+      },
+      domains_10: {
+        t: "10 Domains (6 Core + 4 Held-Out Canary)",
+        b: "Every quant is scored across 6 core workloads (Agentic, Code, Multilingual, Prose, RealMark, Reasoning) plus 4 held-out canary domains (Legal, Literary, Scientific, Syslogs).",
+        h: "Exposes domain blind spots that single-dataset perplexity checks (like WikiText) miss."
+      },
+      core_domains: {
+        t: "Core Domains (6)",
+        b: "Primary real-world workloads: Agentic tool calling, Code, Multilingual text, Prose, RealMark multi-turn sessions, and Reasoning.",
+        h: "Each domain gets equal weight in Macro KL so no single long genre dominates the score."
+      },
+      canary_domains: {
+        t: "Held-Out Canary Domains (4)",
+        b: "Four harder out-of-distribution domains (Legal, Literary, Scientific, Syslogs) chosen to catch calibration datasets tuned too narrowly on web/code text.",
+        h: "Healthy quants stay close to their Core Macro KL here instead of collapsing on specialized jargon."
+      },
+      priv_vs_pub: {
+        t: "Private vs Public KL Gap (Benchmax)",
+        b: "Relative difference between KL on Kindling's offline private vault and KL on public prompts for this domain: (private - public) / public.",
+        h: "Near 0% means honest generalization. Large positive spikes (flagged) warn of overfitting to public calibration data."
+      },
+      cvar5: {
+        t: "CVaR-5% Tail KL",
+        b: "Conditional Value-at-Risk at 5%: the mean KL of the single worst 5% of all scored tokens. Average KL can look fine while rare catastrophic tokens break JSON, code, or reasoning.",
+        h: "Lower is better. Always compare CVaR-5% when two quants have similar overall Fidelity %."
+      },
+      cliff1: {
+        t: "Cliff@1 Rate (>1.0 nat)",
+        b: "Share of scored tokens whose KL divergence exceeds 1.0 nat - a sharp mismatch where the quant drops below ~37% of the teacher's probability mass on the true distribution.",
+        h: "Lower is better. Fewer cliffs mean fewer sudden syntax typos, broken tool calls, or hallucinations."
+      },
+      cliff2: {
+        t: "Cliff@2 Rate (>2.0 nats)",
+        b: "Share of scored tokens exceeding 2.0 nats of KL divergence - severe probability collapse on that token.",
+        h: "Lower is better. High-fidelity quants typically hold Cliff@2 near 0.0%-0.2%."
+      },
+      clean_run: {
+        t: "Clean Run (1-nat)",
+        b: "Expected number of consecutive tokens generated before hitting a >1.0 nat divergence cliff (computed as 1 / Cliff@1 rate).",
+        h: "Higher is better. E.g. 500 tok means ~500 clean tokens on average between sharp divergence spikes."
+      },
+      flip_regret: {
+        t: "FlipRegret",
+        b: "Probability-weighted cost when the quant picks a different top-1 token than the teacher. Sums how much teacher probability mass was lost by choosing the wrong token.",
+        h: "Lower is better. Near 0 means disagreements only happen when the teacher itself was split on near-ties."
+      },
+      hard_flips: {
+        t: "Hard Flips (p > 0.5)",
+        b: "Percentage of tokens where the teacher was confident (>50% probability on one specific token) yet the quant chose a different top-1 token.",
+        h: "Lower is better. Hard flips directly cause wrong variable names, broken JSON keys, or math slips."
+      },
+      long_32k: {
+        t: "32K Long-Context KL",
+        b: "Mean exact KL on long documents extending up to 32K tokens. Quantization errors can compound in attention keys/values and RoPE phases deep into context.",
+        h: "Lower is better. Compare against overall Macro KL to verify the quant stays sharp on long prompts."
+      },
+      pos_buckets: {
+        t: "Context Position Buckets (0-512 to 8K+)",
+        b: "Breaks mean KL down by token depth inside the prompt: 0-512, 512-2K, 2K-8K, and 8K+ tokens.",
+        h: "Flat bars across buckets mean stable long-context behavior; rising bars on the right indicate context decay."
+      },
+      pos_decay: {
+        t: "Position Decay (8K+ vs 0-512)",
+        b: "Relative percentage change in mean KL between early context (tokens 0-512) and deep context (tokens 8K+).",
+        h: "Near 0% (or negative) means fidelity holds deep into long prompts. Large positive % flags context drift."
+      },
+      beta_ctx: {
+        t: "beta_ctx Context Drift",
+        b: "Fitted slope of KL degradation across log token position, paired with a PASS / WATCH / UNGRADED check.",
+        h: "Near 0% means no measurable accuracy drop as prompts grow longer."
+      },
+      l2_proc: {
+        t: "Layer-2 Procedural Verification",
+        b: "Fresh, seed-deterministic test suites generated offline with zero network access (agentic tools, code diffs, JSON/SQL, math & logic, long-context needles) so they cannot be memorized or calibrated on.",
+        h: "Higher Fidelity % / lower KL is better, and should closely track the primary 10-domain score."
+      },
+      benchmax: {
+        t: "Benchmax Overfitting Check",
+        b: "Compares KL on an offline private prompt vault against public prompts using bootstrap 95% confidence intervals to detect calibration overfitting.",
+        h: "OK (~1.00x) = generalizes honestly. WATCH or ALARM means public prompts look artificially better than unseen private text."
+      },
+      benchmax_ratio: {
+        t: "Private / Public KL Ratio",
+        b: "Ratio of offline private-vault KL divided by public-prompt KL.",
+        h: "1.00x = identical fidelity on public and private data. Values well above 1.00x signal overfitting to public data."
+      },
+      benchmax_gap: {
+        t: "Benchmax Relative Gap",
+        b: "Signed percentage gap: (private KL - public KL) / public KL.",
+        h: "Near 0% is ideal; positive values mean the quant degrades on unseen private text."
+      },
+      pareto: {
+        t: "Pareto Frontier",
+        b: "A quant is on the Pareto frontier when no other quant of the same base model is both smaller (lower eff. BPW) AND closer to the teacher (lower Macro KL).",
+        h: "Frontier picks give you the best possible fidelity for their size class."
+      },
+      bpw_eq_gap: {
+        t: "BPW-Equivalent Gap",
+        b: "How many bits per weight this quant saves (+) or spends (-) compared to the Pareto frontier interpolated at the exact same KL.",
+        h: "Positive = saves bits vs the rest of the frontier at equal quality; negative = costs extra bits for the same quality."
+      },
+      paired_receipt: {
+        t: "Paired Bootstrap Receipt",
+        b: "Row-paired statistical head-to-head: matches the exact same prompts for both quants and bootstraps thousands of resamples to compute a 95% confidence interval on the KL delta.",
+        h: "Eliminates prompt-mix noise so small fidelity wins can be verified with statistical rigor."
+      },
+      macro_kl_delta: {
+        t: "Macro KL Delta",
+        b: "Relative percentage difference in Macro KL: (Left Quant - Right Quant) / Right Quant.",
+        h: "Negative % (green) means the left quant has lower KL and is closer to the teacher."
+      },
+      paired_ci: {
+        t: "Paired Bootstrap 95% CI",
+        b: "95% confidence interval on the per-domain or overall relative KL delta across paired rows.",
+        h: "If both bounds are negative, the win is statistically significant (better); if the interval crosses 0%, it is not significant (n.s.)."
+      },
+      benchmax_did: {
+        t: "Benchmax Difference-in-Differences (DiD)",
+        b: "Checks whether one quant's KL advantage over another holds equally on unseen private prompts and public prompts (reported in percentage points).",
+        h: "OK confirms the measured win is genuine and not an artifact of public calibration data."
+      },
+      row_win_rate: {
+        t: "Row Win Rate",
+        b: "Share of individual prompt rows where the candidate quant scored strictly lower KL than the baseline quant.",
+        h: ">50% means the candidate wins consistently across prompts rather than on a few outliers."
+      },
+      domains_sig_won: {
+        t: "Domains Significantly Won",
+        b: "Number of domains (out of 10) where the paired bootstrap 95% confidence interval lies strictly below 0% (statistically significant lower KL).",
+        h: "Broad wins across 8-10 domains show an across-the-board improvement."
+      },
+      fast_weighted: {
+        t: "Fast Core Slice (Weighted Token Mean)",
+        b: "Token-weighted mean KL across the ~145K-token fast_core prefix (an exact 10-domain subset of full_release). Longer domains carry more weight than in unweighted Macro KL.",
+        h: "Useful for tracking exact token-level agreement on fast iterations."
+      },
+      fast_macro: {
+        t: "Fast Core Macro KL (10-Domain)",
+        b: "Unweighted 10-domain average KL on the ~145K-token fast_core slice - directly comparable to full_release Macro KL at ~8x faster eval time.",
+        h: "Lower is better; closely tracks full_release Macro KL."
+      },
+      nkl_control: {
+        t: "NKL / ControlKL",
+        b: "Normalized KL (NKL) expresses this quant's KL as a percentage of a reference baseline's ControlKL, making relative degradation easy to compare across slices.",
+        h: "Lower NKL % means closer fidelity relative to the control baseline."
+      },
+      scoring_mode: {
+        t: "Scoring Mode (Exact Full-Vocab vs Top-K LB)",
+        b: "exact_full_vocab sums KL over every token in the entire vocabulary in FP64 (gold standard). Top-K LB uses API top-K logprobs and is only a lower bound, so it is ranked separately.",
+        h: "Only exact_full_vocab runs with all 10 domains compete on the primary leaderboard."
+      },
+      teacher_prec: {
+        t: "Teacher Precision",
+        b: "Native precision of the unmodified base-model checkpoint used as the reference teacher (BF16, or native FP8/FP4 weights with BF16 compute when released natively in FP8/FP4).",
+        h: "Every quant of a base model is measured against the exact same frozen teacher logits."
+      },
+      corpus_sha: {
+        t: "Corpus & Pack SHA256",
+        b: "Cryptographic SHA-256 fingerprint of the exact tokenized evaluation pack used to score this quant.",
+        h: "Guarantees every quant in a model family was evaluated on identical token sequences."
+      },
+      ple_prec: {
+        t: "PLE Container / Precision",
+        b: "Per-Layer Embeddings (PLE) format and numeric precision (used in models like Gemma-4 where large per-layer embedding tables can be stored separately or offloaded to CPU RAM).",
+        h: "Higher PLE precision protects token fidelity while keeping GPU VRAM low when offloaded."
+      },
+      mem_footprint: {
+        t: "Memory Footprint (GPU VRAM + RAM Offload)",
+        b: "Breaks measured weight memory into GPU VRAM (active compute weights) plus System RAM offload (tables like PLE or Engram kept on host memory).",
+        h: "Verify GPU VRAM fits your card and total VRAM + RAM fits your system (or unified pool)."
+      },
+      footprint_scope: {
+        t: "Footprint Scope (Decoder-only vs Full)",
+        b: "For architectures with external lookup tables (like Engram), separates the decoder-only weight size from the full footprint including external tables.",
+        h: "Ensures fair apples-to-apples size comparisons across quant providers."
+      },
+      hf_pin: {
+        t: "HuggingFace Repo / Commit Pin",
+        b: "Exact 40-character Hugging Face Git commit SHA that was evaluated, locking provenance even if the upstream repo later updates its files.",
+        h: "Unpinned entries have no recorded commit SHA and are badged accordingly."
+      },
+      bpw_consistency: {
+        t: "BPW Consistency Check",
+        b: "Cross-checks the provider-supplied effective BPW against the value computed directly from measured disk GiB and total model parameter count.",
+        h: "Flags discrepancies caused by metadata overhead, uncounted vision towers, or offloaded tables."
+      },
+      trust_verified: {
+        t: "Verified Badge",
+        b: "Scored or independently reproduced by Kindling on the full public + offline private-vault corpus with verified provenance.",
+        h: "Highest trust tier on QuantMark."
+      },
+      trust_community: {
+        t: "Community Badge",
+        b: "Submitted via PR using the public teacher pack and verified by automated CI (schema, Hugging Face commit provenance, corpus SHA256, and metric bounds).",
+        h: "Promoted to Verified once independently reproduced against the private vault."
+      },
+      dom_agentic: { t: "Agentic Domain (Core)", b: "Multi-step tool calling, function schemas, structured JSON arguments, and agent planning traces.", h: "Sensitive to formatting and schema precision - watch for hard token flips." },
+      dom_code: { t: "Code Domain (Core)", b: "Multi-language source code, patches, diffs, and syntax-critical programming sequences.", h: "Syntax tokens and identifiers expose quantization errors quickly." },
+      dom_multilingual: { t: "Multilingual Domain (Core)", b: "Non-English languages and cross-lingual text across diverse scripts.", h: "Often one of the earliest domains to degrade when compression gets too aggressive." },
+      dom_prose: { t: "Prose Domain (Core)", b: "Natural long-form writing, explanations, dialogue, and general instruction following.", h: "Usually the most forgiving domain; strong prose alone can hide weakness in code or reasoning." },
+      dom_realmark_sessions: { t: "RealMark Sessions (Core)", b: "Real-world multi-turn engineering and coding agent sessions drawn from Kindling's RealMark suite.", h: "Tests sustained coherence across messy, practical agent transcripts." },
+      dom_reasoning: { t: "Reasoning Domain (Core)", b: "Multi-step math, logic, and chain-of-thought deductions where a single wrong token can derail the solution.", h: "High sensitivity to tail KL and hard flips." },
+      dom_canary_legal: { t: "Legal Domain (Held-Out Canary)", b: "Contracts, statutes, and dense legal drafting kept outside common public calibration mixes.", h: "Checks whether the quant generalizes to formal, precision-heavy phrasing." },
+      dom_canary_literary: { t: "Literary Domain (Held-Out Canary)", b: "Rich literary prose, unusual vocabulary, and low-frequency stylistic tokens.", h: "Stress-tests rare vocabulary tokens where naive quantization loses nuance." },
+      dom_canary_scientific: { t: "Scientific Domain (Held-Out Canary)", b: "Technical papers, equations, units, and dense STEM terminology.", h: "Exposes errors on technical symbols, formulas, and numeric precision." },
+      dom_canary_syslogs: { t: "Syslogs Domain (Held-Out Canary)", b: "Machine logs, stack traces, timestamps, IPs, and high-entropy structured diagnostics.", h: "Harsh test for exact character/token fidelity on structured machine output." },
+      fmt_exlr8: { t: "EXLR8 Quantization Format", b: "Kindling AI's Hessian-guided ultra-low-bit quantization format (K1.5 to K4) engineered for maximum token-for-token fidelity per bit.", h: "Designed to push the Pareto frontier at 1.5-4 effective bits per weight." },
+      fmt_gguf: { t: "GGUF Format (llama.cpp)", b: "Single-file quantization container for llama.cpp supporting K-quants, I-quants, and dynamic mixed-precision recipes (such as UD-Q4_K_XL).", h: "Widely supported across CPU, NVIDIA, Apple Silicon, and hybrid offload setups." },
+      fmt_exl3: { t: "EXL3 Format (ExLlamaV3)", b: "ExLlamaV3's trellis/QTIP quantization format built for high accuracy at 2-6 bits per weight on GPUs.", h: "Strong GPU fidelity-per-bit across 2-5 bpw." },
+      fmt_nvfp4: { t: "NVFP4 Format (Blackwell FP4)", b: "NVIDIA Blackwell native 4-bit floating-point format (E2M1 with FP8 micro-block scaling) for hardware FP4 tensor cores.", h: "Fast hardware execution with near-4-bit footprint." },
+      fmt_mxfp4: { t: "MXFP4 Format (Microscaling FP4)", b: "OCP Microscaling 4-bit floating-point format sharing a power-of-two scale exponent across 32-weight blocks.", h: "Hardware-friendly 4-bit format used in several native MoE checkpoints." },
+      fmt_fp8: { t: "FP8 Format (8-bit Floating Point)", b: "8-bit floating-point weights (typically E4M3), halving BF16 weight memory while staying near-lossless.", h: "Common high-fidelity baseline (~99%+ fidelity)." },
+      fmt_awq: { t: "AWQ Format (Activation-Aware)", b: "Activation-Aware Weight Quantization (typically W4A16) that protects salient weight channels using activation statistics.", h: "Fast standard 4-bit GPU format supported by vLLM, SGLang, and TensorRT-LLM." },
+      fmt_lamq: { t: "Quantization Format", b: "Weight compression format used to quantize this model checkpoint.", h: "Compare across formats on the Pareto chart to see which gives the best fidelity at your size budget." }
+    };
+    function fmtTipKey(fmtLabel) {
+      const u = String(fmtLabel || "").toUpperCase();
+      if (u === "EXLR8") return "fmt_exlr8";
+      if (u === "GGUF") return "fmt_gguf";
+      if (u === "EXL3") return "fmt_exl3";
+      if (u === "NVFP4") return "fmt_nvfp4";
+      if (u === "MXFP4") return "fmt_mxfp4";
+      if (u === "FP8") return "fmt_fp8";
+      if (u === "AWQ") return "fmt_awq";
+      return "fmt_lamq";
+    }
+    function domTipKey(domKey) {
+      const k = `dom_${domKey}`;
+      return GLOSSARY[k] ? k : "domains_10";
+    }
     const PROVIDER_PALETTE = [
       "#FF6B1A", "#6EE7A0", "#FFC24A", "#60A5FA", "#F472B6",
       "#34D399", "#C084FC", "#FB923C", "#38BDF8", "#FACC15"
@@ -1601,17 +1936,17 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
     }
     function tierHtml(a) {
       return a.trust_tier === "verified"
-        ? `<span class="badge-tier tier-verified">Verified</span>`
-        : `<span class="badge-tier tier-community">Community</span>`;
+        ? `<span class="badge-tier tier-verified" data-tip="trust_verified">Verified</span>`
+        : `<span class="badge-tier tier-community" data-tip="trust_community">Community</span>`;
     }
     function frontierBadgeHtml(a) {
       const s = primarySlice(a);
       if (!s || s.is_pareto_optimal !== true) return "";
-      return `<span class="frontier-badge" title="Pareto-optimal: no other ${esc(a.family_short || a.family_display || "")} quant is both smaller (eff. BPW) and closer to the teacher">&#9670; Frontier</span>`;
+      return `<span class="frontier-badge" data-tip="pareto">&#9670; Frontier</span>`;
     }
     function pinBadgeHtml(arm) {
       return arm.is_pinned === false
-        ? `<span class="pin-badge" title="No immutable 40-char HuggingFace commit SHA recorded">Unpinned</span>`
+        ? `<span class="pin-badge" data-tip="hf_pin">Unpinned</span>`
         : "";
     }
     function footprintScopeBadgeHtml(arm) {
@@ -1628,14 +1963,14 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       if (fullEng) {
         parts.push(`Full w/ Engram: ${fullEng.disk_size_gib != null ? Number(fullEng.disk_size_gib).toFixed(1) + " GiB" : "-"} / ${fullEng.effective_bpw != null ? Number(fullEng.effective_bpw).toFixed(2) + " bpw" : "-"}`);
       }
-      return `<div class="scope-badge" title="${esc(parts.join(" | "))}">Decoder-only</div>`;
+      return `<div class="scope-badge" data-tip="footprint_scope" data-tip-extra="${esc(parts.join(" | "))}">Decoder-only</div>`;
     }
     function scoringModeBadgeHtml(arm) {
       if ((arm.scoring_mode || "exact_full_vocab") !== "exact_full_vocab") {
-        return `<span class="mode-badge" title="Top-K API lower bound (${esc(arm.kl_mode || "topk")}); ranked separately from exact full-vocab runs">Top-K LB</span>`;
+        return `<span class="mode-badge" data-tip="scoring_mode" data-tip-extra="Top-K API lower bound (${esc(arm.kl_mode || "topk")}); ranked separately from exact full-vocab runs.">Top-K LB</span>`;
       }
       if (arm.is_full_10_domain === false) {
-        return `<span class="mode-badge" title="Partial domain coverage (${arm.domains_count || 0}/10 domains); ranked separately from full 10-domain runs">Partial ${arm.domains_count || 0}/10</span>`;
+        return `<span class="mode-badge" data-tip="domains_10" data-tip-extra="Partial domain coverage (${arm.domains_count || 0}/10 domains); ranked separately from full 10-domain runs.">Partial ${arm.domains_count || 0}/10</span>`;
       }
       return "";
     }
@@ -1865,12 +2200,12 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       const b = benchStats();
       const checked = b.bmOk + b.bmWatch + b.bmAlarm;
       grid.innerHTML = `
-        <a class="kpi kpi-link" href="#pareto-panel" data-goto="frontier">
+        <a class="kpi kpi-link" href="#pareto-panel" data-goto="frontier" data-tip="pareto">
           <div class="kpi-label">Pareto Frontier</div>
           <div class="kpi-val">${b.frontier} <span class="accent">quants</span></div>
           <div class="kpi-sub">size-optimal picks across ${b.frontierModels.size} models</div>
         </a>
-        <a class="kpi kpi-link" href="#m-benchmax">
+        <a class="kpi kpi-link" href="#m-benchmax" data-tip="benchmax">
           <div class="kpi-label">Benchmax Integrity</div>
           <div class="kpi-val">${b.bmOk}<span class="kpi-of">/${checked}</span> <span class="accent">OK</span></div>
           <div class="kpi-sub">${b.bmWatch} watch · ${b.bmAlarm} alarm${b.bmNa ? ` · ${b.bmNa} unchecked` : ""} · private vault</div>
@@ -1880,7 +2215,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
           <div class="kpi-val">${b.arms} <span class="accent">quants</span></div>
           <div class="kpi-sub">${b.active} models · ${b.providers} providers${b.queued ? ` · ${b.queued} queued` : ""}</div>
         </div>
-        <div class="kpi">
+        <div class="kpi" data-tip="macro_kl">
           <div class="kpi-label">Tokens Scored</div>
           <div class="kpi-val">${fmtTokensCompact(b.tok)} <span class="accent">tok</span></div>
           <div class="kpi-sub">exact FP64 KL${b.procTok ? ` · +${fmtTokensCompact(b.procTok)} L2 procedural` : ""}</div>
@@ -2323,7 +2658,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
                   <div class="q-name">${esc(a.display_label || a.arm)}${scoringModeBadgeHtml(a)}</div>
                   <div class="q-meta">
                     <span>${esc(a.provider)}</span>
-                    <span class="${fmtBadgeClass(a.format_label)}">${esc(a.format_label)}</span>
+                    <span class="${fmtBadgeClass(a.format_label)}" data-tip="${fmtTipKey(a.format_label)}">${esc(a.format_label)}</span>
                     ${tierHtml(a)}${frontierBadgeHtml(a)}${pinBadgeHtml(a)}
                   </div>
                 </div>
@@ -2375,7 +2710,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
                   <div class="m-title">${esc(a.display_label || a.arm)}${scoringModeBadgeHtml(a)}</div>
                   <div class="m-meta">
                     <span>${esc(a.provider)}</span>
-                    <span class="${fmtBadgeClass(a.format_label)}">${esc(a.format_label)}</span>
+                    <span class="${fmtBadgeClass(a.format_label)}" data-tip="${fmtTipKey(a.format_label)}">${esc(a.format_label)}</span>
                     ${tierHtml(a)}${frontierBadgeHtml(a)}${pinBadgeHtml(a)}
                     ${footprintScopeBadgeHtml(a)}${fitPillHtml(a)}
                   </div>
@@ -2847,10 +3182,10 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
             </div>
             ${ci ? ciBarHtml(ci[0], ci[1], d.delta_rel_pct) : ""}
             <dl class="receipt-stats">
-              <div><dt>Domains sig. won</dt><dd>${isNum(d.domains_sig_won) ? d.domains_sig_won : "-"} / ${isNum(d.domains_total) ? d.domains_total : "-"}</dd></div>
-              <div><dt>Row win rate</dt><dd>${isNum(d.row_win_rate_pct) ? Number(d.row_win_rate_pct).toFixed(1) + "%" : "-"}</dd></div>
-              <div><dt>Benchmax DiD</dt><dd>${isNum(d.benchmax_did_rel_pp) ? fmtSigned(d.benchmax_did_rel_pp) + " pp" : "-"} <span class="${bmClass(d.benchmax_status)}">${esc(d.benchmax_status || "N/A")}</span></dd></div>
-              <div><dt>Paired rows</dt><dd>${isNum(d.rows) ? Number(d.rows).toLocaleString() : "-"}${boot ? " · " + boot : ""}</dd></div>
+              <div><dt data-tip="domains_sig_won">Domains sig. won</dt><dd>${isNum(d.domains_sig_won) ? d.domains_sig_won : "-"} / ${isNum(d.domains_total) ? d.domains_total : "-"}</dd></div>
+              <div><dt data-tip="row_win_rate">Row win rate</dt><dd>${isNum(d.row_win_rate_pct) ? Number(d.row_win_rate_pct).toFixed(1) + "%" : "-"}</dd></div>
+              <div><dt data-tip="benchmax_did">Benchmax DiD</dt><dd>${isNum(d.benchmax_did_rel_pp) ? fmtSigned(d.benchmax_did_rel_pp) + " pp" : "-"} <span class="${bmClass(d.benchmax_status)}">${esc(d.benchmax_status || "N/A")}</span></dd></div>
+              <div><dt data-tip="paired_receipt">Paired rows</dt><dd>${isNum(d.rows) ? Number(d.rows).toLocaleString() : "-"}${boot ? " · " + boot : ""}</dd></div>
             </dl>
             <div class="receipt-foot">
               <span>Negative delta = candidate is closer to the teacher.</span>
@@ -2950,6 +3285,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         || document.getElementById("feedback-modal").classList.contains("open");
     }
     function closeOverlays() {
+      hideGTip();
       document.getElementById("backdrop").classList.remove("open");
       const drawer = document.getElementById("detail-drawer");
       drawer.classList.remove("open");
@@ -2973,6 +3309,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       lastFocusedEl = null;
     }
     function setDrawerTab(tab, focus) {
+      hideGTip();
       state.drawerTab = tab;
       syncDrawerHash();
       renderDrawer();
@@ -2997,7 +3334,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         <span>${esc(arm.family_display)}</span>
         <span>·</span>
         <span>${esc(arm.provider)}</span>
-        <span class="${fmtBadgeClass(arm.format_label)}">${esc(arm.format_label)}</span>
+        <span class="${fmtBadgeClass(arm.format_label)}" data-tip="${fmtTipKey(arm.format_label)}">${esc(arm.format_label)}</span>
         ${tierHtml(arm)}
         ${frontierBadgeHtml(arm)}
         ${scoringModeBadgeHtml(arm)}
@@ -3007,21 +3344,21 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       const top1Val = (arm.top1_pct && (arm.top1_pct.full_release ?? arm.top1_pct.full_standard ?? arm.top1_pct.fast_core)) ?? null;
       const sizeSub = isNum(arm.bpw_for_plot) ? ` / ${Number(arm.bpw_for_plot).toFixed(2)} bpw` : "";
       const st = s ? (s.benchmax_status || "N/A") : "N/A";
-      const box = (lbl, val, tip, sub) => `<div class="kpi-box"${tip ? ` title="${esc(tip)}"` : ""}><div class="kpi-lbl">${lbl}</div><div class="kpi-val">${val}</div>${sub ? `<div class="kpi-sub">${sub}</div>` : ""}</div>`;
+      const box = (lbl, val, tipKey, sub, extra) => `<div class="kpi-box"><div class="kpi-lbl"${tipKey ? ` data-tip="${esc(tipKey)}" tabindex="0"` : ""}${extra ? ` data-tip-extra="${esc(extra)}"` : ""}>${lbl}</div><div class="kpi-val">${val}</div>${sub ? `<div class="kpi-sub">${sub}</div>` : ""}</div>`;
       const dm = memOf(arm);
       const dSize = sizeVal(arm);
       const dMemSub = (dm.ram > 0 && dm.vram !== null)
         ? esc(state.sizeMode === "total" ? `${dm.vram.toFixed(1)} VRAM + ${dm.ram.toFixed(1)} RAM (${offloadShort(dm.note)})` : `+${dm.ram.toFixed(1)} GiB RAM (${offloadShort(dm.note)})`)
         : "";
       document.getElementById("d-kpis").innerHTML = [
-        box("Fidelity", s ? fmtFid(s.fidelity_pct) : "-"),
-        box("Macro KL", s ? fmtNum(s.macro_all_kl, 5) : "-"),
-        box(state.sizeMode === "total" ? "Total / BPW" : "GPU VRAM / BPW", dSize !== null ? dSize.toFixed(1) + " GiB" + sizeSub : "-", memTitle(arm), dMemSub),
-        box("Top-1 Match", isNum(top1Val) ? Number(top1Val).toFixed(2) + "%" : "-"),
-        box("Tail CVaR-5%", s && isNum(s.cvar5_kl) ? fmtKl(s.cvar5_kl) : "-", "Mean KL of the worst 5% of scored tokens"),
-        box("32K KL", s && isNum(s.long_32k_kl) ? fmtKl(s.long_32k_kl) : "-", "Mean KL on the 32K long-context slice"),
-        box("L2 Proc", arm.proc && isNum(arm.proc.fidelity_pct) ? fmtFid(arm.proc.fidelity_pct) : "-", "Layer-2 procedural fidelity"),
-        box("Benchmax", `<span class="${bmClass(st)}">${esc(st)}</span>${s && isNum(s.benchmax_ratio) ? ` ${Number(s.benchmax_ratio).toFixed(2)}×` : ""}`, "Private-vault vs public KL ratio"),
+        box("Fidelity", s ? fmtFid(s.fidelity_pct) : "-", "fidelity"),
+        box("Macro KL", s ? fmtNum(s.macro_all_kl, 5) : "-", "macro_kl"),
+        box(state.sizeMode === "total" ? "Total / BPW" : "GPU VRAM / BPW", dSize !== null ? dSize.toFixed(1) + " GiB" + sizeSub : "-", state.sizeMode === "total" ? "total_gib" : "vram_bpw", dMemSub, memTitle(arm)),
+        box("Top-1 Match", isNum(top1Val) ? Number(top1Val).toFixed(2) + "%" : "-", "top1_match"),
+        box("Tail CVaR-5%", s && isNum(s.cvar5_kl) ? fmtKl(s.cvar5_kl) : "-", "cvar5"),
+        box("32K KL", s && isNum(s.long_32k_kl) ? fmtKl(s.long_32k_kl) : "-", "long_32k"),
+        box("L2 Proc", arm.proc && isNum(arm.proc.fidelity_pct) ? fmtFid(arm.proc.fidelity_pct) : "-", "l2_proc"),
+        box("Benchmax", `<span class="${bmClass(st)}">${esc(st)}</span>${s && isNum(s.benchmax_ratio) ? ` ${Number(s.benchmax_ratio).toFixed(2)}×` : ""}`, "benchmax"),
       ].join("");
 
       document.querySelectorAll(".dtab").forEach(b => {
@@ -3048,7 +3385,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         const info = byDomain[d];
         return `
           <div class="dom-row">
-            <div class="dom-lbl">${esc(info.label || DOMAIN_LABELS[d] || d)}<div class="dom-sub">KL ${fmtKl(info.mean_kl)}</div></div>
+            <div class="dom-lbl" data-tip="${esc(domTipKey(d))}" tabindex="0">${esc(info.label || DOMAIN_LABELS[d] || d)}<div class="dom-sub">KL ${fmtKl(info.mean_kl)}</div></div>
             <div class="dom-bar-track"><div class="dom-bar-fill" style="width:${domBarWidth(info.fidelity_pct).toFixed(1)}%;background:${domColor(info.mean_kl)}"></div></div>
             <div class="dom-fid">${fmtFid(info.fidelity_pct)}</div>
             <div class="dom-kl">${fmtNum(info.mean_kl, 5)}</div>
@@ -3059,7 +3396,10 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
     function gapCol(info) {
       const g = info.gap_rel_pct;
       const flagged = info.flagged === true;
-      return `<div class="dom-gap ${flagged ? "gap-flag" : ""}" title="Private-vault vs public mean KL gap${flagged ? " (flagged)" : ""}">${isNum(g) ? fmtSignedPct(g, 1) : "-"}${flagged ? " &#9873;" : ""}</div>`;
+      return `<div class="dom-gap ${flagged ? "gap-flag" : ""}" data-tip="priv_vs_pub"${flagged ? ' data-tip-extra="Flagged: private-vault KL exceeded public KL beyond the Benchmax threshold on this domain."' : ""}>${isNum(g) ? fmtSignedPct(g, 1) : "-"}${flagged ? " &#9873;" : ""}</div>`;
+    }
+    function drawerTipBanner() {
+      return `<div class="drawer-tip-hint"><span class="q-pill" aria-hidden="true">?</span><span>Hover any term or <strong style="color:var(--paper)">?</strong> badge to see what it measures and how to read it.</span></div>`;
     }
     function renderDrawerDomains(body, arm, s) {
       if (!s || !s.by_domain) {
@@ -3068,22 +3408,23 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       }
       const core = DOMAIN_ORDER.slice(0, CORE_COUNT).filter(d => s.by_domain[d]);
       const canary = DOMAIN_ORDER.slice(CORE_COUNT).filter(d => s.by_domain[d]);
-      const head = `<div class="dom-row dom-head" aria-hidden="true"><div>Domain</div><div></div><div>Fidelity</div><div class="dom-kl">KL</div><div>Priv vs pub</div></div>`;
+      const head = `<div class="dom-row dom-head"><div>Domain</div><div></div><div><span data-tip="fidelity">Fidelity</span></div><div class="dom-kl"><span data-tip="macro_kl">KL</span></div><div><span data-tip="priv_vs_pub">Priv vs pub</span></div></div>`;
       const wf = s.worst_domain_floor;
       const worst = wf && wf.label
         ? `<p class="note">Weakest domain: <strong>${esc(wf.label)}</strong> at ${fmtFid(wf.fidelity_pct)} (KL ${fmtNum(wf.mean_kl, 5)}${isNum(wf.floor_ratio) ? `, ${Number(wf.floor_ratio).toFixed(2)}× the macro KL` : ""}).</p>`
         : "";
       body.innerHTML = `
-        <div class="sub-h">Core Domains (${core.length}) · Macro KL ${fmtNum(s.macro_core_kl, 5)}</div>
+        ${drawerTipBanner()}
+        <div class="sub-h" data-tip="core_domains" tabindex="0">Core Domains (${core.length}) · Macro KL ${fmtNum(s.macro_core_kl, 5)}</div>
         ${head}${domRowsHtml(s.by_domain, core, gapCol)}
         ${canary.length ? `
-          <div class="sub-h">Held-Out Canary Domains (${canary.length}) · Macro KL ${fmtNum(s.macro_canary_kl, 5)}</div>
+          <div class="sub-h" data-tip="canary_domains" tabindex="0">Held-Out Canary Domains (${canary.length}) · Macro KL ${fmtNum(s.macro_canary_kl, 5)}</div>
           ${head}${domRowsHtml(s.by_domain, canary, gapCol)}` : ""}
         ${worst}
         <p class="note">Fidelity % = 100 &times; exp(-KL). Higher fidelity and lower KL mean the quantized output distribution matches the native-precision teacher more closely on that domain. "Priv vs pub" is the relative KL gap between the offline private vault and the public prompts (Benchmax).</p>`;
     }
-    function kv(k, v, sub) {
-      return `<div class="kv-item"><div class="kv-k">${k}</div><div class="kv-v">${v}</div>${sub ? `<div class="kv-s">${sub}</div>` : ""}</div>`;
+    function kv(k, v, sub, tipKey, extra) {
+      return `<div class="kv-item"><div class="kv-k"${tipKey ? ` data-tip="${esc(tipKey)}" tabindex="0"` : ""}${extra ? ` data-tip-extra="${esc(extra)}"` : ""}>${k}</div><div class="kv-v">${v}</div>${sub ? `<div class="kv-s">${sub}</div>` : ""}</div>`;
     }
     function renderDrawerReliability(body, arm, s) {
       if (!s) {
@@ -3092,14 +3433,15 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       }
       const legacyCvar = s.cvar5_method && s.cvar5_method !== "global_token_tail_fp64";
       const tail = `
-        <div class="sub-h">Tail Risk</div>
+        ${drawerTipBanner()}
+        <div class="sub-h" data-tip="cvar5" tabindex="0">Tail Risk</div>
         <div class="kv-grid kv-3">
-          ${kv("CVaR-5% tail KL", isNum(s.cvar5_kl) ? fmtNum(s.cvar5_kl, 4) : "-", legacyCvar ? "legacy row-tail, no raw arrays" : "mean KL of the worst 5% of tokens")}
-          ${kv("Cliff@1 rate", isNum(s.cliff_rate_1) ? fmtPct3(s.cliff_rate_1) : "-", "tokens above 1 nat")}
-          ${kv("Cliff@2 rate", isNum(s.cliff_rate_2) ? fmtPct3(s.cliff_rate_2) : "-", "tokens above 2 nats")}
-          ${kv("Clean run (1-nat)", isNum(s.expected_clean_run) ? Number(s.expected_clean_run).toLocaleString(undefined, { maximumFractionDigits: 0 }) + " tok" : "-", "expected tokens between cliffs")}
-          ${kv("FlipRegret", isNum(s.flip_regret) ? fmtNum(s.flip_regret, 5) : "-")}
-          ${kv("Hard flips (p&gt;0.5)", isNum(s.hard_flip_05) ? fmtPct3(s.hard_flip_05) : "-")}
+          ${kv("CVaR-5% tail KL", isNum(s.cvar5_kl) ? fmtNum(s.cvar5_kl, 4) : "-", legacyCvar ? "legacy row-tail, no raw arrays" : "mean KL of the worst 5% of tokens", "cvar5")}
+          ${kv("Cliff@1 rate", isNum(s.cliff_rate_1) ? fmtPct3(s.cliff_rate_1) : "-", "tokens above 1 nat", "cliff1")}
+          ${kv("Cliff@2 rate", isNum(s.cliff_rate_2) ? fmtPct3(s.cliff_rate_2) : "-", "tokens above 2 nats", "cliff2")}
+          ${kv("Clean run (1-nat)", isNum(s.expected_clean_run) ? Number(s.expected_clean_run).toLocaleString(undefined, { maximumFractionDigits: 0 }) + " tok" : "-", "expected tokens between cliffs", "clean_run")}
+          ${kv("FlipRegret", isNum(s.flip_regret) ? fmtNum(s.flip_regret, 5) : "-", null, "flip_regret")}
+          ${kv("Hard flips (p&gt;0.5)", isNum(s.hard_flip_05) ? fmtPct3(s.hard_flip_05) : "-", null, "hard_flips")}
         </div>`;
 
       const pb = s.by_pos_bucket || {};
@@ -3108,7 +3450,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       const posChart = bVals.some(b => b.v !== null) ? `
         <div class="pos-chart" role="img" aria-label="${esc("Mean KL by context position: " + bVals.map(b => `${b.l} ${b.v === null ? "n/a" : fmtKl(b.v)}`).join(", "))}">
           ${bVals.map(b => `
-            <div class="pos-col">
+            <div class="pos-col" data-tip="pos_buckets" data-tip-extra="Position ${esc(b.l)}: mean KL ${b.v === null ? "n/a" : fmtNum(b.v, 5)} over ${fmtTokensCompact(b.tok)} tokens.">
               <div class="pos-val">${b.v === null ? "-" : fmtKl(b.v)}</div>
               <div class="pos-bar-wrap"><div class="pos-bar" style="height:${b.v === null || bMax <= 0 ? 0 : Math.max(4, (b.v / bMax) * 100).toFixed(1)}%"></div></div>
               <div class="pos-lbl">${esc(b.l)}</div>
@@ -3118,12 +3460,12 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       const dec = posDecayPct(s);
       const betaTxt = isNum(s.beta_ctx) ? `${(Number(s.beta_ctx) * 100).toFixed(2)}% (${esc(s.beta_ctx_status || "UNGRADED")})` : "-";
       const long = `
-        <div class="sub-h">Long Context · Position Decay</div>
+        <div class="sub-h" data-tip="pos_buckets" tabindex="0">Long Context · Position Decay</div>
         ${posChart}
         <div class="kv-grid kv-3">
-          ${kv("32K slice KL", isNum(s.long_32k_kl) ? fmtNum(s.long_32k_kl, 5) : "-")}
-          ${kv("8K+ vs 0-512", dec === null ? "-" : fmtSignedPct(dec, 1), "relative change in mean KL")}
-          ${kv("&beta;_ctx drift", betaTxt)}
+          ${kv("32K slice KL", isNum(s.long_32k_kl) ? fmtNum(s.long_32k_kl, 5) : "-", null, "long_32k")}
+          ${kv("8K+ vs 0-512", dec === null ? "-" : fmtSignedPct(dec, 1), "relative change in mean KL", "pos_decay")}
+          ${kv("&beta;_ctx drift", betaTxt, null, "beta_ctx")}
         </div>`;
 
       const p = arm.proc;
@@ -3133,20 +3475,20 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         const pd = p.by_domain || {};
         const pKeys = DOMAIN_ORDER.filter(d => pd[d]);
         l2 = `
-          <div class="sub-h">Layer-2 Procedural Verification</div>
+          <div class="sub-h" data-tip="l2_proc" tabindex="0">Layer-2 Procedural Verification</div>
           <div class="vs-bars">
             <div class="vs-row"><div>Primary corpus</div><div class="dom-bar-track"><div class="dom-bar-fill" style="width:${domBarWidth(s.fidelity_pct).toFixed(1)}%;background:${domColor(s.macro_all_kl)}"></div></div><div class="dom-fid">${fmtFid(s.fidelity_pct)}</div></div>
             <div class="vs-row"><div>L2 procedural</div><div class="dom-bar-track"><div class="dom-bar-fill" style="width:${domBarWidth(p.fidelity_pct).toFixed(1)}%;background:${domColor(p.macro_all_kl)}"></div></div><div class="dom-fid">${fmtFid(p.fidelity_pct)}</div></div>
           </div>
           <div class="kv-grid kv-3">
-            ${kv("Procedural macro KL", fmtNum(p.macro_all_kl, 5))}
+            ${kv("Procedural macro KL", fmtNum(p.macro_all_kl, 5), null, "l2_proc")}
             ${kv("Rows / tokens", `${isNum(p.rows) ? Number(p.rows).toLocaleString() : "-"} / ${fmtTokensCompact(p.scored_tokens)}`)}
-            ${kv("Top-1 match (procedural)", top1p)}
+            ${kv("Top-1 match (procedural)", top1p, null, "top1_match")}
           </div>
-          ${pKeys.length ? `<div class="dom-row dom-head" aria-hidden="true"><div>Suite domain</div><div></div><div>Fidelity</div><div class="dom-kl">KL</div><div>Rows</div></div>
+          ${pKeys.length ? `<div class="dom-row dom-head"><div>Suite domain</div><div></div><div><span data-tip="fidelity">Fidelity</span></div><div class="dom-kl"><span data-tip="macro_kl">KL</span></div><div>Rows</div></div>
             ${domRowsHtml(pd, pKeys, info => `<div class="dom-gap">${isNum(info.rows) ? info.rows : "-"}</div>`)}` : ""}`;
       } else {
-        l2 = `<div class="sub-h">Layer-2 Procedural Verification</div><p class="note">Layer-2 procedural verification has not been run for this quant yet.</p>`;
+        l2 = `<div class="sub-h" data-tip="l2_proc" tabindex="0">Layer-2 Procedural Verification</div><p class="note">Layer-2 procedural verification has not been run for this quant yet.</p>`;
       }
 
       const st = s.benchmax_status || "N/A";
@@ -3155,13 +3497,13 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         ? flagged.map(f => esc(typeof f === "string" ? (DOMAIN_LABELS[f] || f) : (f.label || f.domain || JSON.stringify(f)))).join(", ")
         : "None";
       const bm = `
-        <div class="sub-h">Benchmax Overfitting Check</div>
+        <div class="sub-h" data-tip="benchmax" tabindex="0">Benchmax Overfitting Check</div>
         <div class="kv-grid kv-3">
-          ${kv("Status", `<span class="bm-pill ${bmClass(st)}">${esc(st)}</span>`)}
-          ${kv("Private / public KL", isNum(s.benchmax_ratio) ? Number(s.benchmax_ratio).toFixed(4) + "×" : "-", "1.00× = no gap")}
-          ${kv("Gap", isNum(s.benchmax_gap_pct) ? fmtSignedPct(s.benchmax_gap_pct, 2) : "-", "private vs public, relative")}
+          ${kv("Status", `<span class="bm-pill ${bmClass(st)}">${esc(st)}</span>`, null, "benchmax")}
+          ${kv("Private / public KL", isNum(s.benchmax_ratio) ? Number(s.benchmax_ratio).toFixed(4) + "×" : "-", "1.00× = no gap", "benchmax_ratio")}
+          ${kv("Gap", isNum(s.benchmax_gap_pct) ? fmtSignedPct(s.benchmax_gap_pct, 2) : "-", "private vs public, relative", "benchmax_gap")}
         </div>
-        ${kv("Flagged domains", flaggedTxt)}`;
+        ${kv("Flagged domains", flaggedTxt, null, "priv_vs_pub")}`;
 
       const isF = s.is_pareto_optimal === true;
       let dTxt = "-", dSub = "No frontier reference at this KL.";
@@ -3172,10 +3514,10 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
           + (dv > 0 ? ` It saves ${dv.toFixed(3)} bpw at equal KL.` : (dv < 0 ? ` It uses ${Math.abs(dv).toFixed(3)} more bpw at equal KL.` : ""));
       }
       const par = `
-        <div class="sub-h">Pareto Position</div>
+        <div class="sub-h" data-tip="pareto" tabindex="0">Pareto Position</div>
         <div class="kv-grid">
-          ${kv("Frontier", isF ? `<span class="frontier-badge">&#9670; On frontier</span>` : "Not on frontier", isF ? "No other quant of this model is both smaller and closer to the teacher." : "At least one other quant is both smaller and closer to the teacher.")}
-          ${kv("BPW-equivalent gap", dTxt, dSub)}
+          ${kv("Frontier", isF ? `<span class="frontier-badge" data-tip="pareto">&#9670; On frontier</span>` : "Not on frontier", isF ? "No other quant of this model is both smaller and closer to the teacher." : "At least one other quant is both smaller and closer to the teacher.", "pareto")}
+          ${kv("BPW-equivalent gap", dTxt, dSub, "bpw_eq_gap")}
         </div>`;
 
       body.innerHTML = tail + long + l2 + bm + par;
@@ -3243,7 +3585,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         total += 1;
         const label = esc(aD.label || DOMAIN_LABELS[d] || d) + (DOMAIN_ORDER.indexOf(d) >= CORE_COUNT ? ' <span class="cell-sub">held-out</span>' : "");
         if (incomparable) {
-          return `<tr><td>${label}</td><td>${fmtNum(aD.mean_kl, 5)}</td><td>${fmtNum(bD.mean_kl, 5)}</td><td class="delta-neu">Incomparable</td>${rcpt ? "<td></td>" : ""}</tr>`;
+          return `<tr><td data-tip="${esc(domTipKey(d))}">${label}</td><td>${fmtNum(aD.mean_kl, 5)}</td><td>${fmtNum(bD.mean_kl, 5)}</td><td class="delta-neu">Incomparable</td>${rcpt ? "<td></td>" : ""}</tr>`;
         }
         const pct = baseVal > 0 ? ((candVal - baseVal) / baseVal) * 100 : null;
         if (candVal < baseVal) wins += 1;
@@ -3261,7 +3603,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
           const sigTxt = sig === "win" ? "better" : (sig === "loss" ? "worse" : (sig ? "n.s." : ""));
           ciCell = `<td class="${sigCls}">${ci ? `[${fmtSignedPct(ci[0], 1)}, ${fmtSignedPct(ci[1], 1)}]` : "-"}${sigTxt ? ` ${sigTxt}` : ""}</td>`;
         }
-        return `<tr><td>${label}</td><td>${fmtNum(aD.mean_kl, 5)}</td><td>${fmtNum(bD.mean_kl, 5)}</td><td class="${cls}">${pct === null ? "N/A" : fmtSignedPct(pct)}</td>${ciCell}</tr>`;
+        return `<tr><td data-tip="${esc(domTipKey(d))}">${label}</td><td>${fmtNum(aD.mean_kl, 5)}</td><td>${fmtNum(bD.mean_kl, 5)}</td><td class="${cls}">${pct === null ? "N/A" : fmtSignedPct(pct)}</td>${ciCell}</tr>`;
       }).join("");
 
       let ciBanner = "";
@@ -3280,8 +3622,8 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         ciBanner = `
           <div class="receipt-banner">
             <div class="kv-item" data-compare-orientation="forward" data-compare-verdict="${esc(forwardDiff.verdict)}">
-              <div class="kv-k">Verified Paired Bootstrap Receipt (${esc(forwardDiff.verdict)})</div>
-              <div class="kv-v">${ciTxt}${bootTxt} · Benchmax DiD${did}: <span class="${bmClass(forwardDiff.benchmax_status)}">${esc(forwardDiff.benchmax_status)}</span> · ${forwardDiff.rows} paired rows</div>
+              <div class="kv-k" data-tip="paired_receipt" tabindex="0">Verified Paired Bootstrap Receipt (${esc(forwardDiff.verdict)})</div>
+              <div class="kv-v">${ciTxt}${bootTxt} · <span class="tip-hit" data-tip="benchmax_did">Benchmax DiD${did}</span>: <span class="${bmClass(forwardDiff.benchmax_status)}">${esc(forwardDiff.benchmax_status)}</span> · ${forwardDiff.rows} paired rows</div>
               ${forwardDiff.verdict_reason ? `<div class="kv-s">${esc(forwardDiff.verdict_reason)}</div>` : ""}
             </div>
             ${hasCi ? ciBarHtml(ciArr[0], ciArr[1], forwardDiff.delta_rel_pct) : ""}
@@ -3296,7 +3638,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         ciBanner = `
           <div class="receipt-banner">
             <div class="kv-item" data-compare-orientation="inverted" data-compare-verdict="${esc(revVerdict)}">
-              <div class="kv-k">Paired Bootstrap Receipt - Inverted (${esc(revVerdict)})</div>
+              <div class="kv-k" data-tip="paired_receipt" tabindex="0">Paired Bootstrap Receipt - Inverted (${esc(revVerdict)})</div>
               <div class="kv-v">${ciTxt}${bootTxt} · Inverted from ${esc(reverseDiff.candidate_arm)} vs ${esc(reverseDiff.baseline_arm)} · ${reverseDiff.rows} paired rows</div>
             </div>
             ${invCi ? ciBarHtml(invCi[0], invCi[1], invertRelPct(reverseDiff.delta_rel_pct)) : ""}
@@ -3310,12 +3652,12 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       const pp = primarySlice(peer);
       const top1 = a => { const t = a.top1_pct && (a.top1_pct.full_release ?? a.top1_pct.full_standard ?? a.top1_pct.fast_core); return isNum(t) ? Number(t).toFixed(2) + "%" : "-"; };
       const diag = [
-        ["Fidelity", x => fmtFid(x.s && x.s.fidelity_pct)],
-        ["Tail CVaR-5% KL", x => x.s && isNum(x.s.cvar5_kl) ? fmtKl(x.s.cvar5_kl) : "-"],
-        ["32K long-context KL", x => x.s && isNum(x.s.long_32k_kl) ? fmtKl(x.s.long_32k_kl) : "-"],
-        ["L2 procedural fidelity", x => x.a.proc && isNum(x.a.proc.fidelity_pct) ? fmtFid(x.a.proc.fidelity_pct) : "-"],
-        ["Benchmax ratio", x => x.s && isNum(x.s.benchmax_ratio) ? `${Number(x.s.benchmax_ratio).toFixed(2)}× <span class="${bmClass(x.s.benchmax_status)}">${esc(x.s.benchmax_status || "")}</span>` : `<span class="bm-na">${esc((x.s && x.s.benchmax_status) || "N/A")}</span>`],
-        ["Top-1 match", x => top1(x.a)],
+        ["Fidelity", "fidelity", x => fmtFid(x.s && x.s.fidelity_pct)],
+        ["Tail CVaR-5% KL", "cvar5", x => x.s && isNum(x.s.cvar5_kl) ? fmtKl(x.s.cvar5_kl) : "-"],
+        ["32K long-context KL", "long_32k", x => x.s && isNum(x.s.long_32k_kl) ? fmtKl(x.s.long_32k_kl) : "-"],
+        ["L2 procedural fidelity", "l2_proc", x => x.a.proc && isNum(x.a.proc.fidelity_pct) ? fmtFid(x.a.proc.fidelity_pct) : "-"],
+        ["Benchmax ratio", "benchmax_ratio", x => x.s && isNum(x.s.benchmax_ratio) ? `${Number(x.s.benchmax_ratio).toFixed(2)}× <span class="${bmClass(x.s.benchmax_status)}">${esc(x.s.benchmax_status || "")}</span>` : `<span class="bm-na">${esc((x.s && x.s.benchmax_status) || "N/A")}</span>`],
+        ["Top-1 match", "top1_match", x => top1(x.a)],
       ];
       const A = { a: arm, s }, B = { a: peer, s: pp };
 
@@ -3324,6 +3666,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         shareBaseUrl() + quantHash(arm.slug, "compare", peer.slug)
       );
       body.innerHTML = `
+        ${drawerTipBanner()}
         <div class="cmp-picker">
           <label for="cmp-select" style="font-size:12.5px;color:var(--muted);">Compare against:</label>
           <select class="filter-select" id="cmp-select">
@@ -3334,19 +3677,19 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         ${ciBanner}
         <div class="cmp-summary">
           <div class="kpi-box">
-            <div class="kpi-lbl">Macro KL Delta</div>
+            <div class="kpi-lbl" data-tip="macro_kl_delta" tabindex="0">Macro KL Delta</div>
             <div class="kpi-val ${!incomparable && klDeltaPct !== null ? deltaCls(klDeltaPct) : ""}">${incomparable ? "Incomparable" : (klDeltaPct !== null ? fmtSignedPct(klDeltaPct) : "N/A")}</div>
           </div>
           <div class="kpi-box">
-            <div class="kpi-lbl">Domains Better</div>
+            <div class="kpi-lbl" data-tip="domains_10" tabindex="0">Domains Better</div>
             <div class="kpi-val">${incomparable ? "Incomparable" : `${wins} / ${total}`}</div>
           </div>
           <div class="kpi-box">
-            <div class="kpi-lbl">${state.sizeMode === "total" ? "Total Delta" : "VRAM Delta"}</div>
+            <div class="kpi-lbl" data-tip="${state.sizeMode === "total" ? "total_gib" : "vram_bpw"}" tabindex="0">${state.sizeMode === "total" ? "Total Delta" : "VRAM Delta"}</div>
             <div class="kpi-val">${sizeDelta !== null ? (sizeDelta >= 0 ? "+" : "") + sizeDelta.toFixed(1) + " GiB" : "-"}</div>
           </div>
           <div class="kpi-box">
-            <div class="kpi-lbl">BPW Delta</div>
+            <div class="kpi-lbl" data-tip="eff_bpw" tabindex="0">BPW Delta</div>
             <div class="kpi-val">${bpwDelta !== null ? fmtSigned(bpwDelta, 2) + " bpw" : "-"}</div>
           </div>
         </div>
@@ -3357,8 +3700,8 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
                 <th>Domain</th>
                 <th>${esc(arm.display_label)}</th>
                 <th>${esc(peer.display_label)}</th>
-                <th>KL Delta</th>
-                ${rcpt && !incomparable ? "<th>Paired 95% CI</th>" : (rcpt ? "<th></th>" : "")}
+                <th data-tip="macro_kl_delta">KL Delta</th>
+                ${rcpt && !incomparable ? '<th data-tip="paired_ci">Paired 95% CI</th>' : (rcpt ? "<th></th>" : "")}
               </tr>
             </thead>
             <tbody>${domRows}</tbody>
@@ -3369,7 +3712,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         <div style="overflow-x:auto;">
           <table class="cmp-table">
             <thead><tr><th>Metric</th><th>${esc(arm.display_label)}</th><th>${esc(peer.display_label)}</th></tr></thead>
-            <tbody>${diag.map(([lbl, f]) => `<tr><td>${lbl}</td><td>${f(A)}</td><td>${f(B)}</td></tr>`).join("")}</tbody>
+            <tbody>${diag.map(([lbl, tk, f]) => `<tr><td data-tip="${tk}">${lbl}</td><td>${f(A)}</td><td>${f(B)}</td></tr>`).join("")}</tbody>
           </table>
         </div>`;
 
@@ -3383,7 +3726,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       const pos = (s && s.by_pos_bucket) || {};
       const posHtml = ["0_512", "512_2048", "2048_8192", "8192_plus"].filter(k => pos[k]).map(k => `
         <div class="kv-item">
-          <div class="kv-k">Position ${k.replace("_", "-").replace("plus", "+")}</div>
+          <div class="kv-k" data-tip="pos_buckets" tabindex="0">Position ${k.replace("_", "-").replace("plus", "+")}</div>
           <div class="kv-v">KL ${fmtNum(pos[k].mean_kl, 5)} (${Number(pos[k].scored_tokens || 0).toLocaleString()} tok)</div>
         </div>`).join("");
 
@@ -3403,10 +3746,10 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       else if (arm.ple_mode) pleBits.push(arm.ple_mode);
       if (arm.ple_precision) pleBits.push(arm.ple_precision);
       const pleHtml = pleBits.length
-        ? `<div class="kv-item"><div class="kv-k">PLE Container / Precision</div><div class="kv-v">${esc(pleBits.join(" / "))}</div></div>`
+        ? `<div class="kv-item"><div class="kv-k" data-tip="ple_prec" tabindex="0">PLE Container / Precision</div><div class="kv-v">${esc(pleBits.join(" / "))}</div></div>`
         : "";
       const covHtml = arm.coverage_note
-        ? `<div class="kv-item"><div class="kv-k">Coverage Disclosure</div><div class="kv-v" style="color:var(--warn);">${esc(arm.coverage_note)}</div></div>`
+        ? `<div class="kv-item"><div class="kv-k" data-tip="domains_10" tabindex="0">Coverage Disclosure</div><div class="kv-v" style="color:var(--warn);">${esc(arm.coverage_note)}</div></div>`
         : "";
       const teacherPrecDisp = (arm.teacher_source_checkpoint_dtype && arm.teacher_compute_dtype && arm.teacher_source_checkpoint_dtype.toLowerCase() !== arm.teacher_compute_dtype.toLowerCase())
         ? `${arm.teacher_source_checkpoint_dtype.toUpperCase()} checkpoint (${arm.teacher_compute_dtype.toUpperCase()} compute)`
@@ -3424,50 +3767,51 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         const bits = [];
         if (dec) bits.push(`Decoder-only: ${dec.disk_size_gib != null ? Number(dec.disk_size_gib).toFixed(2) + " GiB" : "-"} (${dec.effective_bpw != null ? Number(dec.effective_bpw).toFixed(3) + " bpw" : "-"})`);
         if (fullEng) bits.push(`Full w/ Engram: ${fullEng.disk_size_gib != null ? Number(fullEng.disk_size_gib).toFixed(2) + " GiB" : "-"} (${fullEng.effective_bpw != null ? Number(fullEng.effective_bpw).toFixed(3) + " bpw" : "-"})`);
-        scopeHtml = `<div class="kv-item"><div class="kv-k">Footprint Scope (${esc(arm.footprint_scope || "decoder_only")})</div><div class="kv-v">${esc(bits.join(" | ") || "Decoder-only")}</div></div>`;
+        scopeHtml = `<div class="kv-item"><div class="kv-k" data-tip="footprint_scope" tabindex="0">Footprint Scope (${esc(arm.footprint_scope || "decoder_only")})</div><div class="kv-v">${esc(bits.join(" | ") || "Decoder-only")}</div></div>`;
       }
 
       const am = memOf(arm);
       const memHtml = am.vram !== null
-        ? `<div class="kv-item"><div class="kv-k">Memory Footprint</div><div class="kv-v">${esc(am.ram > 0
+        ? `<div class="kv-item"><div class="kv-k" data-tip="mem_footprint" tabindex="0">Memory Footprint</div><div class="kv-v">${esc(am.ram > 0
             ? `${am.vram.toFixed(3)} GiB GPU VRAM + ${am.ram.toFixed(3)} GiB System RAM offload (${am.note}) = ${am.total.toFixed(3)} GiB total`
             : (am.recorded ? `${am.vram.toFixed(3)} GiB GPU VRAM (no System RAM offload)` : `${am.vram.toFixed(2)} GiB on-disk size (no VRAM / RAM split recorded)`))}</div></div>`
         : "";
       const bpwConsHtml = arm.bpw_consistency === "mismatch"
-        ? `<div class="kv-item"><div class="kv-k">BPW Consistency Warning</div><div class="kv-v" style="color:var(--warn);">Supplied ${esc(arm.effective_bpw)} vs computed ${esc(arm.bpw_computed)} (diff ${esc(arm.bpw_abs_diff)})</div></div>`
+        ? `<div class="kv-item"><div class="kv-k" data-tip="bpw_consistency" tabindex="0">BPW Consistency Warning</div><div class="kv-v" style="color:var(--warn);">Supplied ${esc(arm.effective_bpw)} vs computed ${esc(arm.bpw_computed)} (diff ${esc(arm.bpw_abs_diff)})</div></div>`
         : "";
 
       const fastMacroVal = (arm.fast && arm.fast.macro_all_kl != null) ? fmtNum(arm.fast.macro_all_kl, 5) : "-";
       const fastWeightedVal = (s && s.fast_core_kl != null) ? fmtNum(s.fast_core_kl, 5) : "-";
 
       body.innerHTML = `
+        ${drawerTipBanner()}
         <div class="sub-h">Long-Context &amp; Reliability Diagnostics</div>
         <div class="kv-grid">
-          <div class="kv-item"><div class="kv-k">Long-Context (long_32k KL)</div><div class="kv-v">${s && s.long_32k_kl != null ? fmtNum(s.long_32k_kl, 5) : "-"}</div></div>
-          <div class="kv-item"><div class="kv-k">Fast Core Slice (Weighted Token Mean)</div><div class="kv-v">${fastWeightedVal}</div></div>
-          <div class="kv-item"><div class="kv-k">Fast Core Macro KL (10-Domain)</div><div class="kv-v">${fastMacroVal}</div></div>
-          <div class="kv-item"><div class="kv-k">Clean Run (1-nat)</div><div class="kv-v">${s && s.expected_clean_run != null ? Number(s.expected_clean_run).toFixed(0) + " tok" : "-"}</div></div>
-          <div class="kv-item"><div class="kv-k">Cliff@1 Rate</div><div class="kv-v">${s && s.cliff_rate_1 != null ? (Number(s.cliff_rate_1) * 100).toFixed(3) + "%" : "-"}</div></div>
-          <div class="kv-item"><div class="kv-k">CVaR5 Tail KL</div><div class="kv-v">${cvar5Html}</div></div>
-          <div class="kv-item"><div class="kv-k">FlipRegret</div><div class="kv-v">${s && s.flip_regret != null ? fmtNum(s.flip_regret, 5) : "-"}</div></div>
-          <div class="kv-item"><div class="kv-k">NKL / ControlKL</div><div class="kv-v">${s && s.nkl != null ? (Number(s.nkl) * 100).toFixed(2) + "%" : "-"} / ${s && s.control_kl != null ? fmtNum(s.control_kl, 5) : "-"}</div></div>
-          <div class="kv-item"><div class="kv-k">&beta;_ctx Drift</div><div class="kv-v">${betaCtxHtml}</div></div>
-          <div class="kv-item"><div class="kv-k">Benchmax Verification</div><div class="kv-v"><span class="${bmClass(s ? s.benchmax_status : "N/A")}">${esc(s ? s.benchmax_status : "N/A")}</span>${s && s.benchmax_ratio != null ? " (ratio " + esc(s.benchmax_ratio) + "x)" : ""}</div></div>
+          <div class="kv-item"><div class="kv-k" data-tip="long_32k" tabindex="0">Long-Context (long_32k KL)</div><div class="kv-v">${s && s.long_32k_kl != null ? fmtNum(s.long_32k_kl, 5) : "-"}</div></div>
+          <div class="kv-item"><div class="kv-k" data-tip="fast_weighted" tabindex="0">Fast Core Slice (Weighted Token Mean)</div><div class="kv-v">${fastWeightedVal}</div></div>
+          <div class="kv-item"><div class="kv-k" data-tip="fast_macro" tabindex="0">Fast Core Macro KL (10-Domain)</div><div class="kv-v">${fastMacroVal}</div></div>
+          <div class="kv-item"><div class="kv-k" data-tip="clean_run" tabindex="0">Clean Run (1-nat)</div><div class="kv-v">${s && s.expected_clean_run != null ? Number(s.expected_clean_run).toFixed(0) + " tok" : "-"}</div></div>
+          <div class="kv-item"><div class="kv-k" data-tip="cliff1" tabindex="0">Cliff@1 Rate</div><div class="kv-v">${s && s.cliff_rate_1 != null ? (Number(s.cliff_rate_1) * 100).toFixed(3) + "%" : "-"}</div></div>
+          <div class="kv-item"><div class="kv-k" data-tip="cvar5" tabindex="0">CVaR5 Tail KL</div><div class="kv-v">${cvar5Html}</div></div>
+          <div class="kv-item"><div class="kv-k" data-tip="flip_regret" tabindex="0">FlipRegret</div><div class="kv-v">${s && s.flip_regret != null ? fmtNum(s.flip_regret, 5) : "-"}</div></div>
+          <div class="kv-item"><div class="kv-k" data-tip="nkl_control" tabindex="0">NKL / ControlKL</div><div class="kv-v">${s && s.nkl != null ? (Number(s.nkl) * 100).toFixed(2) + "%" : "-"} / ${s && s.control_kl != null ? fmtNum(s.control_kl, 5) : "-"}</div></div>
+          <div class="kv-item"><div class="kv-k" data-tip="beta_ctx" tabindex="0">&beta;_ctx Drift</div><div class="kv-v">${betaCtxHtml}</div></div>
+          <div class="kv-item"><div class="kv-k" data-tip="benchmax" tabindex="0">Benchmax Verification</div><div class="kv-v"><span class="${bmClass(s ? s.benchmax_status : "N/A")}">${esc(s ? s.benchmax_status : "N/A")}</span>${s && s.benchmax_ratio != null ? " (ratio " + esc(s.benchmax_ratio) + "x)" : ""}</div></div>
         </div>
 
-        ${posHtml ? `<div class="sub-h">Context Position Scaling</div><div class="kv-grid">${posHtml}</div>` : ""}
+        ${posHtml ? `<div class="sub-h" data-tip="pos_buckets" tabindex="0">Context Position Scaling</div><div class="kv-grid">${posHtml}</div>` : ""}
 
         <div class="sub-h">Provenance &amp; Receipt</div>
         <div class="kv-grid">
-          <div class="kv-item"><div class="kv-k">HuggingFace Repo / Commit</div><div class="kv-v">${esc(repoDisplay)}</div></div>
+          <div class="kv-item"><div class="kv-k" data-tip="hf_pin" tabindex="0">HuggingFace Repo / Commit</div><div class="kv-v">${esc(repoDisplay)}</div></div>
           <div class="kv-item"><div class="kv-k">File / Manifest</div><div class="kv-v">${esc(arm.manifest || "-")}</div></div>
-          <div class="kv-item"><div class="kv-k">Effective / Routed BPW</div><div class="kv-v">${arm.effective_bpw != null ? Number(arm.effective_bpw).toFixed(3) : "-"} eff. / ${arm.routed_bpw != null ? Number(arm.routed_bpw).toFixed(3) : "-"} routed</div></div>
-          <div class="kv-item"><div class="kv-k">Scoring Mode</div><div class="kv-v">${esc(scoringModeLabel)}</div></div>
-          <div class="kv-item"><div class="kv-k">Corpus Pack SHA256</div><div class="kv-v">${esc(arm.pack_sha256 ? arm.pack_sha256.slice(0, 16) : "-")}</div></div>
-          <div class="kv-item"><div class="kv-k">Procedural Pack SHA256</div><div class="kv-v">${esc(arm.procedural_pack_sha256 ? arm.procedural_pack_sha256.slice(0, 16) : "-")}</div></div>
+          <div class="kv-item"><div class="kv-k" data-tip="routed_bpw" tabindex="0">Effective / Routed BPW</div><div class="kv-v">${arm.effective_bpw != null ? Number(arm.effective_bpw).toFixed(3) : "-"} eff. / ${arm.routed_bpw != null ? Number(arm.routed_bpw).toFixed(3) : "-"} routed</div></div>
+          <div class="kv-item"><div class="kv-k" data-tip="scoring_mode" tabindex="0">Scoring Mode</div><div class="kv-v">${esc(scoringModeLabel)}</div></div>
+          <div class="kv-item"><div class="kv-k" data-tip="corpus_sha" tabindex="0">Corpus Pack SHA256</div><div class="kv-v">${esc(arm.pack_sha256 ? arm.pack_sha256.slice(0, 16) : "-")}</div></div>
+          <div class="kv-item"><div class="kv-k" data-tip="l2_proc" tabindex="0">Procedural Pack SHA256</div><div class="kv-v">${esc(arm.procedural_pack_sha256 ? arm.procedural_pack_sha256.slice(0, 16) : "-")}</div></div>
           <div class="kv-item"><div class="kv-k">Hardware / Eval Backend</div><div class="kv-v">${esc(arm.hardware || "-")} · ${esc(arm.eval_backend || "-")}</div></div>
-          <div class="kv-item"><div class="kv-k">Teacher Precision</div><div class="kv-v">${esc(teacherPrecDisp)}</div></div>
-          <div class="kv-item"><div class="kv-k">Artifact / Manifest SHA256</div><div class="kv-v">${esc(arm.file_sha256 ? arm.file_sha256.slice(0, 16) : "-")}${arm.file_sha256 && arm.file_sha256_scope ? ` <span style="color:var(--muted);font-weight:400">(${esc(arm.file_sha256_scope)})</span>` : ""}</div></div>
+          <div class="kv-item"><div class="kv-k" data-tip="teacher_prec" tabindex="0">Teacher Precision</div><div class="kv-v">${esc(teacherPrecDisp)}</div></div>
+          <div class="kv-item"><div class="kv-k" data-tip="corpus_sha" tabindex="0">Artifact / Manifest SHA256</div><div class="kv-v">${esc(arm.file_sha256 ? arm.file_sha256.slice(0, 16) : "-")}${arm.file_sha256 && arm.file_sha256_scope ? ` <span style="color:var(--muted);font-weight:400">(${esc(arm.file_sha256_scope)})</span>` : ""}</div></div>
           <div class="kv-item"><div class="kv-k">Shareable Card</div><div class="kv-v">${cardLink}</div></div>
           ${pleHtml}
           ${covHtml}
@@ -3490,6 +3834,101 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
             setTimeout(() => { btn.textContent = old; }, 1200);
           } catch (_) {}
         });
+      });
+    }
+
+    /* ---------- Educational glossary hover tooltips ---------- */
+    let gTipTarget = null;
+    let gTipShowTimer = null;
+    let gTipHideTimer = null;
+    function hideGTip() {
+      clearTimeout(gTipShowTimer);
+      clearTimeout(gTipHideTimer);
+      const tip = document.getElementById("g-tip");
+      const wasOpen = Boolean(gTipTarget || (tip && !tip.hidden));
+      gTipTarget = null;
+      if (tip) {
+        tip.classList.remove("show");
+        tip.hidden = true;
+      }
+      return wasOpen;
+    }
+    function positionGTip(el, tip) {
+      const r = el.getBoundingClientRect();
+      const pad = 10;
+      const gap = 8;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const tw = tip.offsetWidth;
+      const th = tip.offsetHeight;
+      let left = r.left + (r.width - tw) / 2;
+      left = Math.max(pad, Math.min(vw - tw - pad, left));
+      let top = r.top - th - gap;
+      if (top < pad) {
+        top = r.bottom + gap;
+        if (top + th > vh - pad) top = Math.max(pad, vh - th - pad);
+      }
+      tip.style.left = `${Math.round(left)}px`;
+      tip.style.top = `${Math.round(top)}px`;
+    }
+    function showGTip(el) {
+      const key = el && el.getAttribute ? el.getAttribute("data-tip") : null;
+      const info = key ? GLOSSARY[key] : null;
+      const tip = document.getElementById("g-tip");
+      if (!info || !tip) return;
+      const extra = el.getAttribute("data-tip-extra");
+      const extraHtml = extra ? `<div class="g-tip-h"><strong>This entry:</strong> ${esc(extra)}</div>` : "";
+      const howHtml = info.h ? `<div class="g-tip-h"><strong>How to read:</strong> ${esc(info.h)}</div>` : "";
+      tip.innerHTML = `<div class="g-tip-t">${esc(info.t)}</div><div class="g-tip-b">${esc(info.b)}</div>${howHtml}${extraHtml}`;
+      tip.hidden = false;
+      positionGTip(el, tip);
+      requestAnimationFrame(() => {
+        if (gTipTarget === el) tip.classList.add("show");
+      });
+    }
+    function initGlossaryTips() {
+      const scheduleShow = (el, immediate) => {
+        if (!el || !GLOSSARY[el.getAttribute("data-tip")]) return;
+        clearTimeout(gTipHideTimer);
+        clearTimeout(gTipShowTimer);
+        gTipTarget = el;
+        if (immediate) { showGTip(el); return; }
+        gTipShowTimer = setTimeout(() => {
+          if (gTipTarget === el && document.contains(el)) showGTip(el);
+        }, 90);
+      };
+      const scheduleHide = (el) => {
+        clearTimeout(gTipShowTimer);
+        gTipHideTimer = setTimeout(() => {
+          if (!el || gTipTarget === el) hideGTip();
+        }, 55);
+      };
+      document.addEventListener("mouseover", (e) => {
+        const el = e.target && e.target.closest ? e.target.closest("[data-tip]") : null;
+        if (el) {
+          if (el !== gTipTarget) scheduleShow(el, false);
+        } else if (gTipTarget) {
+          scheduleHide(gTipTarget);
+        }
+      });
+      document.addEventListener("mouseout", (e) => {
+        if (!gTipTarget) return;
+        const rel = e.relatedTarget && e.relatedTarget.closest ? e.relatedTarget.closest("[data-tip]") : null;
+        if (rel === gTipTarget) return;
+        if (!rel) scheduleHide(gTipTarget);
+      });
+      document.addEventListener("focusin", (e) => {
+        const el = e.target && e.target.closest ? e.target.closest("[data-tip]") : null;
+        if (el) scheduleShow(el, true);
+      });
+      document.addEventListener("focusout", () => {
+        hideGTip();
+      });
+      document.addEventListener("scroll", () => {
+        if (gTipTarget) hideGTip();
+      }, true);
+      window.addEventListener("resize", () => {
+        if (gTipTarget) hideGTip();
       });
     }
 
@@ -3629,10 +4068,12 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       });
 
       initParetoTip();
+      initGlossaryTips();
       wireRigInputs();
 
       document.addEventListener("keydown", (e) => {
         if (e.key === "Escape") {
+          if (hideGTip()) return;
           if (pTipSlug) { hidePTip(); return; }
           if (comboOpen()) { closeCombo(true); return; }
           if (overlayOpen()) closeOverlays();
