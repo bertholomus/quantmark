@@ -58,7 +58,10 @@ FAMILY_BUCKET_MAP = {
     "kimi": ("kimi", "Kimi-K3.1-Pro", "Kimi-K3.1-Pro"),
     "kimi-k3.1-pro": ("kimi", "Kimi-K3.1-Pro", "Kimi-K3.1-Pro"),
     "mistral5-nano": ("mistral5-nano", "Mistral-5-Nano-95B", "Mistral-5-Nano-95B"),
+    "mistral5_nano": ("mistral5-nano", "Mistral-5-Nano-95B", "Mistral-5-Nano-95B"),
     "mistral-5-nano": ("mistral5-nano", "Mistral-5-Nano-95B", "Mistral-5-Nano-95B"),
+    "mistral-5-nano-95b": ("mistral5-nano", "Mistral-5-Nano-95B", "Mistral-5-Nano-95B"),
+    "nemochonk-nano": ("mistral5-nano", "Mistral-5-Nano-95B", "Mistral-5-Nano-95B"),
     "mistral5-flash": ("mistral5-flash", "Mistral-5-Flash-422B", "Mistral-5-Flash-422B"),
     "mistral-5-flash": ("mistral5-flash", "Mistral-5-Flash-422B", "Mistral-5-Flash-422B"),
     "gemma4": ("gemma4-26b", "Gemma-4-26B-A4B", "Gemma-4-26B-A4B"),
@@ -154,11 +157,11 @@ MODEL_TEACHER_INFO: dict[str, dict[str, str]] = {
     "mistral5-nano": {
         "display_name": "Mistral-5-Nano-95B",
         "short_name": "Mistral-5-Nano",
-        "teacher_repo": "mistralai/Mistral-5-Nano-95B",
-        "teacher_precision": "Native BF16 / FP8",
-        "arch_summary": "95B sparse MoE teacher",
+        "teacher_repo": "mistralai/NemoChonk-Nano-95B-A7B-Preview",
+        "teacher_precision": "Native FP8 + MXFP4 (BF16 compute)",
+        "arch_summary": "95B-A7B hybrid GDP + DSA sparse MoE",
         "explainer": (
-            "Scored token-for-token against native Mistral-5-Nano-95B teacher logits across "
+            "Scored token-for-token against native FP8+MXFP4 mistralai/NemoChonk-Nano-95B-A7B-Preview (BF16 compute) teacher logits across "
             "the frozen QuantMark v1.0 multi-domain corpus and fast_core 10-domain prefix of full_standard."
         ),
     },

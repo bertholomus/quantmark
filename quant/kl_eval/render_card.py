@@ -101,6 +101,11 @@ FAMILY_DISPLAY = {
     "gemma-4-31b": "Gemma-4-31B",
     "gemma-4-31b-it": "Gemma-4-31B",
     "gemma-4-31b-dense": "Gemma-4-31B",
+    "mistral5-nano": "Mistral-5-Nano-95B",
+    "mistral5_nano": "Mistral-5-Nano-95B",
+    "mistral-5-nano": "Mistral-5-Nano-95B",
+    "mistral-5-nano-95b": "Mistral-5-Nano-95B",
+    "nemochonk-nano": "Mistral-5-Nano-95B",
 }
 
 SUPERSCRIPTS = str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")
