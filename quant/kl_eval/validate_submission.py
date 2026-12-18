@@ -46,7 +46,7 @@ TEACHERS = {
     "qwen38": ("Qwen/Qwen3.8-27B", "37561816e66b5b9153b1b64c10968c18c1e6f4a0", "bf16"),
     "glm53": ("zai-org/GLM-5.3-Flash-BF16", "f9fed3bbc82291073373d67452e9f25317ef7577", "bf16"),
     "ds41": ("deepseek-ai/DeepSeek-V4.1-Flash-1214", "1589ebaad349c28fa53ee02584ff0b48c1728522", "fp8_fp4_official"),
-    "gemma4-26b": ("google/gemma-4-26B-A4B-it", "4d7ae4984b7de36a3c6c6137a1087c07938b3430", "bf16"),
+    "gemma4-26b": ("google/gemma-4-26B-A4B-it", "4d7ae4984b7db7de8f8457170b3f1a419ee76d52", "bf16"),
     "gemma4-31b": ("google/gemma-4-31B-it", "842da3794eaa0b77d5f08bae87a17459d91ff475", "bf16"),
 }
 # Families whose official source checkpoint uses mixed FP8/FP4 weights computed in BF16.
