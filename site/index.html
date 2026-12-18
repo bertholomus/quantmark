@@ -397,12 +397,30 @@
     .pareto-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .pareto-wrap { position: relative; width: 100%; max-width: 100%; overflow-x: auto; }
     #pareto-svg { width: 100%; height: auto; display: block; }
-    .p-dot { cursor: pointer; outline: none; transition: r 0.12s; }
+    .p-dot { cursor: pointer; outline: none; transition: r 0.12s, fill-opacity 0.12s; }
     .p-dot:focus, .p-dot.hl { stroke: var(--amber); stroke-width: 3; }
+    .p-dot.pinned { stroke: #FFF6E3; stroke-width: 2.2; }
+    .p-dot.dimmed { fill-opacity: 0.28; stroke-opacity: 0.35; }
+    .p-pin-ring { pointer-events: none; fill: none; stroke: var(--amber); stroke-width: 2; stroke-opacity: 0.92; }
+    .pareto-pin-bar {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 3px 6px 3px 10px; border-radius: 999px;
+      background: rgba(255, 194, 74, 0.12); border: 1px solid rgba(255, 194, 74, 0.42);
+      font-family: var(--font-mono); font-size: 11.5px; font-weight: 600; color: var(--amber);
+      white-space: nowrap;
+    }
+    .pareto-pin-bar[hidden] { display: none; }
+    .pareto-pin-clear {
+      font-family: var(--font-mono); font-size: 11px; font-weight: 700;
+      color: var(--ink); background: var(--amber); border: 0; border-radius: 999px;
+      padding: 2px 8px; cursor: pointer; transition: background 0.12s;
+    }
+    .pareto-pin-clear:hover, .pareto-pin-clear:focus-visible { background: #FFD57A; outline: none; }
     .pareto-legend { display: flex; gap: 6px 14px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; color: var(--muted); }
     .leg-item { display: inline-flex; align-items: center; gap: 6px; }
     .leg-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
     .leg-line { width: 16px; height: 2px; background: var(--ember); display: inline-block; border-radius: 2px; }
+    .leg-pin-line { width: 18px; height: 0; border-top: 2px dashed var(--amber); display: inline-block; }
     /* Pareto dwell tooltip: opens after a 250ms hover on one dot (see P_TIP_DWELL_MS) */
     .p-tip {
       position: fixed; left: 0; top: 0; z-index: 50; box-sizing: border-box;
@@ -529,7 +547,7 @@
     .table-shell.view-hidden { display: none; }
     .table-scroll { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-    #lb-table { min-width: 1180px; }
+    #lb-table { min-width: 1210px; }
     thead th {
       background: var(--surface-2); border-bottom: 1px solid var(--line-strong);
       padding: 9px 10px; font-size: 11px; font-weight: 600;
@@ -602,10 +620,50 @@
     tbody tr.tier-d { --tier-fg: #F87171; --tier-row-bg: #201516; --tier-rail-bg: #2A191A; --tier-border: rgba(248, 113, 113, 0.36); --tier-pill-bg: rgba(248, 113, 113, 0.12); }
     tbody tr.tier-u { --tier-fg: #8A8175; --tier-row-bg: var(--surface-1); --tier-rail-bg: var(--surface-2); --tier-border: var(--line-strong); --tier-pill-bg: rgba(138, 129, 117, 0.10); }
     tbody tr.tier-row { background: var(--tier-row-bg); }
-    tbody tr.tier-row td.sticky-col { background: var(--tier-row-bg); left: 32px; }
-    thead th.sticky-col { left: 32px; }
+    tbody tr.tier-row td.sticky-col { background: var(--tier-row-bg); left: 70px; }
+    thead th.sticky-col { left: 70px; }
     tbody tr.tier-row:hover, tbody tr.tier-row:focus-visible,
     tbody tr.tier-row:hover td.sticky-col, tbody tr.tier-row:focus-visible td.sticky-col { background: var(--hover-row); }
+    tbody tr.row-pinned, tbody tr.row-pinned td.sticky-col {
+      background: rgba(255, 194, 74, 0.11) !important;
+    }
+    tbody tr.row-pinned td.pin-col {
+      box-shadow: inset 2px 0 0 var(--amber);
+    }
+    .pin-col-th { width: 38px; min-width: 38px; max-width: 38px; padding: 9px 4px !important; text-align: center !important; }
+    tbody td.pin-col {
+      width: 38px; min-width: 38px; max-width: 38px; padding: 4px !important; text-align: center;
+      vertical-align: middle; cursor: pointer;
+    }
+    .pin-check-wrap {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 28px; height: 28px; border-radius: 6px; cursor: pointer;
+      transition: background 0.12s;
+    }
+    .pin-check-wrap:hover { background: rgba(255, 194, 74, 0.14); }
+    .pin-check {
+      appearance: none; -webkit-appearance: none;
+      width: 16px; height: 16px; margin: 0; border-radius: 4px;
+      border: 1.5px solid rgba(255, 194, 74, 0.55); background: rgba(19, 16, 13, 0.72);
+      cursor: pointer; position: relative; flex-shrink: 0;
+      accent-color: var(--amber);
+      transition: background 0.12s, border-color 0.12s, box-shadow 0.12s;
+    }
+    .pin-check:hover { border-color: var(--amber); box-shadow: 0 0 0 2px rgba(255, 194, 74, 0.18); }
+    .pin-check:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+    .pin-check:checked {
+      background: var(--amber); border-color: var(--amber);
+    }
+    .pin-check:checked::after {
+      content: ""; position: absolute; left: 4px; top: 1px;
+      width: 5px; height: 9px; border: solid var(--ink); border-width: 0 2.2px 2.2px 0;
+      transform: rotate(45deg);
+    }
+    .m-card.row-pinned {
+      border-color: rgba(255, 194, 74, 0.65) !important;
+      box-shadow: 0 0 0 1px rgba(255, 194, 74, 0.25);
+    }
+    .m-pin-wrap { margin-top: -1px; margin-right: -2px; flex-shrink: 0; }
     tbody tr.tier-start td { border-top: 2px solid var(--tier-border); }
     tbody tr.tier-start:first-child td { border-top: 0; }
     .m-tier-head {
@@ -1216,6 +1274,10 @@
             <p class="pareto-sub" id="pareto-sub">Frontier quants: no other quant of this model is both smaller and closer to the teacher. Hover a dot for 0.25s to preview its numbers; click it to open the full teardown.</p>
           </div>
           <div class="pareto-controls">
+            <div class="pareto-pin-bar" id="pareto-pin-bar" hidden>
+              <span id="pareto-pin-count" data-tip="chart_pin">Pinned (0)</span>
+              <button class="pareto-pin-clear" id="pareto-pin-clear" type="button" aria-label="Clear pinned quants from chart">Clear</button>
+            </div>
             <div class="seg-group" role="group" aria-label="X axis metric">
               <button class="seg-btn active" type="button" data-xmetric="vram" aria-pressed="true" data-tip="vram_bpw">GPU VRAM</button>
               <button class="seg-btn" type="button" data-xmetric="total" aria-pressed="false" data-tip="total_gib">Total GiB</button>
@@ -1249,6 +1311,7 @@
             <thead>
               <tr>
                 <th class="tier-rail-th" scope="col" data-tip="tier">Tier</th>
+                <th class="pin-col-th center" scope="col"><span class="th-static" data-tip="chart_pin">Pin</span></th>
                 <th class="sortable sticky-col" data-sort="name" aria-sort="none"><button class="th-btn" type="button">Quant / Provider<span class="arrow"></span></button></th>
                 <th class="sortable right" data-sort="size" aria-sort="none"><button class="th-btn" type="button" data-tip="vram_bpw"><span id="size-th-label">GPU VRAM / BPW</span><span class="arrow"></span></button></th>
                 <th class="sortable right sort-active" data-sort="kl" aria-sort="ascending"><button class="th-btn" type="button" data-tip="fidelity">Fidelity / KL<span class="arrow"></span></button></th>
@@ -1658,6 +1721,11 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         b: "A quant is on the Pareto frontier when no other quant of the same base model is both smaller (lower eff. BPW) AND closer to the teacher (lower Macro KL).",
         h: "Frontier picks give you the best possible fidelity for their size class."
       },
+      chart_pin: {
+        t: "Pin Quants to Chart",
+        b: "Check any rows in the table to highlight their points, labels, and comparison curve on the top Pareto chart while dimming unselected points.",
+        h: "Great for comparing a custom shortlist side by side. Use Clear above the chart to reset."
+      },
       bpw_eq_gap: {
         t: "BPW-Equivalent Gap",
         b: "How many bits per weight this quant saves (+) or spends (-) compared to the Pareto frontier interpolated at the exact same KL.",
@@ -1808,7 +1876,42 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       search: "", format: "ALL", provider: "ALL", tier: "ALL",
       view: "split", xMetric: "vram", yMetric: "fidelity", sortKey: "kl", sortDir: "asc", showAll: false,
       activeSlug: null, drawerTab: "domains", compareSlug: null, comboItems: [], comboActive: -1,
+      pinnedSlugs: new Set(),
     };
+    function modelPinnedSlugs() {
+      const valid = new Set(modelArms().map(a => a.slug));
+      return Array.from(state.pinnedSlugs).filter(sl => valid.has(sl));
+    }
+    function syncPinUi() {
+      const cur = new Set(modelPinnedSlugs());
+      const n = cur.size;
+      const bar = document.getElementById("pareto-pin-bar");
+      const cnt = document.getElementById("pareto-pin-count");
+      if (bar && cnt) {
+        bar.hidden = n === 0;
+        cnt.textContent = `Pinned (${n})`;
+      }
+      document.querySelectorAll("input.pin-check[data-pin-slug]").forEach(cb => {
+        const on = cur.has(cb.dataset.pinSlug);
+        if (cb.checked !== on) cb.checked = on;
+      });
+      document.querySelectorAll("#table-body tr[data-slug], #mobile-cards article[data-slug]").forEach(el => {
+        el.classList.toggle("row-pinned", cur.has(el.dataset.slug));
+      });
+    }
+    function togglePinSlug(slug, forceState) {
+      if (!slug) return;
+      const next = typeof forceState === "boolean" ? forceState : !state.pinnedSlugs.has(slug);
+      if (next) state.pinnedSlugs.add(slug);
+      else state.pinnedSlugs.delete(slug);
+      syncPinUi();
+      renderPareto();
+    }
+    function clearModelPins() {
+      for (const sl of modelPinnedSlugs()) state.pinnedSlugs.delete(sl);
+      syncPinUi();
+      renderPareto();
+    }
 
     function esc(s) {
       return String(s ?? "").replace(/[&<>"']/g, c => ({
@@ -2622,7 +2725,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         const msg = allModelCount === 0
           ? "Evaluations for this model are queued in the 24/7 run pipeline and will appear automatically as they complete."
           : "No quants match your current size or filter criteria. Try raising the hardware size preset or clearing filters.";
-        body.innerHTML = `<tr><td colspan="10"><div class="empty-state"><h3>No matching quants</h3><div>${esc(msg)}</div></div></td></tr>`;
+        body.innerHTML = `<tr><td colspan="11"><div class="empty-state"><h3>No matching quants</h3><div>${esc(msg)}</div></div></td></tr>`;
         mCards.innerHTML = `<div class="empty-state"><h3>No matching quants</h3><div>${esc(msg)}</div></div>`;
         foot.innerHTML = `<span>0 shown (${allModelCount} total for this model)</span>`;
         return;
@@ -2659,7 +2762,9 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         const { size, bpw, memSub, memTip } = sizeStrings(a);
         const scCls = s ? fmtScoreClass(s.macro_all_kl) : "";
         const topCls = idx === 0 ? "top-1" : (idx === 1 ? "top-2" : (idx === 2 ? "top-3" : ""));
-        const rowCls = `${topCls} tier-row tier-${t.id}${groupByTier && ri.start ? " tier-start" : ""}`.trim();
+        const isPinned = state.pinnedSlugs.has(a.slug);
+        const rowCls = `${topCls} tier-row tier-${t.id}${groupByTier && ri.start ? " tier-start" : ""}${isPinned ? " row-pinned" : ""}`.trim();
+        const pinLabel = `Pin ${a.display_label || a.arm} onto the Pareto chart`;
         const cvar = metricVal(a, "cvar");
         const cvarHtml = cvar === null
           ? '<span class="cell-na">-</span>'
@@ -2683,6 +2788,11 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         return `
           <tr class="${rowCls}" data-slug="${esc(a.slug)}" tabindex="0">
             ${railCell}
+            <td class="pin-col center">
+              <label class="pin-check-wrap" title="${esc(pinLabel)}">
+                <input class="pin-check" type="checkbox" data-pin-slug="${esc(a.slug)}"${isPinned ? " checked" : ""} aria-label="${esc(pinLabel)}">
+              </label>
+            </td>
             <td class="sticky-col">
               <div class="q-cell">
                 <span class="rank-num">${idx + 1}</span>
@@ -2735,10 +2845,15 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         const mHead = (groupByTier && ri.start)
           ? `<div class="m-tier-head tier-${t.id}"><span>Tier ${esc(t.code)} · ${esc(t.name)}</span><span class="m-tier-rng">${esc(t.range)} fidelity · ${ri.span}</span></div>`
           : "";
+        const isPinned = state.pinnedSlugs.has(a.slug);
+        const pinLabel = `Pin ${a.display_label || a.arm} onto the Pareto chart`;
         return `${mHead}
-          <article class="m-card tier-card tier-${t.id} ${topCls}" data-slug="${esc(a.slug)}" tabindex="0" aria-label="Inspect ${esc(a.display_label || a.arm)}">
+          <article class="m-card tier-card tier-${t.id} ${topCls}${isPinned ? " row-pinned" : ""}" data-slug="${esc(a.slug)}" tabindex="0" aria-label="Inspect ${esc(a.display_label || a.arm)}">
             <div class="m-card-head">
               <div class="m-card-id">
+                <label class="pin-check-wrap m-pin-wrap" title="${esc(pinLabel)}">
+                  <input class="pin-check" type="checkbox" data-pin-slug="${esc(a.slug)}"${isPinned ? " checked" : ""} aria-label="${esc(pinLabel)}">
+                </label>
                 <span class="m-rank">${idx + 1}</span>
                 <div class="m-title-wrap">
                   <div class="m-title">${esc(a.display_label || a.arm)}${scoringModeBadgeHtml(a)}</div>
@@ -2775,7 +2890,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
 
       const bindActivate = (el, slug) => {
         el.addEventListener("click", (e) => {
-          if (e.target && e.target.closest && e.target.closest(".tier-rail")) return;
+          if (e.target && e.target.closest && e.target.closest(".tier-rail, .pin-col, .pin-check-wrap, .pin-check")) return;
           openDrawer(slug, "domains");
         });
         el.addEventListener("keydown", (e) => {
@@ -2798,6 +2913,24 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       });
       mCards.querySelectorAll("article[data-slug]").forEach(card => bindActivate(card, card.dataset.slug));
       [body, mCards].forEach(root => {
+        root.querySelectorAll("td.pin-col").forEach(td => {
+          td.addEventListener("click", (e) => {
+            e.stopPropagation();
+            if (e.target && e.target.closest && e.target.closest(".pin-check-wrap")) return;
+            const cb = td.querySelector("input.pin-check");
+            if (cb) togglePinSlug(cb.dataset.pinSlug, !cb.checked);
+          });
+        });
+        root.querySelectorAll(".pin-check-wrap").forEach(lbl => {
+          lbl.addEventListener("click", (e) => { e.stopPropagation(); });
+        });
+        root.querySelectorAll("input.pin-check[data-pin-slug]").forEach(cb => {
+          cb.addEventListener("click", (e) => { e.stopPropagation(); });
+          cb.addEventListener("change", (e) => {
+            e.stopPropagation();
+            togglePinSlug(cb.dataset.pinSlug, cb.checked);
+          });
+        });
         root.querySelectorAll("[data-card-slug]").forEach(btn => {
           btn.addEventListener("click", (e) => { e.stopPropagation(); openDrawer(btn.dataset.cardSlug, "card"); });
         });
@@ -2805,6 +2938,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
           btn.addEventListener("click", (e) => { e.stopPropagation(); openDrawer(btn.dataset.compareSlug, "compare"); });
         });
       });
+      syncPinUi();
 
       const rigNow = rigSpec();
       const fitNote = rigNow ? ` · filtered to ${rigLabel(rigNow)}` : "";
@@ -3056,8 +3190,11 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         }
       }
       const hullSet = new Set(hull.map(p => p.arm.slug));
+      const pinSet = new Set(modelPinnedSlugs());
+      const pinnedRaw = pts.filter(p => pinSet.has(p.arm.slug)).sort((a, b) => a.x - b.x || a.kl - b.kl);
+      const hasPins = pinnedRaw.length > 0;
       const hullPath = hull.length > 1
-        ? `<polyline fill="none" stroke="#FF6B1A" stroke-width="2.2" stroke-opacity="0.78" pointer-events="none" points="${hull.map(p => `${sx(p.x).toFixed(1)},${sy(p.y).toFixed(1)}`).join(" ")}"/>`
+        ? `<polyline fill="none" stroke="#FF6B1A" stroke-width="2.2" stroke-opacity="${hasPins ? "0.35" : "0.78"}" pointer-events="none" points="${hull.map(p => `${sx(p.x).toFixed(1)},${sy(p.y).toFixed(1)}`).join(" ")}"/>`
         : "";
       const topkOnlyBanner = (!primPts.length && pts.length > 0)
         ? `<text x="${W - padR - 4}" y="${padT + 14}" text-anchor="end" fill="#F59E0B" font-size="11.5" font-weight="600" pointer-events="none">Top-K LB fallback only (no exact full-vocab frontier)</text>`
@@ -3067,7 +3204,8 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       const placedPts = pts.map((p, idx) => {
         const tx = sx(p.x), ty = sy(p.y);
         const isFrontier = hullSet.has(p.arm.slug);
-        return { ...p, idx, tx, ty, px: tx, py: ty, r: isFrontier ? 6.5 : 5.0, isFrontier };
+        const isPinned = pinSet.has(p.arm.slug);
+        return { ...p, idx, tx, ty, px: tx, py: ty, r: isPinned ? 7.5 : (isFrontier ? 6.5 : 5.0), isFrontier, isPinned };
       }).sort((a, b) => String(a.arm.slug).localeCompare(String(b.arm.slug)));
       const minCenterDist = 17.0;
       const xLo = padL + 9, xHi = W - padR - 9, yLo = padT + 9, yHi = H - padB - 9;
@@ -3104,26 +3242,49 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       const placedBoxes = [{ x0: padL + 4, y0: padT + 1, x1: padL + 8 + hintW, y1: padT + 17 }];
       const dotBoxes = placedPts.map(p => ({ x0: p.px - 9, y0: p.py - 9, x1: p.px + 9, y1: p.py + 9, slug: p.arm.slug }));
       const boxesOverlap = (a, b) => !(a.x1 <= b.x0 || a.x0 >= b.x1 || a.y1 <= b.y0 || a.y0 >= b.y1);
-      const labelOrder = [...placedPts].sort((a, b) => ((a.isFrontier ? 0 : 1) - (b.isFrontier ? 0 : 1)) || a.kl - b.kl);
+      const labelOrder = [...placedPts].sort((a, b) => ((a.isPinned ? 0 : 1) - (b.isPinned ? 0 : 1)) || ((a.isFrontier ? 0 : 1) - (b.isFrontier ? 0 : 1)) || a.kl - b.kl);
       const maxLen = narrow ? 16 : 22;
       const labelHtmlParts = [];
       for (const p of labelOrder) {
         const isFrontier = p.isFrontier;
-        if (!isFrontier && (narrow || placedPts.length > 10)) continue;
+        const isPinned = p.isPinned;
+        if (hasPins) {
+          if (!isPinned) continue;
+        } else {
+          if (!isFrontier && (narrow || placedPts.length > 10)) continue;
+        }
         const cx = p.px, cy = p.py;
         const txt = paretoShortLabel(p.arm, maxLen);
         const estW = Math.max(30, txt.length * fs * 0.62 + 8);
         const estH = fs + 3;
-        const candidates = [
-          { lx: cx + 10, ly: cy + 4, anchor: "start" },
-          { lx: cx - 10, ly: cy + 4, anchor: "end" },
-          { lx: cx + 10, ly: cy - 10, anchor: "start" },
-          { lx: cx - 10, ly: cy - 10, anchor: "end" },
-          { lx: cx + 10, ly: cy + 18, anchor: "start" },
-          { lx: cx - 10, ly: cy + 18, anchor: "end" },
-          { lx: cx,      ly: cy - 13, anchor: "middle" },
-          { lx: cx,      ly: cy + 21, anchor: "middle" },
+        const candidates = isPinned ? [
+          { lx: cx + 12, ly: cy + 4,  anchor: "start" },
+          { lx: cx - 12, ly: cy + 4,  anchor: "end" },
+          { lx: cx,      ly: cy - 15, anchor: "middle" },
+          { lx: cx,      ly: cy + 23, anchor: "middle" },
+          { lx: cx + 12, ly: cy - 14, anchor: "start" },
+          { lx: cx - 12, ly: cy - 14, anchor: "end" },
+          { lx: cx + 12, ly: cy + 22, anchor: "start" },
+          { lx: cx - 12, ly: cy + 22, anchor: "end" },
+          { lx: cx,      ly: cy + 38, anchor: "middle" },
+          { lx: cx,      ly: cy - 30, anchor: "middle" },
+          { lx: cx + 12, ly: cy + 38, anchor: "start" },
+          { lx: cx - 12, ly: cy + 38, anchor: "end" },
+          { lx: cx,      ly: cy + 54, anchor: "middle" },
+          { lx: cx + 12, ly: cy + 54, anchor: "start" },
+          { lx: cx - 12, ly: cy + 54, anchor: "end" },
+          { lx: cx,      ly: cy + 70, anchor: "middle" },
+        ] : [
+          { lx: cx + 11, ly: cy + 4,  anchor: "start" },
+          { lx: cx - 11, ly: cy + 4,  anchor: "end" },
+          { lx: cx + 11, ly: cy - 11, anchor: "start" },
+          { lx: cx - 11, ly: cy - 11, anchor: "end" },
+          { lx: cx + 11, ly: cy + 19, anchor: "start" },
+          { lx: cx - 11, ly: cy + 19, anchor: "end" },
+          { lx: cx,      ly: cy - 14, anchor: "middle" },
+          { lx: cx,      ly: cy + 22, anchor: "middle" },
         ];
+        const pinnedDotBoxes = dotBoxes.filter(db => db.slug !== p.arm.slug && pinSet.has(db.slug));
         let chosen = null;
         for (const c of candidates) {
           let x0, x1;
@@ -3132,30 +3293,62 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
           else { x0 = c.lx - estW / 2; x1 = c.lx + estW / 2; }
           const y0 = c.ly - estH + 3, y1 = c.ly + 3;
           if (x0 < padL + 4 || x1 > W - padR - 4 || y0 < padT + 2 || y1 > H - padB - 4) continue;
-          const box = { x0: x0 - 2, y0: y0 - 2, x1: x1 + 2, y1: y1 + 2 };
+          const box = { x0: x0 - 3, y0: y0 - 2, x1: x1 + 3, y1: y1 + 2 };
           if (placedBoxes.some(pb => boxesOverlap(box, pb))) continue;
-          if (dotBoxes.some(db => db.slug !== p.arm.slug && boxesOverlap(box, db))) continue;
+          if (isPinned ? pinnedDotBoxes.some(db => boxesOverlap(box, db)) : dotBoxes.some(db => db.slug !== p.arm.slug && boxesOverlap(box, db))) continue;
           chosen = { ...c, box };
           break;
         }
+        if (!chosen && isPinned) {
+          for (const dyOff of [24, 40, 56, 72, 88, -18, -34, 104]) {
+            const ly = Math.max(padT + fs + 2, Math.min(H - padB - 4, cy + dyOff));
+            const anchor = (cx + 12 + estW <= W - padR - 4) ? "start" : ((cx - 12 - estW >= padL + 4) ? "end" : "middle");
+            const lx = anchor === "start" ? cx + 12 : (anchor === "end" ? cx - 12 : Math.max(padL + 4 + estW / 2, Math.min(W - padR - 4 - estW / 2, cx)));
+            const x0 = anchor === "start" ? lx : (anchor === "end" ? lx - estW : lx - estW / 2);
+            const box = { x0: x0 - 3, y0: ly - estH + 1, x1: x0 + estW + 3, y1: ly + 5 };
+            if (!placedBoxes.some(pb => boxesOverlap(box, pb))) {
+              chosen = { lx, ly, anchor, box };
+              break;
+            }
+          }
+        }
         if (chosen) {
           placedBoxes.push(chosen.box);
+          const fill = isPinned ? "#FFC24A" : (isFrontier ? "#FFF6E3" : "#A39A8C");
+          const fw = isPinned ? "700" : (isFrontier ? "600" : "400");
+          const halo = isPinned ? ' paint-order="stroke" stroke="#13100D" stroke-width="3.5" stroke-linejoin="round"' : "";
+          if (isPinned && Math.hypot(chosen.lx - cx, (chosen.ly - 4) - cy) > 20) {
+            const txEnd = chosen.anchor === "start" ? chosen.lx - 3 : (chosen.anchor === "end" ? chosen.lx + 3 : chosen.lx);
+            const tyEnd = chosen.ly - 4;
+            labelHtmlParts.push(
+              `<line x1="${cx.toFixed(1)}" y1="${cy.toFixed(1)}" x2="${txEnd.toFixed(1)}" y2="${tyEnd.toFixed(1)}" stroke="rgba(255,194,74,0.55)" stroke-width="1" stroke-dasharray="2,2" pointer-events="none"/>`
+            );
+          }
           labelHtmlParts.push(
-            `<text x="${chosen.lx.toFixed(1)}" y="${chosen.ly.toFixed(1)}" text-anchor="${chosen.anchor}" fill="${isFrontier ? "#FFF6E3" : "#A39A8C"}" font-size="${fs}" font-weight="${isFrontier ? "600" : "400"}" font-family="var(--font-display)" pointer-events="none">${esc(txt)}</text>`
+            `<text class="${isPinned ? "p-lbl-pinned" : "p-lbl"}" x="${chosen.lx.toFixed(1)}" y="${chosen.ly.toFixed(1)}" text-anchor="${chosen.anchor}" fill="${fill}" font-size="${fs}" font-weight="${fw}" font-family="var(--font-display)" pointer-events="none"${halo}>${esc(txt)}</text>`
           );
         }
       }
 
       const tethers = placedPts.filter(p => Math.hypot(p.px - p.tx, p.py - p.ty) > 3.0).map(p =>
-        `<line x1="${p.tx.toFixed(1)}" y1="${p.ty.toFixed(1)}" x2="${p.px.toFixed(1)}" y2="${p.py.toFixed(1)}" stroke="rgba(242,237,228,0.28)" stroke-width="1" stroke-dasharray="2,2" pointer-events="none"/>`
+        `<line x1="${p.tx.toFixed(1)}" y1="${p.ty.toFixed(1)}" x2="${p.px.toFixed(1)}" y2="${p.py.toFixed(1)}" stroke="${p.isPinned ? "rgba(255,194,74,0.65)" : "rgba(242,237,228,0.28)"}" stroke-width="1" stroke-dasharray="2,2" pointer-events="none"/>`
       ).join("");
-      const dotOrder = [...placedPts].sort((a, b) => (a.isFrontier ? 1 : 0) - (b.isFrontier ? 1 : 0));
+      const pinnedPlaced = placedPts.filter(p => p.isPinned).sort((a, b) => a.x - b.x || a.kl - b.kl);
+      const pinnedPath = pinnedPlaced.length > 1
+        ? `<polyline class="p-pin-line" fill="none" stroke="#FFC24A" stroke-width="2.4" stroke-dasharray="6,4" stroke-opacity="0.95" pointer-events="none" points="${pinnedPlaced.map(p => `${p.px.toFixed(1)},${p.py.toFixed(1)}`).join(" ")}"/>`
+        : "";
+      const dotOrder = [...placedPts].sort((a, b) => ((a.isPinned ? 2 : (a.isFrontier ? 1 : 0)) - (b.isPinned ? 2 : (b.isFrontier ? 1 : 0))));
+      const pinRings = dotOrder.filter(p => p.isPinned).map(p =>
+        `<circle class="p-pin-ring" data-pin-ring="${esc(p.arm.slug)}" cx="${p.px.toFixed(1)}" cy="${p.py.toFixed(1)}" r="11.0"></circle>`
+      ).join("");
       const dots = dotOrder.map(p => {
         paretoTipData.set(p.arm.slug, { arm: p.arm, fid: p.fid, kl: p.kl, isFrontier: p.isFrontier });
         const col = providerColor(p.arm.provider);
         const isFrontier = p.isFrontier;
-        const tip = `${p.arm.display_label} (${p.arm.provider})${isFrontier ? " · frontier" : ""} · ${fmtFid(p.fid)} · KL ${fmtNum(p.kl, 5)} · ${memSummary(p.arm)} / ${isNum(p.arm.bpw_for_plot) ? Number(p.arm.bpw_for_plot).toFixed(2) : "-"} bpw`;
-        return `<circle class="p-dot" data-slug="${esc(p.arm.slug)}" cx="${p.px.toFixed(1)}" cy="${p.py.toFixed(1)}" r="${p.r}" fill="${col}" fill-opacity="${isFrontier ? "0.98" : "0.82"}" stroke="${isFrontier ? "#FFF6E3" : "#181410"}" stroke-width="${isFrontier ? 1.8 : 1.5}" tabindex="0" role="button" aria-label="${esc(tip)}"></circle>`;
+        const isPinned = p.isPinned;
+        const cls = `p-dot${isPinned ? " pinned" : (hasPins ? " dimmed" : "")}`;
+        const tip = `${p.arm.display_label} (${p.arm.provider})${isPinned ? " · pinned" : ""}${isFrontier ? " · frontier" : ""} · ${fmtFid(p.fid)} · KL ${fmtNum(p.kl, 5)} · ${memSummary(p.arm)} / ${isNum(p.arm.bpw_for_plot) ? Number(p.arm.bpw_for_plot).toFixed(2) : "-"} bpw`;
+        return `<circle class="${cls}" data-slug="${esc(p.arm.slug)}" cx="${p.px.toFixed(1)}" cy="${p.py.toFixed(1)}" r="${p.r}" fill="${col}" fill-opacity="${isPinned ? "1.0" : (hasPins ? "0.28" : (isFrontier ? "0.98" : "0.82"))}" stroke="${isPinned ? "#FFF6E3" : (isFrontier ? "#FFF6E3" : "#181410")}" stroke-width="${isPinned ? 2.2 : (isFrontier ? 1.8 : 1.5)}" tabindex="0" role="button" aria-label="${esc(tip)}"></circle>`;
       }).join("");
 
       const xLbl = state.xMetric === "vram" ? "GPU VRAM (GiB), smaller is better"
@@ -3163,19 +3356,23 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       const yLbl = state.yMetric === "kl" ? "Macro KL (lower is better)" : "Fidelity % (higher is better)";
       svg.innerHTML = `
         <g class="layer-grid" pointer-events="none">${grid}</g>
-        <g class="layer-hull" pointer-events="none">${hullPath}${topkOnlyBanner}${tethers}</g>
+        <g class="layer-hull" pointer-events="none">${hullPath}${pinnedPath}${topkOnlyBanner}${tethers}</g>
+        <g class="layer-dots">${pinRings}${dots}</g>
         <g class="layer-labels" pointer-events="none">${labelHtmlParts.join("")}</g>
-        <g class="layer-dots">${dots}</g>
         <text x="${(padL + plotW / 2).toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="#A39A8C" font-size="${fs}" pointer-events="none">${xLbl}</text>
         <text x="14" y="${(padT + plotH / 2).toFixed(1)}" text-anchor="middle" fill="#A39A8C" font-size="${fs}" pointer-events="none" transform="rotate(-90 14 ${(padT + plotH / 2).toFixed(1)})">${yLbl}</text>`;
       svg.querySelectorAll(".p-dot").forEach(bindParetoDot);
 
       const nFront = hull.length;
       const axisName = state.xMetric === "vram" ? "GPU VRAM" : (state.xMetric === "total" ? "total GiB" : "eff. BPW");
-      sub.textContent = `${nFront} frontier quant${nFront === 1 ? "" : "s"} of ${pts.length} plotted on ${axisName}: no other quant of this model is both smaller and closer to the teacher. Hover a dot for 0.25s to preview its numbers; click it to open the full teardown.`;
+      sub.textContent = hasPins
+        ? `Highlighting ${pinnedRaw.length} pinned quant${pinnedRaw.length === 1 ? "" : "s"} of ${pts.length} plotted on ${axisName}. Check or uncheck rows below to customize your comparison, or click Clear to reset.`
+        : `${nFront} frontier quant${nFront === 1 ? "" : "s"} of ${pts.length} plotted on ${axisName}: no other quant of this model is both smaller and closer to the teacher. Check rows below to pin quants onto the chart, hover a dot to preview, or click to inspect.`;
       const provs = Array.from(new Set(rows.map(a => a.provider))).sort();
       leg.innerHTML = `<span class="leg-item"><span class="leg-line"></span>Frontier line</span>`
+        + (hasPins ? `<span class="leg-item"><span class="leg-pin-line"></span>Pinned (${pinnedRaw.length})</span>` : "")
         + provs.map(p => `<span class="leg-item"><span class="leg-dot" style="background:${providerColor(p)}"></span>${esc(p)}</span>`).join("");
+      syncPinUi();
     }
 
     /* ---------- Paired compare receipts ---------- */
@@ -4131,6 +4328,8 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       });
 
       initParetoTip();
+      const pinClearBtn = document.getElementById("pareto-pin-clear");
+      if (pinClearBtn) pinClearBtn.addEventListener("click", clearModelPins);
       initGlossaryTips();
       wireRigInputs();
 
