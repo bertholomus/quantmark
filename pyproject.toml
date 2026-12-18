@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "quantmark"
+version = "1.0.0"
+description = "QuantMark: open, unbiased, token-level LLM quantization benchmark"
+readme = "README.md"
+license = {text = "Apache-2.0"}
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.26",
+]
+
+[project.optional-dependencies]
+eval = [
+    "torch>=2.3",
+    "safetensors>=0.4",
+    "huggingface_hub>=0.24",
+    "Pillow>=10.0",
+]
+dev = [
+    "pytest>=8.0",
+    "Pillow>=10.0",
+]
+
+[project.scripts]
+quantmark = "quant.kl_eval.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["quant*"]
+
+[tool.pytest.ini_options]
+pythonpath = [".", "quant"]
+testpaths = ["quant/kl_eval", "tests"]

@@ -1,0 +1,44 @@
+name: Validate QuantMark Community Submissions
+
+on:
+  pull_request:
+    paths:
+      - "submissions/**"
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install minimal validation dependencies
+        run: python3 -m pip install --upgrade pip numpy
+
+      - name: Find changed submission JSON files
+        id: changed
+        run: |
+          FILES=$(git diff --name-only --diff-filter=ACM origin/${{ github.base_ref }}...HEAD -- 'submissions/**/*.json' | tr '\n' ' ')
+          echo "files=$FILES" >> "$GITHUB_OUTPUT"
+          echo "Changed submissions: $FILES"
+
+      - name: Validate schema, digest, hygiene, and live HuggingFace provenance
+        if: steps.changed.outputs.files != ''
+        run: |
+          python3 -m quant.kl_eval validate --check-hf ${{ steps.changed.outputs.files }}
+
+      - name: Dry-run public leaderboard rebuild with community submissions
+        if: steps.changed.outputs.files != ''
+        run: |
+          python3 -m quant.kl_eval leaderboard \
+            --public \
+            --skip-cards \
+            --submissions-dir submissions \
+            --out-dir "${{ runner.temp }}/qm-ci-preview"

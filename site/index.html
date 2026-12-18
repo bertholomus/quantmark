@@ -1,0 +1,2418 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>QuantMark Leaderboard · Kindling AI</title>
+  <meta name="description" content="Kindling AI QuantMark: Open, deterministic token-level quantization benchmark measuring exact full-vocabulary KL divergence against unmodified native-precision teachers across 10 domains, 32K long-context, and procedural checks.">
+  <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --ink: #16130F;
+      --canvas: #13100D;
+      --surface-0: #110E0B;
+      --surface-1: #181410;
+      --surface-2: #1E1914;
+      --surface-3: #28211A;
+      --paper: #F2EDE4;
+      --muted: #A39A8C;
+      --dim: #7D7468;
+      --ember: #FF6B1A;
+      --ember-deep: #E8590C;
+      --amber: #FFC24A;
+      --gold: #EAB531;
+      --white-hot: #FFF6E3;
+      --good: #6EE7A0;
+      --good-bg: rgba(110, 231, 160, 0.13);
+      --warn: #FFC24A;
+      --warn-bg: rgba(255, 194, 74, 0.14);
+      --bad: #EF6A50;
+      --bad-bg: rgba(239, 106, 80, 0.16);
+      --comm: #FFC24A;
+      --comm-bg: rgba(234, 181, 49, 0.13);
+      --line: rgba(242, 237, 228, 0.09);
+      --line-strong: rgba(242, 237, 228, 0.17);
+      --line-ignited: rgba(255, 107, 26, 0.45);
+      --font-display: "Space Grotesk", ui-sans-serif, system-ui, -apple-system, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      --radius: 12px;
+      color-scheme: dark;
+    }
+
+    * { box-sizing: border-box; }
+    html {
+      accent-color: var(--ember);
+      scrollbar-color: var(--surface-3) var(--canvas);
+      scroll-behavior: smooth;
+    }
+    body {
+      margin: 0;
+      background:
+        radial-gradient(900px 420px at 85% -6%, rgba(255, 107, 26, 0.11), transparent 60%),
+        radial-gradient(700px 360px at 12% 4%, rgba(255, 194, 74, 0.06), transparent 60%),
+        var(--canvas);
+      color: var(--paper);
+      font-family: var(--font-display);
+      font-size: 15px;
+      line-height: 1.5;
+      min-height: 100vh;
+      overflow-x: clip;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--amber); text-underline-offset: 3px; }
+    a:hover { color: var(--white-hot); }
+    code, pre, .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    button, input, select { font-family: inherit; color: inherit; }
+
+    .wrap { max-width: 1400px; margin: 0 auto; padding: 0 18px; }
+    @media (min-width: 720px) { .wrap { padding: 0 24px; } }
+
+    /* Private preview banner (omitted in --public builds) */
+    .priv-banner {
+      background: var(--bad-bg);
+      border-bottom: 1px solid rgba(239, 106, 80, 0.45);
+      color: var(--paper);
+      font-size: 12.5px;
+      padding: 8px 0;
+    }
+    .priv-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .priv-pill {
+      background: var(--bad);
+      color: var(--ink);
+      font-weight: 700;
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      letter-spacing: 0.05em;
+    }
+
+    /* Header (matches BusinessMark) */
+    .site-header {
+      position: sticky; top: 0; z-index: 30;
+      background: rgba(19, 16, 13, 0.86);
+      backdrop-filter: blur(12px) saturate(1.2);
+      border-bottom: 1px solid var(--line);
+    }
+    .header-row {
+      display: flex; align-items: center; justify-content: space-between;
+      height: 64px; gap: 16px;
+    }
+    .brand {
+      display: flex; align-items: center; gap: 14px;
+      text-decoration: none; color: var(--paper); min-width: 0;
+    }
+    .brand img { height: 28px; width: auto; display: block; flex-shrink: 0; }
+    .brand-sep { width: 1px; height: 20px; background: var(--line-strong); flex-shrink: 0; }
+    .brand-sub {
+      font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
+      color: var(--amber); white-space: nowrap;
+    }
+    .nav { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .nav a, .nav .nav-btn {
+      text-decoration: none; color: var(--muted); font-size: 14px; font-weight: 500;
+      padding: 7px 12px; border-radius: 8px; transition: color 0.15s, background 0.15s;
+      background: transparent; border: 0; cursor: pointer; white-space: nowrap;
+    }
+    .nav a:hover, .nav .nav-btn:hover { color: var(--paper); background: var(--surface-2); }
+    .nav .nav-cta {
+      background: rgba(255, 107, 26, 0.14); color: var(--amber);
+      border: 1px solid var(--line-ignited); font-weight: 600;
+    }
+    .nav .nav-cta:hover { background: var(--ember); color: var(--ink); border-color: var(--ember); }
+
+    /* Hero + Chamfered Open-Aperture KPI Panel */
+    .hero { padding: 40px 0 24px; }
+    .kicker {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 4px 12px; border-radius: 999px;
+      background: rgba(234, 181, 49, 0.10); border: 1px solid rgba(234, 181, 49, 0.30);
+      color: var(--gold); font-family: var(--font-mono); font-size: 12px; font-weight: 600;
+      margin-bottom: 14px; max-width: 100%;
+    }
+    .kicker-dot {
+      width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
+      background: var(--ember); box-shadow: 0 0 8px var(--ember);
+    }
+    .hero-grid {
+      display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+      gap: 28px; align-items: end;
+    }
+    @media (max-width: 960px) { .hero-grid { grid-template-columns: 1fr; } }
+    h1 {
+      font-size: clamp(30px, 4.2vw, 50px); line-height: 1.06;
+      letter-spacing: -0.03em; margin: 0 0 12px; font-weight: 700;
+      color: var(--white-hot);
+    }
+    .ember { color: var(--ember); }
+    .lede { color: var(--muted); font-size: 15.5px; max-width: 62ch; margin: 0; }
+
+    .aperture { position: relative; min-width: 0; }
+    .chamfer {
+      --c: 12px; position: relative;
+      background: linear-gradient(160deg, var(--surface-2), var(--surface-1));
+      clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)),
+        calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c));
+      padding: 18px 20px;
+    }
+    .chamfer::before {
+      content: ""; position: absolute; inset: 0; pointer-events: none;
+      border: 1px solid var(--line-ignited);
+      --cut: transparent calc(50% - 1px), var(--line-ignited) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px);
+      background:
+        linear-gradient(to bottom right, var(--cut)) top left,
+        linear-gradient(to bottom left, var(--cut)) top right,
+        linear-gradient(to top right, var(--cut)) bottom left,
+        linear-gradient(to top left, var(--cut)) bottom right;
+      background-size: var(--c) var(--c); background-repeat: no-repeat; background-origin: border-box;
+    }
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px;
+    }
+    .kpi { padding: 4px 2px; min-width: 0; }
+    .kpi-label { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+    .kpi-val {
+      font-family: var(--font-mono); font-size: 21px; font-weight: 700;
+      color: var(--white-hot); font-variant-numeric: tabular-nums; margin-top: 2px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .kpi-val .accent { color: var(--amber); }
+    .kpi-sub {
+      font-size: 12px; color: var(--dim); margin-top: 2px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+
+    /* Model Selector + Teacher Strip */
+    .model-section { margin: 4px 0 14px; }
+    .model-bar {
+      display: flex; align-items: center; gap: 7px;
+      overflow-x: auto; padding: 2px 2px 6px;
+      scrollbar-width: thin;
+    }
+    .model-pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 8px 14px; border-radius: 9px;
+      border: 1px solid var(--line-strong);
+      background: var(--surface-1); color: var(--muted);
+      font-family: var(--font-display); font-size: 13.5px; font-weight: 600;
+      white-space: nowrap; cursor: pointer; transition: all 0.15s; flex-shrink: 0;
+    }
+    .model-pill:hover { color: var(--paper); border-color: var(--muted); background: var(--surface-2); }
+    .model-pill.active {
+      background: var(--ember); border-color: var(--ember); color: var(--ink);
+      box-shadow: 0 4px 14px -4px rgba(255, 107, 26, 0.65);
+    }
+    .model-pill.queued { opacity: 0.65; }
+    .model-pill.queued:hover, .model-pill.queued.active { opacity: 1; }
+    .model-count {
+      font-family: var(--font-mono); font-size: 11px; font-weight: 600;
+      padding: 1px 6px; border-radius: 999px;
+      background: rgba(242, 237, 228, 0.08); color: var(--muted);
+    }
+    .model-pill.active .model-count {
+      background: rgba(0, 0, 0, 0.22); color: var(--ink);
+    }
+
+    .teacher-strip {
+      margin-top: 8px;
+      padding: 11px 16px;
+      background: var(--surface-1);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; flex-wrap: wrap;
+      font-size: 13px; color: var(--muted);
+    }
+    .teacher-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+    .teacher-meta strong { color: var(--white-hot); font-size: 14px; }
+    .teacher-chip {
+      font-family: var(--font-mono); font-size: 12px; font-weight: 500;
+      background: var(--surface-0); border: 1px solid var(--line-strong);
+      padding: 3px 9px; border-radius: 6px; color: var(--amber);
+      max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+    }
+    .teacher-hint { font-size: 12.5px; color: var(--dim); }
+
+    /* Controls Panel: Hardware Presets + Filters */
+    .controls-shell {
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      margin-bottom: 14px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .hw-row {
+      display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    }
+    .hw-label {
+      font-size: 11.5px; font-weight: 600; color: var(--muted);
+      text-transform: uppercase; letter-spacing: 0.07em;
+      margin-right: 4px; white-space: nowrap;
+    }
+    .chip {
+      font-family: var(--font-display); font-size: 12.5px; font-weight: 500;
+      padding: 5px 11px; border-radius: 999px; cursor: pointer;
+      border: 1px solid var(--line-strong); background: transparent; color: var(--muted);
+      transition: all 0.14s; white-space: nowrap;
+    }
+    .chip:hover { color: var(--paper); border-color: var(--muted); }
+    .chip.active {
+      background: var(--paper); color: var(--ink); border-color: var(--paper); font-weight: 600;
+    }
+    .custom-gb {
+      display: inline-flex; align-items: center; gap: 6px;
+      margin-left: auto; font-size: 12.5px; color: var(--muted); white-space: nowrap;
+    }
+    .custom-gb input {
+      width: 92px; padding: 5px 9px; border-radius: 8px;
+      border: 1px solid var(--line-strong); background: var(--surface-0);
+      font-family: var(--font-mono); font-size: 12.5px; color: var(--paper);
+    }
+    .custom-gb input:focus { outline: none; border-color: var(--ember); }
+
+    .toolbar {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      padding-top: 10px; border-top: 1px solid var(--line);
+    }
+    .search-input {
+      flex: 1 1 220px; min-width: 170px;
+      padding: 7px 11px; border-radius: 8px;
+      border: 1px solid var(--line-strong); background: var(--surface-0);
+      color: var(--paper); font-size: 13px;
+    }
+    .search-input::placeholder { color: var(--dim); }
+    .search-input:focus, .filter-select:focus { outline: none; border-color: var(--ember); }
+    .filter-select {
+      padding: 7px 10px; border-radius: 8px;
+      border: 1px solid var(--line-strong); background: var(--surface-0);
+      color: var(--paper); font-size: 13px; cursor: pointer;
+    }
+    .seg-group {
+      display: inline-flex; background: var(--surface-0); padding: 3px;
+      border-radius: 9px; border: 1px solid var(--line);
+    }
+    .seg-btn {
+      border: 0; background: transparent;
+      padding: 5px 11px; border-radius: 6px;
+      font-size: 12.5px; font-weight: 600; color: var(--muted);
+      cursor: pointer; transition: all 0.14s; white-space: nowrap;
+    }
+    .seg-btn:hover { color: var(--paper); }
+    .seg-btn.active {
+      background: var(--ember); color: var(--ink);
+      box-shadow: 0 2px 10px -3px rgba(255, 107, 26, 0.6);
+    }
+
+    /* Mobile Sort Row (matches BusinessMark) */
+    .mobile-sort-row {
+      display: none; width: 100%; align-items: center; gap: 8px;
+    }
+    .mobile-sort-label { font-size: 12px; color: var(--muted); white-space: nowrap; }
+    .mobile-sort-select {
+      flex: 1; min-width: 0;
+      background: var(--surface-0); border: 1px solid var(--line-strong);
+      border-radius: 8px; padding: 7px 10px; color: var(--paper); font-size: 13px;
+    }
+    .mobile-sort-select:focus { outline: none; border-color: var(--ember); }
+    .mobile-sort-dir {
+      background: var(--surface-0); border: 1px solid var(--line-strong);
+      border-radius: 8px; padding: 7px 11px; color: var(--amber);
+      font-family: var(--font-mono); font-size: 12px; font-weight: 600;
+      cursor: pointer; white-space: nowrap;
+    }
+
+    /* Pareto Scatter Panel */
+    .pareto-card {
+      background: var(--surface-1);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      margin-bottom: 16px;
+      display: none;
+    }
+    .pareto-card.open { display: block; }
+    .pareto-head {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; flex-wrap: wrap; margin-bottom: 12px;
+    }
+    .pareto-title { font-size: 15px; font-weight: 700; color: var(--white-hot); }
+    .pareto-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .pareto-wrap { position: relative; width: 100%; max-width: 100%; overflow-x: auto; }
+    #pareto-svg { width: 100%; min-width: 820px; height: 360px; display: block; }
+    .p-dot { cursor: pointer; outline: none; }
+    .p-dot:focus { stroke: var(--amber); stroke-width: 2.8; }
+    .scope-badge {
+      display: inline-block; font-family: var(--font-mono); font-size: 10px; font-weight: 600;
+      padding: 1px 6px; border-radius: 5px; margin-top: 2px;
+      background: rgba(255, 194, 74, 0.14); color: var(--amber);
+      border: 1px solid rgba(255, 194, 74, 0.34); white-space: nowrap;
+    }
+    .mode-badge {
+      display: inline-block; font-family: var(--font-mono); font-size: 10px; font-weight: 600;
+      padding: 1px 6px; border-radius: 5px; margin-left: 4px;
+      background: rgba(239, 106, 80, 0.14); color: var(--bad);
+      border: 1px solid rgba(239, 106, 80, 0.34); white-space: nowrap;
+    }
+    .pareto-legend {
+      display: flex; gap: 12px; flex-wrap: wrap;
+      margin-top: 10px; font-size: 12px; color: var(--muted);
+    }
+    .leg-item { display: inline-flex; align-items: center; gap: 6px; }
+    .leg-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+
+    /* Desktop Table Shell (matches BusinessMark) */
+    .table-shell {
+      background: var(--surface-1);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      overflow: hidden;
+      box-shadow: 0 20px 50px -28px rgba(0, 0, 0, 0.85);
+    }
+    .table-scroll { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    thead th {
+      position: sticky; top: 0; background: var(--surface-2);
+      border-bottom: 1px solid var(--line-strong);
+      padding: 11px 12px; font-size: 11px; font-weight: 600;
+      text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted);
+      text-align: left; white-space: nowrap; user-select: none;
+      transition: color 0.12s;
+    }
+    thead th.sortable { cursor: pointer; }
+    thead th.sortable:hover, thead th.sort-active { color: var(--amber); }
+    thead th.right { text-align: right; }
+    thead th.center { text-align: center; }
+    thead th .arrow { display: inline-block; margin-left: 4px; font-size: 10px; opacity: 0.9; }
+    tbody tr {
+      border-bottom: 1px solid var(--line);
+      cursor: pointer; transition: background 0.12s;
+    }
+    tbody tr:last-child { border-bottom: 0; }
+    tbody tr:hover { background: rgba(255, 107, 26, 0.08); }
+    tbody td { padding: 11px 12px; vertical-align: middle; }
+    tbody td.right { text-align: right; }
+    tbody td.center { text-align: center; }
+
+    .q-cell { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .rank-num {
+      font-family: var(--font-mono); font-size: 12px; font-weight: 700;
+      color: var(--dim); width: 26px; text-align: center; flex-shrink: 0;
+    }
+    tr.top-1 .rank-num { color: var(--amber); }
+    tr.top-2 .rank-num, tr.top-3 .rank-num { color: var(--paper); }
+    .q-name { font-weight: 600; font-size: 14px; color: var(--white-hot); line-height: 1.3; }
+    .q-prov { font-size: 12px; color: var(--dim); margin-top: 1px; }
+
+    .fmt-badge {
+      display: inline-block; font-family: var(--font-mono); font-size: 11px; font-weight: 600;
+      padding: 2px 7px; border-radius: 6px;
+      background: rgba(255, 107, 26, 0.14); color: #FF9352;
+      border: 1px solid rgba(255, 107, 26, 0.32); white-space: nowrap;
+    }
+    .fmt-badge.fmt-fp8 {
+      background: rgba(234, 181, 49, 0.12); color: var(--gold);
+      border-color: rgba(234, 181, 49, 0.30);
+    }
+    .fmt-badge.fmt-exlr8 {
+      background: rgba(255, 107, 26, 0.22); color: var(--amber);
+      border-color: rgba(255, 107, 26, 0.45);
+    }
+    .size-main { font-family: var(--font-mono); font-weight: 600; font-size: 13px; color: var(--paper); white-space: nowrap; }
+    .size-sub { font-family: var(--font-mono); font-size: 11px; color: var(--dim); white-space: nowrap; margin-top: 1px; }
+    .score-main { font-family: var(--font-mono); font-weight: 700; font-size: 14.5px; color: var(--white-hot); white-space: nowrap; }
+    .score-sub { font-family: var(--font-mono); font-size: 11px; color: var(--muted); white-space: nowrap; margin-top: 1px; }
+    .score-hi { color: var(--good); }
+    .score-mid { color: var(--amber); }
+    .score-lo { color: var(--bad); }
+
+    /* Compact 10-Domain Strip */
+    .dom-strip-wrap { display: flex; flex-direction: column; gap: 4px; min-width: 146px; }
+    .dom-strip { display: flex; align-items: flex-end; gap: 3px; height: 18px; }
+    .dom-bar { width: 11px; border-radius: 2px; min-height: 3px; transition: transform 0.1s; }
+    .dom-bar:hover { transform: scaleY(1.15); }
+    .dom-range { font-family: var(--font-mono); font-size: 11px; color: var(--dim); }
+
+    /* Status & Benchmax Badges */
+    .badge-tier {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 8px; border-radius: 6px;
+      font-family: var(--font-mono); font-size: 11px; font-weight: 600; white-space: nowrap;
+    }
+    .tier-verified {
+      background: var(--good-bg); color: var(--good);
+      border: 1px solid rgba(110, 231, 160, 0.28);
+    }
+    .tier-community {
+      background: var(--comm-bg); color: var(--gold);
+      border: 1px solid rgba(234, 181, 49, 0.30);
+    }
+    .bm-ok { color: var(--good); font-weight: 600; }
+    .bm-watch { color: var(--warn); font-weight: 600; }
+    .bm-flag { color: var(--bad); font-weight: 600; }
+    .bm-na { color: var(--dim); }
+
+    .card-btn {
+      font-family: var(--font-mono); font-size: 11.5px; font-weight: 600;
+      color: var(--gold); background: rgba(234, 181, 49, 0.10);
+      border: 1px solid rgba(234, 181, 49, 0.32); border-radius: 6px;
+      padding: 4px 10px; cursor: pointer; transition: all 0.14s; white-space: nowrap;
+    }
+    .card-btn:hover { background: var(--gold); color: var(--ink); border-color: var(--gold); }
+
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 12px; border-radius: 8px;
+      border: 1px solid var(--line-strong); background: var(--surface-3); color: var(--paper);
+      font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: none;
+      transition: border-color 0.14s, background 0.14s;
+    }
+    .btn:hover { border-color: var(--muted); background: #332B22; color: var(--white-hot); }
+    .btn-primary {
+      background: var(--ember); border-color: var(--ember); color: var(--ink);
+    }
+    .btn-primary:hover { background: #FF823D; border-color: #FF823D; color: var(--ink); }
+
+    .table-foot {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 12px 16px; background: var(--surface-2); border-top: 1px solid var(--line);
+      font-size: 12.5px; color: var(--muted);
+    }
+    .empty-state { padding: 40px 20px; text-align: center; color: var(--muted); }
+    .empty-state h3 { margin: 0 0 6px; color: var(--white-hot); font-size: 16px; }
+
+    /* Mobile Score Cards (matches BusinessMark) */
+    .mobile-cards {
+      display: none; padding: 10px; gap: 10px; flex-direction: column;
+    }
+    .m-card {
+      background: var(--surface-2); border: 1px solid var(--line-strong);
+      border-radius: 11px; padding: 12px 13px; cursor: pointer;
+      transition: border-color 0.14s, background 0.14s;
+    }
+    .m-card:active, .m-card:hover { border-color: var(--line-ignited); background: #231D17; }
+    .m-card.top-1 {
+      border-color: rgba(255, 194, 74, 0.42);
+      background: linear-gradient(175deg, rgba(255, 194, 74, 0.07), var(--surface-2) 48%);
+    }
+    .m-card-head {
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
+    }
+    .m-card-id { display: flex; align-items: flex-start; gap: 9px; min-width: 0; flex: 1; }
+    .m-rank {
+      font-family: var(--font-mono); font-size: 12px; font-weight: 700;
+      min-width: 26px; height: 26px; border-radius: 7px;
+      background: var(--surface-0); border: 1px solid var(--line-strong); color: var(--dim);
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 1px;
+    }
+    .m-card.top-1 .m-rank {
+      color: var(--amber); border-color: rgba(255, 194, 74, 0.45); background: rgba(255, 194, 74, 0.12);
+    }
+    .m-card.top-2 .m-rank, .m-card.top-3 .m-rank { color: var(--paper); }
+    .m-title-wrap { min-width: 0; flex: 1; }
+    .m-title {
+      font-weight: 700; font-size: 14.5px; line-height: 1.25;
+      color: var(--white-hot); word-break: break-word;
+    }
+    .m-meta {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 5px;
+      margin-top: 4px; font-size: 11.5px; color: var(--muted);
+    }
+    .m-score-box {
+      text-align: right; flex-shrink: 0;
+      display: flex; flex-direction: column; align-items: flex-end; gap: 2px;
+    }
+    .m-score-num {
+      font-family: var(--font-mono); font-size: 17px; font-weight: 700; line-height: 1.1;
+      color: var(--white-hot); font-variant-numeric: tabular-nums;
+    }
+    .m-score-sub { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); }
+    .m-stats {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 7px; margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--line);
+    }
+    .m-stat {
+      background: var(--surface-1); border: 1px solid var(--line);
+      border-radius: 8px; padding: 6px 8px; min-width: 0;
+    }
+    .m-stat-label {
+      font-size: 9.5px; font-weight: 600; letter-spacing: 0.06em;
+      text-transform: uppercase; color: var(--dim);
+    }
+    .m-stat-val {
+      font-family: var(--font-mono); font-size: 12.5px; font-weight: 700;
+      color: var(--paper); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .m-card-foot {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; margin-top: 9px;
+    }
+
+    /* Methodology & Submit Section (matches BusinessMark) */
+    .info-section { padding: 38px 0 52px; }
+    .info-grid {
+      display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 22px;
+    }
+    @media (max-width: 900px) { .info-grid { grid-template-columns: minmax(0, 1fr); } }
+    .panel {
+      background: var(--surface-2); border: 1px solid var(--line);
+      border-radius: var(--radius); padding: 22px 24px; min-width: 0;
+    }
+    .panel h2 {
+      font-size: 20px; margin: 0 0 10px; letter-spacing: -0.02em; color: var(--white-hot);
+    }
+    .panel p { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
+    .panel ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13.5px; }
+    .panel li { margin: 6px 0; }
+    .panel li strong { color: var(--paper); }
+
+    .code-box {
+      position: relative;
+      background: #0E0C09; border: 1px solid var(--line-strong); border-radius: 9px;
+      padding: 12px 66px 12px 14px; overflow-x: auto;
+      font-family: var(--font-mono); font-size: 12px; line-height: 1.55;
+      color: var(--paper); margin: 10px 0 12px;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    .code-box .cm { color: var(--dim); }
+    .code-box .kw { color: var(--amber); }
+    .copy-btn {
+      position: absolute; top: 8px; right: 8px;
+      font-family: var(--font-mono); font-size: 11px; font-weight: 600;
+      padding: 3px 9px; border-radius: 6px; cursor: pointer;
+      background: var(--surface-3); color: var(--amber); border: 1px solid var(--line-strong);
+    }
+    .copy-btn:hover { background: var(--ember); color: var(--ink); border-color: var(--ember); }
+
+    /* Footer (matches BusinessMark) */
+    .site-footer { border-top: 1px solid var(--line); padding: 20px 0 32px; color: var(--dim); font-size: 13px; }
+    .footer-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+    .footer-links { display: flex; flex-wrap: wrap; gap: 16px; }
+    .footer-links a { color: var(--muted); text-decoration: none; }
+    .footer-links a:hover { color: var(--amber); }
+
+    /* Slide-Over Detail Drawer */
+    .backdrop {
+      position: fixed; inset: 0;
+      background: rgba(10, 8, 6, 0.80); backdrop-filter: blur(6px);
+      z-index: 60; display: none;
+    }
+    .backdrop.open { display: block; }
+    .drawer {
+      position: fixed; top: 0; right: 0; height: 100vh;
+      width: min(760px, 100vw);
+      background: var(--surface-1); border-left: 1px solid var(--line-strong);
+      box-shadow: 0 32px 80px rgba(0, 0, 0, 0.78);
+      z-index: 70; transform: translateX(100%); transition: transform 0.2s ease;
+      display: flex; flex-direction: column;
+    }
+    .drawer.open { transform: translateX(0); }
+    .drawer-head {
+      padding: 16px 20px; background: var(--surface-2); border-bottom: 1px solid var(--line);
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+    }
+    .drawer-title { font-size: 17px; font-weight: 700; color: var(--white-hot); margin: 0 0 4px; word-break: break-word; }
+    .drawer-sub { font-size: 12.5px; color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .close-btn {
+      border: 1px solid var(--line-strong); background: var(--surface-3); color: var(--paper);
+      border-radius: 8px; width: 32px; height: 32px; font-size: 18px; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .close-btn:hover { border-color: var(--ember); color: var(--amber); }
+    .drawer-kpis {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px; padding: 12px 20px; background: var(--surface-0); border-bottom: 1px solid var(--line);
+    }
+    @media (max-width: 560px) { .drawer-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .kpi-box {
+      background: var(--surface-2); border: 1px solid var(--line);
+      border-radius: 8px; padding: 8px 10px; min-width: 0;
+    }
+    .kpi-lbl { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .kpi-box .kpi-val {
+      font-size: 13.5px; line-height: 1.25; margin-top: 2px;
+      white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere;
+    }
+    .drawer-tabs {
+      display: flex; border-bottom: 1px solid var(--line);
+      padding: 0 16px; gap: 4px; background: var(--surface-2); overflow-x: auto;
+    }
+    .dtab {
+      padding: 10px 12px; border: 0; border-bottom: 2px solid transparent;
+      background: transparent; font-size: 13px; font-weight: 600;
+      color: var(--muted); cursor: pointer; white-space: nowrap;
+    }
+    .dtab:hover { color: var(--paper); }
+    .dtab.active { color: var(--amber); border-bottom-color: var(--ember); }
+    .drawer-body { flex: 1; overflow-y: auto; padding: 18px 20px 28px; }
+    .sub-h {
+      font-size: 11.5px; font-weight: 600; text-transform: uppercase;
+      letter-spacing: 0.07em; color: var(--amber); margin: 16px 0 8px;
+    }
+    .sub-h:first-child { margin-top: 0; }
+
+    /* Domain Breakdown Bars in Drawer */
+    .dom-row {
+      display: grid; grid-template-columns: 120px 1fr 64px 76px;
+      align-items: center; gap: 10px; padding: 7px 0;
+      border-bottom: 1px solid var(--line); font-size: 13px;
+    }
+    .dom-row:last-child { border-bottom: 0; }
+    .dom-bar-track { height: 9px; background: var(--surface-3); border-radius: 999px; overflow: hidden; }
+    .dom-bar-fill { height: 100%; border-radius: 999px; }
+    .dom-fid { font-family: var(--font-mono); font-weight: 700; text-align: right; color: var(--white-hot); }
+    .dom-kl { font-family: var(--font-mono); font-size: 12px; color: var(--muted); text-align: right; }
+
+    /* Card Preview Tab inside Drawer */
+    .card-preview-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; margin-bottom: 12px;
+    }
+    .card-preview-frame {
+      background: #0E0C09; border: 1px solid var(--line-strong); border-radius: 10px;
+      padding: 10px; display: flex; justify-content: center;
+    }
+    .card-preview-frame img { max-width: 100%; height: auto; display: block; border-radius: 8px; }
+
+    /* Compare Tab */
+    .cmp-picker {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px;
+    }
+    .cmp-picker select { flex: 1; min-width: 200px; max-width: 100%; }
+    .cmp-summary {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px; margin-bottom: 14px;
+    }
+    .cmp-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    .cmp-table th {
+      text-align: left; padding: 8px 8px; background: var(--surface-2);
+      border-bottom: 1px solid var(--line-strong); font-size: 10.5px;
+      text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted);
+    }
+    .cmp-table td {
+      padding: 7px 8px; border-bottom: 1px solid var(--line);
+      font-family: var(--font-mono); color: var(--paper);
+    }
+    .cmp-table td:first-child { font-family: var(--font-display); font-weight: 500; }
+    .delta-good { color: var(--good); font-weight: 600; }
+    .delta-bad { color: var(--bad); font-weight: 600; }
+    .delta-neu { color: var(--muted); }
+
+    /* Technical Appendix */
+    .kv-grid {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px; margin-bottom: 14px;
+    }
+    @media (max-width: 520px) { .kv-grid { grid-template-columns: 1fr; } }
+    .kv-item {
+      padding: 8px 10px; border: 1px solid var(--line);
+      border-radius: 8px; background: var(--surface-2); min-width: 0;
+    }
+    .kv-k { font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: 0.04em; }
+    .kv-v { font-family: var(--font-mono); font-size: 12.5px; color: var(--paper); margin-top: 2px; word-break: break-all; }
+
+    /* Submit Modal */
+    .modal {
+      position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: min(660px, calc(100vw - 24px)); max-height: 88vh; overflow-y: auto;
+      background: var(--surface-1); border: 1px solid var(--line-strong);
+      border-radius: 14px; box-shadow: 0 32px 80px rgba(0, 0, 0, 0.80);
+      z-index: 80; padding: 20px 22px; display: none;
+    }
+    .modal.open { display: block; }
+    .step-list { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
+    .step-card {
+      padding: 12px 14px; border: 1px solid var(--line);
+      border-radius: 10px; background: var(--surface-2);
+    }
+    .step-title { font-weight: 600; color: var(--white-hot); margin-bottom: 6px; font-size: 13.5px; }
+
+    /* Responsive Breakpoints (360 / 390 / 768 / 1440px zero overflow) */
+    @media (max-width: 960px) {
+      .nav a:not(.nav-cta) { display: none; }
+    }
+
+    @media (max-width: 900px) {
+      .table-scroll { display: none; }
+      .mobile-cards { display: flex; }
+      .mobile-sort-row { display: flex; }
+    }
+
+    @media (max-width: 720px) {
+      .wrap { padding: 0 14px; }
+      .header-row { height: 56px; gap: 10px; }
+      .brand { gap: 10px; }
+      .brand img { height: 22px; }
+      .brand-sep { height: 16px; }
+      .brand-sub { font-size: 11.5px; letter-spacing: 0.06em; }
+      .nav { gap: 6px; }
+      .nav a:not(.nav-cta), .nav .nav-btn { display: none; }
+      .nav .nav-cta { font-size: 12px; padding: 6px 10px; }
+
+      .hero { padding: 20px 0 16px; }
+      .kicker { font-size: 11px; padding: 4px 10px; margin-bottom: 10px; }
+      h1 { font-size: clamp(25px, 7.2vw, 34px); margin-bottom: 10px; }
+      .lede { font-size: 14px; line-height: 1.48; }
+      .hero-grid { gap: 16px; }
+
+      .chamfer { padding: 14px 14px; --c: 10px; }
+      .kpi-grid { gap: 10px 12px; }
+      .kpi-label { font-size: 10px; }
+      .kpi-val { font-size: clamp(16px, 4.6vw, 20px); }
+      .kpi-sub { font-size: 11px; }
+
+      .teacher-strip { padding: 10px 12px; font-size: 12px; }
+      .controls-shell { padding: 11px 12px; gap: 10px; }
+      .custom-gb { margin-left: 0; }
+      .toolbar { gap: 8px; }
+      .search-input { flex: 1 1 100%; min-width: 0; }
+      .filter-select { flex: 1 1 calc(50% - 4px); min-width: 0; }
+      .seg-group { flex: 1 1 auto; display: flex; }
+      .seg-btn { flex: 1; text-align: center; padding: 6px 8px; font-size: 12px; }
+
+      .table-foot { padding: 10px 12px; font-size: 11.5px; }
+      .info-section { padding: 26px 0 40px; }
+      .panel { padding: 16px 16px; }
+      .panel h2 { font-size: 18px; }
+      .code-box { font-size: 11.5px; padding: 10px 58px 10px 11px; }
+
+      .drawer-head { padding: 13px 14px; }
+      .drawer-kpis { padding: 10px 14px; }
+      .drawer-body { padding: 14px 14px 24px; }
+      .dom-row { grid-template-columns: 96px 1fr 56px 64px; gap: 6px; font-size: 12px; }
+      .cmp-summary { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="site-header">
+    <div class="wrap header-row">
+      <a class="brand" href="#">
+        <img src="./assets/kindling-lockup-on-dark.svg" alt="Kindling AI" height="28">
+        <span class="brand-sep"></span>
+        <span class="brand-sub">QuantMark</span>
+      </a>
+      <nav class="nav">
+        <a href="#leaderboard">Leaderboard</a>
+        <button class="nav-btn" type="button" id="submit-modal-btn">Submit a Quant</button>
+        <a href="https://github.com/kindlingai/businessmark" target="_blank" rel="noopener">BusinessMark</a>
+        <a href="https://github.com/kindlingai/realmark" target="_blank" rel="noopener">RealMark</a>
+        <a class="nav-cta" href="https://github.com/kindlingai/quantmark" target="_blank" rel="noopener">GitHub Repo</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <div class="kicker"><span class="kicker-dot"></span> QuantMark v1.0 · Exact Full-Vocab KL Quantization Benchmark</div>
+      <div class="hero-grid">
+        <div>
+          <h1>Quantization fidelity, <span class="ember">token-for-token</span> measured.</h1>
+          <p class="lede">
+            Exact FP64 full-vocabulary KL divergence against unmodified native-precision teachers (BF16 or native FP8
+            where released as FP8) across 10 domains (6 core + 4 held-out canary), 32K long-context, and deterministic
+            procedural splits. Click any quant to inspect all 10 domains, compare side-by-side, or download its QuantMark PNG card.
+          </p>
+        </div>
+        <div class="aperture">
+          <div class="chamfer">
+            <div class="kpi-grid" id="kpi-grid">
+              <div class="kpi"><div class="kpi-label">Top Quant</div><div class="kpi-val">...</div><div class="kpi-sub">Loading data</div></div>
+              <div class="kpi"><div class="kpi-label">Best &lt;=24 GiB</div><div class="kpi-val">...</div><div class="kpi-sub">Loading data</div></div>
+              <div class="kpi"><div class="kpi-label">Quants Ranked</div><div class="kpi-val">...</div><div class="kpi-sub">Across open models</div></div>
+              <div class="kpi"><div class="kpi-label">Evaluation Scale</div><div class="kpi-val">...</div><div class="kpi-sub">10 domains · 32K + Proc</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="leaderboard">
+      <!-- 1. Model Selector -->
+      <div class="model-section" aria-label="Model Selector">
+        <div class="model-bar" id="model-picker"></div>
+        <div class="teacher-strip" id="teacher-explainer"></div>
+      </div>
+
+      <!-- 2. Hardware Size Presets + Search & Filter Controls -->
+      <div class="controls-shell" aria-label="Hardware size and filter controls">
+        <div class="hw-row" id="hw-preset-bar">
+          <span class="hw-label" title="Filters quants whose weight size fits comfortably with KV-cache headroom on your hardware">Fits my machine:</span>
+        </div>
+
+        <div class="toolbar" aria-label="Filters">
+          <input class="search-input" id="search-input" type="search" placeholder="Search quants, providers, repos..." autocomplete="off" aria-label="Search quants">
+          <select class="filter-select" id="format-select" aria-label="Filter by format">
+            <option value="ALL">All formats</option>
+          </select>
+          <select class="filter-select" id="provider-select" aria-label="Filter by provider">
+            <option value="ALL">All providers</option>
+          </select>
+          <div class="seg-group" id="tier-group" role="group" aria-label="Trust tier">
+            <button class="seg-btn active" type="button" data-tier="ALL">All</button>
+            <button class="seg-btn" type="button" data-tier="verified">Verified</button>
+            <button class="seg-btn" type="button" data-tier="community">Community</button>
+          </div>
+          <div class="seg-group" id="view-group" role="group" aria-label="View mode">
+            <button class="seg-btn active" type="button" data-view="table">Table</button>
+            <button class="seg-btn" type="button" data-view="pareto">BPW vs Quality</button>
+          </div>
+
+          <div class="mobile-sort-row">
+            <label class="mobile-sort-label" for="mobile-sort">Sort by</label>
+            <select class="mobile-sort-select" id="mobile-sort" aria-label="Sort quants">
+              <option value="kl">Overall Fidelity / KL</option>
+              <option value="size">Disk Size (GiB)</option>
+              <option value="name">Quant Name</option>
+              <option value="format">Format</option>
+              <option value="tier">Trust Status</option>
+            </select>
+            <button class="mobile-sort-dir" id="mobile-sort-dir" type="button" title="Toggle sort direction">ASC ▲</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. Optional Pareto Scatter Toggle -->
+      <section class="pareto-card" id="pareto-panel" aria-label="BPW vs Quality scatter chart">
+        <div class="pareto-head">
+          <div>
+            <span class="pareto-title" id="pareto-title">Size / BPW vs Quality (Pareto Frontier)</span>
+            <span class="teacher-hint" style="margin-left:8px;">Click any dot to inspect all 10 domains</span>
+          </div>
+          <div class="pareto-controls">
+            <div class="seg-group" role="group" aria-label="X axis metric">
+              <button class="seg-btn active" type="button" data-xmetric="bpw">Eff. BPW</button>
+              <button class="seg-btn" type="button" data-xmetric="gib">Disk GiB</button>
+            </div>
+            <div class="seg-group" role="group" aria-label="Y axis metric">
+              <button class="seg-btn active" type="button" data-ymetric="fidelity">Fidelity %</button>
+              <button class="seg-btn" type="button" data-ymetric="kl">Macro KL</button>
+            </div>
+          </div>
+        </div>
+        <div class="pareto-wrap">
+          <svg id="pareto-svg" viewBox="0 0 960 360" preserveAspectRatio="xMidYMid meet"></svg>
+        </div>
+        <div class="pareto-legend" id="pareto-legend"></div>
+      </section>
+
+      <!-- 4. Desktop Table + Mobile Score Cards -->
+      <section class="table-shell" aria-label="Quantization leaderboard">
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th class="sortable" data-sort="name" tabindex="0" role="button" aria-sort="none">Quant / Provider<span class="arrow"></span></th>
+                <th class="sortable" data-sort="format" tabindex="0" role="button" aria-sort="none">Format<span class="arrow"></span></th>
+                <th class="sortable right" data-sort="size" tabindex="0" role="button" aria-sort="none">Size (GiB) / Eff. BPW<span class="arrow"></span></th>
+                <th class="sortable right sort-active" data-sort="kl" tabindex="0" role="button" aria-sort="ascending">Fidelity / KL<span class="arrow"></span></th>
+                <th>10 Domains</th>
+                <th class="sortable center" data-sort="tier" tabindex="0" role="button" aria-sort="none">Status<span class="arrow"></span></th>
+                <th class="center">Card</th>
+              </tr>
+            </thead>
+            <tbody id="table-body"></tbody>
+          </table>
+        </div>
+        <div class="mobile-cards" id="mobile-cards" aria-label="Leaderboard mobile view"></div>
+        <div class="table-foot" id="table-foot"></div>
+      </section>
+    </section>
+
+    <!-- 5. Methodology & Submit Section (matches BusinessMark) -->
+    <section class="info-section" id="submit">
+      <div class="info-grid">
+        <div class="panel">
+          <h2>Scoring &amp; Methodology</h2>
+          <p>
+            Every quantization is evaluated token-for-token in FP64 against the unmodified native-precision base-model
+            teacher (BF16, or native FP8/FP4 checkpoint with BF16 compute where released as FP8/FP4) across a frozen multi-domain corpus. No LLM judge, no WikiText-only blind spots.
+          </p>
+          <ul>
+            <li><strong>Macro KL &amp; Fidelity %:</strong> Unweighted mean exact full-vocabulary KL divergence across all 10 domains (6 core + 4 held-out canary). Fidelity % = <code>100 * exp(-KL)</code>. Exact 10-domain runs are ranked separately from partial or Top-K API lower-bound runs.</li>
+            <li><strong>Evaluation Slices:</strong> Per-tokenizer packed <code>full_release</code> (~1.15M scored tokens incl. 32K long-context) and <code>fast_core</code> (~145K-148K total scored tokens / ~72K public-only tokens, an exact 10-domain prefix of <code>full_standard</code>), plus deterministic Layer-2 procedural verification.</li>
+            <li><strong>Fits My Machine:</strong> Filter by measured on-disk weight footprint (GiB) with KV-cache headroom for 16 GiB to 512 GiB GPUs and unified memory nodes. Decoder-only scopes (e.g., models with external Engram tables) are explicitly badged with both scopes.</li>
+            <li><strong>Benchmax Verification:</strong> Paired public vs. offline private canary checks catch calibration overfitting via bootstrap 95% confidence intervals.</li>
+            <li><strong>Clean-Base Policy:</strong> Main tables evaluate unmodified base-model quantizations pinned to exact HuggingFace commit SHAs.</li>
+          </ul>
+        </div>
+
+        <div class="panel">
+          <h2>How to submit to <code>kindlingai/quantmark</code></h2>
+          <p>
+            Score any locally served quantization against a precomputed public teacher pack (no 400B teacher download required),
+            or package an exact local <code>scores/summary.json</code> with <code>--from-summary</code>, and open a PR.
+          </p>
+          <div class="code-box"><button class="copy-btn" type="button" data-copy="git clone https://github.com/kindlingai/quantmark.git
+cd quantmark && pip install -e .
+quantmark eval --model Qwen/Qwen4-35B-A3B --quant unsloth/Qwen4-35B-A3B-GGUF --quant-format gguf --format openai-api --api-base http://127.0.0.1:8080/v1 --api-model Qwen4-35B-A3B-UD-Q4_K_XL --file UD-Q4_K_XL --disk-size-gib 33.75 --effective-bpw 5.14 --teacher-pack ./public_teacher_packs/qwen4-35b-a3b --out submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json
+quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json">Copy</button><span class="cm"># 1. Install QuantMark CLI</span>
+git clone https://github.com/kindlingai/quantmark.git
+cd quantmark &amp;&amp; pip install -e .
+
+<span class="cm"># 2. Score an OpenAI-compatible server against the public teacher pack</span>
+<span class="cm">#    (or pass --from-summary public_receipts/&lt;arm&gt;/scores/summary.json --slice fast_core)</span>
+quantmark eval --model <span class="kw">Qwen/Qwen4-35B-A3B</span> \
+  --quant <span class="kw">unsloth/Qwen4-35B-A3B-GGUF</span> --quant-format gguf --format openai-api \
+  --api-base http://127.0.0.1:8080/v1 --api-model Qwen4-35B-A3B-UD-Q4_K_XL \
+  --file UD-Q4_K_XL --disk-size-gib 33.75 --effective-bpw 5.14 \
+  --teacher-pack ./public_teacher_packs/qwen4-35b-a3b \
+  --out submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json
+
+<span class="cm"># 3. Validate provenance &amp; open a PR to kindlingai/quantmark</span>
+quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json</div>
+          <p style="margin-bottom:0">
+            Automated CI verifies schema, HuggingFace repo/commit provenance, and corpus SHA256 for the
+            <strong>Community</strong> badge; independent reproduction promotes entries to <strong>Verified</strong>.
+          </p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-row">
+      <span>Kindling AI · QuantMark Open Quantization Benchmark (Apache-2.0 License)</span>
+      <div class="footer-links">
+        <a href="https://github.com/kindlingai/quantmark" target="_blank" rel="noopener">kindlingai/quantmark</a>
+        <a href="https://github.com/kindlingai/businessmark" target="_blank" rel="noopener">kindlingai/businessmark</a>
+        <a href="https://github.com/kindlingai/realmark" target="_blank" rel="noopener">kindlingai/realmark</a>
+        <a href="https://huggingface.co/kindlingai" target="_blank" rel="noopener">Hugging Face</a>
+        <a href="./data/leaderboard.json" target="_blank" rel="noopener">Raw JSON</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Backdrop -->
+  <div class="backdrop" id="backdrop"></div>
+
+  <!-- Slide-Over Detail Drawer -->
+  <aside class="drawer" id="detail-drawer" aria-hidden="true" inert>
+    <div class="drawer-head">
+      <div style="min-width:0">
+        <h2 class="drawer-title" id="d-title"></h2>
+        <div class="drawer-sub" id="d-sub"></div>
+      </div>
+      <button class="close-btn" type="button" id="drawer-close" aria-label="Close details">&times;</button>
+    </div>
+    <div class="drawer-kpis" id="d-kpis"></div>
+    <div class="drawer-tabs" role="tablist">
+      <button class="dtab active" type="button" data-dtab="domains">All 10 Domains</button>
+      <button class="dtab" type="button" data-dtab="compare">Compare Side-by-Side</button>
+      <button class="dtab" type="button" data-dtab="card">PNG Card</button>
+      <button class="dtab" type="button" data-dtab="appendix">Technical Appendix</button>
+    </div>
+    <div class="drawer-body" id="d-body"></div>
+  </aside>
+
+  <!-- Community Submit Modal -->
+  <div class="modal" id="submit-modal" role="dialog" aria-modal="true" aria-labelledby="submit-modal-title" aria-hidden="true" inert>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+      <h2 id="submit-modal-title" style="margin:0;font-size:18px;color:var(--white-hot);">Run QuantMark Locally &amp; Submit a PR</h2>
+      <button class="close-btn" type="button" id="submit-modal-close" aria-label="Close">&times;</button>
+    </div>
+    <p style="margin:8px 0 0;color:var(--muted);font-size:13.5px;">
+      Score any quant locally against the precomputed public teacher pack (no 400B teacher download required) and submit a pull request to <code>kindlingai/quantmark</code>. Submissions pass automated CI for the <strong>Community</strong> badge and are promoted to <strong>Verified</strong> once independently reproduced against our held-out private canary split.
+    </p>
+    <div class="step-list">
+      <div class="step-card">
+        <div class="step-title">1. Install the QuantMark CLI</div>
+        <div class="code-box">git clone https://github.com/kindlingai/quantmark.git &amp;&amp; cd quantmark &amp;&amp; pip install -e .<button class="copy-btn" type="button" data-copy="git clone https://github.com/kindlingai/quantmark.git && cd quantmark && pip install -e .">Copy</button></div>
+      </div>
+      <div class="step-card">
+        <div class="step-title">2. Score a served quant against the public teacher pack (or pass --from-summary)</div>
+        <div class="code-box">quantmark eval --model Qwen/Qwen4-35B-A3B --quant unsloth/Qwen4-35B-A3B-GGUF --quant-format gguf --format openai-api --api-base http://127.0.0.1:8080/v1 --api-model Qwen4-35B-A3B-UD-Q4_K_XL --file UD-Q4_K_XL --disk-size-gib 33.75 --effective-bpw 5.14 --teacher-pack ./public_teacher_packs/qwen4-35b-a3b --out submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<button class="copy-btn" type="button" data-copy="quantmark eval --model Qwen/Qwen4-35B-A3B --quant unsloth/Qwen4-35B-A3B-GGUF --quant-format gguf --format openai-api --api-base http://127.0.0.1:8080/v1 --api-model Qwen4-35B-A3B-UD-Q4_K_XL --file UD-Q4_K_XL --disk-size-gib 33.75 --effective-bpw 5.14 --teacher-pack ./public_teacher_packs/qwen4-35b-a3b --out submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json">Copy</button></div>
+      </div>
+      <div class="step-card">
+        <div class="step-title">3. Validate &amp; open a Pull Request</div>
+        <div class="code-box">quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<button class="copy-btn" type="button" data-copy="quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json">Copy</button></div>
+        <div style="margin-top:6px;font-size:12px;color:var(--muted);">
+          CI verifies the schema, HuggingFace repo/commit provenance, corpus SHA256, and metric bounds automatically. See <code>CONTRIBUTING.md</code> for full format notes (GGUF, EXL3, NVFP4, FP8, AWQ, EXLR8).
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const HW_PRESETS = [
+      { id: "any",      label: "Any Size",             maxGib: null, tip: "Show all quantization sizes" },
+      { id: "1x16",     label: "1× 16 GiB",            maxGib: 14,   tip: "RTX 4080 / 5080 (16 GiB VRAM -> <=14 GiB weights w/ KV headroom)" },
+      { id: "1x24",     label: "1× 24 GiB",            maxGib: 21,   tip: "RTX 3090 / 4090 (24 GiB VRAM -> <=21 GiB weights w/ KV headroom)" },
+      { id: "1x32",     label: "1× 32 GiB",            maxGib: 28,   tip: "RTX 5090 (32 GiB VRAM -> <=28 GiB weights w/ KV headroom)" },
+      { id: "1x96",     label: "1× PRO 6000 (96 GiB)", maxGib: 86,   tip: "1× RTX PRO 6000 (96 GiB VRAM -> <=86 GiB weights w/ KV headroom)" },
+      { id: "1x128",    label: "1× Spark (128 GiB)",   maxGib: 112,  tip: "1× DGX Spark / 128 GiB unified (<=112 GiB weights w/ KV headroom)" },
+      { id: "2x96",     label: "2× PRO 6000 (192 GiB)",maxGib: 172,  tip: "2× RTX PRO 6000 (192 GiB VRAM -> <=172 GiB weights w/ KV headroom)" },
+      { id: "2x128",    label: "2× Sparks (256 GiB)",  maxGib: 228,  tip: "2× DGX Sparks (256 GiB unified -> <=228 GiB weights w/ KV headroom)" },
+      { id: "4x128",    label: "4× Sparks (512 GiB)",  maxGib: 460,  tip: "4× DGX Sparks (512 GiB unified -> <=460 GiB weights w/ KV headroom)" },
+    ];
+
+    const DOMAIN_ORDER = [
+      "agentic", "code", "multilingual", "prose", "realmark_sessions", "reasoning",
+      "canary_legal", "canary_literary", "canary_scientific", "canary_syslogs"
+    ];
+    const DOMAIN_LABELS = {
+      agentic: "Agentic",
+      code: "Code",
+      multilingual: "Multilingual",
+      prose: "Prose",
+      realmark_sessions: "RealMark Sess.",
+      reasoning: "Reasoning",
+      canary_legal: "Legal",
+      canary_literary: "Literary",
+      canary_scientific: "Scientific",
+      canary_syslogs: "Syslogs"
+    };
+
+    const PROVIDER_PALETTE = [
+      "#FF6B1A", "#6EE7A0", "#FFC24A", "#60A5FA", "#F472B6",
+      "#34D399", "#C084FC", "#FB923C", "#38BDF8", "#FACC15"
+    ];
+
+    const DEFAULT_TOP_N = 15;
+
+    let RAW = null;
+    let lastFocusedEl = null;
+    const state = {
+      model: null,
+      hwPreset: "any",
+      customMaxGib: null,
+      search: "",
+      format: "ALL",
+      provider: "ALL",
+      tier: "ALL",
+      view: "table",
+      xMetric: "bpw",
+      yMetric: "fidelity",
+      sortKey: "kl",
+      sortDir: "asc",
+      showAll: false,
+      activeSlug: null,
+      drawerTab: "domains",
+      compareSlug: null,
+    };
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[c]));
+    }
+
+    function primarySlice(arm) {
+      return arm.full || arm.fast || null;
+    }
+
+    function rankGroup(arm) {
+      if ((arm.scoring_mode || "exact_full_vocab") !== "exact_full_vocab") return 3;
+      if (arm.is_full_10_domain === false) return 2;
+      if (arm.has_full) return 0;
+      return 1;
+    }
+
+    function fmtNum(v, d = 5) {
+      return (v === null || v === undefined || Number.isNaN(Number(v))) ? "-" : Number(v).toFixed(d);
+    }
+
+    function fmtFid(v) {
+      return (v === null || v === undefined || Number.isNaN(Number(v))) ? "-" : `${Number(v).toFixed(2)}%`;
+    }
+
+    function fmtTokensCompact(n) {
+      if (n === null || n === undefined || !Number.isFinite(Number(n)) || Number(n) <= 0) return "-";
+      const v = Number(n);
+      if (v >= 1000000) return `${(v / 1000000).toFixed(2)}M`;
+      if (v >= 1000) return `${(v / 1000).toFixed(1)}K`;
+      return String(Math.round(v));
+    }
+
+    function fmtScoreClass(kl) {
+      if (kl === null || kl === undefined) return "";
+      if (kl <= 0.04) return "score-hi";
+      if (kl <= 0.10) return "score-mid";
+      return "score-lo";
+    }
+
+    function fmtBadgeClass(fmtLabel) {
+      const u = String(fmtLabel || "").toUpperCase();
+      if (u === "EXLR8") return "fmt-badge fmt-exlr8";
+      if (u === "FP8" || u === "NVFP4") return "fmt-badge fmt-fp8";
+      return "fmt-badge";
+    }
+
+    function bmClass(st) {
+      const s = String(st || "N/A").toUpperCase();
+      if (s === "OK") return "bm-ok";
+      if (s === "WATCH") return "bm-watch";
+      if (s === "ALARM" || s === "FLAG" || s === "FAIL" || s === "ALERT") return "bm-flag";
+      return "bm-na";
+    }
+
+    function domColor(kl) {
+      if (kl <= 0.04) return "var(--good)";
+      if (kl <= 0.08) return "var(--amber)";
+      if (kl <= 0.14) return "var(--ember)";
+      return "var(--bad)";
+    }
+
+    function providerColor(prov) {
+      let h = 0;
+      const s = String(prov || "");
+      for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+      return PROVIDER_PALETTE[h % PROVIDER_PALETTE.length];
+    }
+
+    function footprintScopeBadgeHtml(arm) {
+      const scopes = arm.footprint_scopes || {};
+      const dec = scopes.decoder_only;
+      const fullEng = scopes.full_with_engram;
+      if (arm.footprint_scope !== "decoder_only" && !fullEng) return "";
+      const parts = [];
+      if (dec) {
+        parts.push(`Decoder-only: ${dec.disk_size_gib != null ? Number(dec.disk_size_gib).toFixed(1) + " GiB" : "-"} / ${dec.effective_bpw != null ? Number(dec.effective_bpw).toFixed(2) + " bpw" : "-"}`);
+      } else if (arm.disk_size_gib != null) {
+        parts.push(`Decoder-only: ${Number(arm.disk_size_gib).toFixed(1)} GiB`);
+      }
+      if (fullEng) {
+        parts.push(`Full w/ Engram: ${fullEng.disk_size_gib != null ? Number(fullEng.disk_size_gib).toFixed(1) + " GiB" : "-"} / ${fullEng.effective_bpw != null ? Number(fullEng.effective_bpw).toFixed(2) + " bpw" : "-"}`);
+      }
+      return `<div class="scope-badge" title="${esc(parts.join(" | "))}">Decoder-only</div>`;
+    }
+
+    function scoringModeBadgeHtml(arm) {
+      const bits = [];
+      if ((arm.scoring_mode || "exact_full_vocab") !== "exact_full_vocab") {
+        bits.push(`<span class="mode-badge" title="Top-K API lower bound (${esc(arm.kl_mode || "topk")}); ranked separately from exact full-vocab runs">Top-K LB</span>`);
+      } else if (arm.is_full_10_domain === false) {
+        bits.push(`<span class="mode-badge" title="Partial domain coverage (${arm.domains_count || 0}/10 domains); ranked separately from full 10-domain runs">Partial ${arm.domains_count || 0}/10</span>`);
+      }
+      if (arm.is_pinned === false) {
+        bits.push(`<span class="mode-badge" title="No immutable 40-char HuggingFace commit SHA recorded">Unpinned</span>`);
+      }
+      return bits.join(" ");
+    }
+
+    function effectiveMaxGib() {
+      if (state.customMaxGib !== null && state.customMaxGib > 0) return state.customMaxGib;
+      const p = HW_PRESETS.find(x => x.id === state.hwPreset);
+      return p ? p.maxGib : null;
+    }
+
+    function modelArms() {
+      if (!RAW) return [];
+      return (RAW.arms || []).filter(a => a.family_key === state.model);
+    }
+
+    function filteredArms() {
+      const q = state.search.trim().toLowerCase();
+      const maxGib = effectiveMaxGib();
+      let rows = modelArms().filter(a => {
+        if (state.format !== "ALL" && a.format_label !== state.format) return false;
+        if (state.provider !== "ALL" && a.provider !== state.provider) return false;
+        if (state.tier !== "ALL" && a.trust_tier !== state.tier) return false;
+        if (maxGib !== null) {
+          if (a.disk_size_gib === null || a.disk_size_gib === undefined) return false;
+          if (Number(a.disk_size_gib) > maxGib) return false;
+        }
+        if (q) {
+          const hay = `${a.display_label} ${a.arm} ${a.provider} ${a.format_label} ${a.hf_repo || ""}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const dir = state.sortDir === "asc" ? 1 : -1;
+      rows.sort((a, b) => {
+        const sa = primarySlice(a), sb = primarySlice(b);
+        if (state.sortKey === "name") return dir * String(a.display_label).localeCompare(String(b.display_label));
+        if (state.sortKey === "format") return dir * String(a.format_label).localeCompare(String(b.format_label));
+        if (state.sortKey === "tier") return dir * String(a.trust_tier).localeCompare(String(b.trust_tier));
+        if (state.sortKey === "size") {
+          const va = a.disk_size_gib ?? 999999, vb = b.disk_size_gib ?? 999999;
+          return dir * (va - vb);
+        }
+        const ga = rankGroup(a), gb = rankGroup(b);
+        if (ga !== gb) return ga - gb;
+        const ka = sa ? Number(sa.macro_all_kl) : 999, kb = sb ? Number(sb.macro_all_kl) : 999;
+        return dir * (ka - kb);
+      });
+      return rows;
+    }
+
+    function renderHeroKpis() {
+      const grid = document.getElementById("kpi-grid");
+      if (!RAW || !grid) return;
+      const allArms = RAW.arms || [];
+      const activeModels = (RAW.models || []).filter(m => m.arms_count > 0);
+      const curModel = (RAW.models || []).find(m => m.key === state.model) || null;
+      const allProvs = new Set(allArms.map(a => a.provider));
+      const mArms = modelArms().filter(a => primarySlice(a) !== null);
+      const primaryPool = mArms.filter(a => a.is_primary_ranked !== false && rankGroup(a) <= 1);
+      const isFallbackTopk = !primaryPool.length && mArms.length > 0 && mArms.every(a => (a.scoring_mode || "exact_full_vocab") !== "exact_full_vocab");
+      const rankPool = primaryPool.length ? primaryPool : mArms;
+      const sorted = [...rankPool].sort((a, b) => {
+        const g = rankGroup(a) - rankGroup(b);
+        if (g !== 0) return g;
+        return Number(primarySlice(a).macro_all_kl) - Number(primarySlice(b).macro_all_kl);
+      });
+      const top = sorted[0] || null;
+      const topS = top ? primarySlice(top) : null;
+      const topIsTopk = Boolean(top && (top.scoring_mode || "exact_full_vocab") !== "exact_full_vocab");
+      const topLabel = topIsTopk ? "Top Quant (Top-K LB Fallback)" : "Top Quant";
+
+      const withSize = sorted.filter(a => a.disk_size_gib != null && Number.isFinite(Number(a.disk_size_gib)));
+      const compact = withSize.filter(a => Number(a.disk_size_gib) <= 24.0);
+      const smallestByDisk = withSize.length
+        ? [...withSize].sort((a, b) => (Number(a.disk_size_gib) - Number(b.disk_size_gib)) || (Number(primarySlice(a).macro_all_kl) - Number(primarySlice(b).macro_all_kl)))[0]
+        : null;
+      const bestCompact = compact.length ? compact[0] : (smallestByDisk || top);
+      const bestCompactS = bestCompact ? primarySlice(bestCompact) : null;
+      const compactIsTopk = Boolean(bestCompact && (bestCompact.scoring_mode || "exact_full_vocab") !== "exact_full_vocab");
+      const compactBaseLabel = compact.length ? "Best <=24 GiB" : "Smallest Ranked";
+      const compactLabel = compactIsTopk ? `${compactBaseLabel} (Top-K LB)` : compactBaseLabel;
+
+      const fullTok = curModel ? curModel.full_scored_tokens : null;
+      const fastTok = curModel ? curModel.fast_scored_tokens : null;
+      let scaleVal = '-';
+      let scaleSub = '10 domains · 32K + Proc';
+      if (fullTok != null && fullTok > 0) {
+        scaleVal = `${fmtTokensCompact(fullTok)} <span class="accent">tok</span>`;
+        scaleSub = fastTok ? `10 dom · fast ${Number(fastTok).toLocaleString()} tok` : "10 domains · 32K + Proc";
+      } else if (fastTok != null && fastTok > 0) {
+        scaleVal = `${fmtTokensCompact(fastTok)} <span class="accent">tok</span>`;
+        scaleSub = isFallbackTopk ? "fast_core · Top-K lower bound" : "fast_core · 10-dom prefix";
+      }
+
+      grid.innerHTML = `
+        <div class="kpi">
+          <div class="kpi-label">${topLabel}</div>
+          <div class="kpi-val">${topS ? fmtFid(topS.fidelity_pct) : "-"}</div>
+          <div class="kpi-sub" title="${esc(top ? top.display_label : "")}">${top ? esc(top.display_label) + (topIsTopk ? " · Top-K LB" : "") : "Queued"}</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">${compactLabel}</div>
+          <div class="kpi-val">${bestCompactS ? fmtFid(bestCompactS.fidelity_pct) : "-"}</div>
+          <div class="kpi-sub" title="${esc(bestCompact ? bestCompact.display_label : "")}">${bestCompact ? esc(bestCompact.display_label) + (bestCompact.disk_size_gib != null ? " · " + Number(bestCompact.disk_size_gib).toFixed(1) + " GiB" : "") + (compactIsTopk ? " · Top-K LB" : "") : "Queued"}</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Quants Ranked</div>
+          <div class="kpi-val">${allArms.length} <span class="accent">arms</span></div>
+          <div class="kpi-sub">${activeModels.length} models · ${allProvs.size} providers</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Evaluation Scale</div>
+          <div class="kpi-val">${scaleVal}</div>
+          <div class="kpi-sub">${scaleSub}</div>
+        </div>
+      `;
+    }
+
+    function renderModelPicker() {
+      const el = document.getElementById("model-picker");
+      const models = RAW.models || [];
+      el.innerHTML = models.map(m => `
+        <button class="model-pill ${m.key === state.model ? "active" : ""} ${m.arms_count === 0 ? "queued" : ""}" type="button" data-model="${esc(m.key)}">
+          <span>${esc(m.display_name)}</span>
+          <span class="model-count">${m.arms_count > 0 ? m.arms_count : "Queued"}</span>
+        </button>
+      `).join("");
+      el.querySelectorAll(".model-pill").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.model = btn.dataset.model;
+          state.format = "ALL";
+          state.provider = "ALL";
+          state.showAll = false;
+          renderAll();
+        });
+      });
+
+      const cur = models.find(m => m.key === state.model);
+      const tEl = document.getElementById("teacher-explainer");
+      if (!cur) {
+        tEl.innerHTML = "";
+        return;
+      }
+      const tokBits = [];
+      if (cur.full_scored_tokens) tokBits.push(`full_release: ${Number(cur.full_scored_tokens).toLocaleString()} tok incl. 32K`);
+      if (cur.fast_scored_tokens) tokBits.push(`fast_core prefix: ${Number(cur.fast_scored_tokens).toLocaleString()} tok`);
+      const tokSummary = tokBits.length ? tokBits.join(" · ") : "10 domains (6 core + 4 held-out canary) · fast_core prefix of full_standard";
+      const covChip = cur.coverage_note
+        ? `<span class="mode-badge" title="${esc(cur.coverage_note)}">Coverage: ${cur.fast_core_rows && cur.fast_core_expected_rows ? `${cur.fast_core_rows}/${cur.fast_core_expected_rows} fast_core rows` : "partial pack"}</span>`
+        : "";
+      tEl.innerHTML = `
+        <div class="teacher-meta">
+          <strong>${esc(cur.display_name)}</strong>
+          <span class="teacher-chip">Teacher: ${esc(cur.teacher_repo)} (${esc(cur.teacher_precision)})</span>
+          ${covChip}
+          <span class="teacher-hint">${esc(tokSummary)}</span>
+        </div>
+        <span class="teacher-hint">${cur.coverage_note ? esc(cur.coverage_note) : "Click any quant for 10-domain breakdown, compare &amp; PNG card"}</span>
+      `;
+    }
+
+    function renderHwPresets() {
+      const bar = document.getElementById("hw-preset-bar");
+      const activeCustom = state.customMaxGib !== null && state.customMaxGib > 0;
+      bar.innerHTML = `
+        <span class="hw-label" title="Filters quants whose weight footprint (GiB) fits comfortably with KV-cache headroom on your hardware">Fits my machine:</span>
+        ${HW_PRESETS.map(p => `
+          <button class="chip ${(!activeCustom && state.hwPreset === p.id) ? "active" : ""}"
+                  type="button" data-hw="${p.id}" title="${esc(p.tip)}">${esc(p.label)}</button>
+        `).join("")}
+        <label class="custom-gb" title="Exact maximum quant weight size on disk (GiB)">
+          Max GiB:
+          <input id="custom-gb-input" type="number" min="1" step="1" placeholder="e.g. 48"
+                 value="${activeCustom ? state.customMaxGib : ""}">
+        </label>
+      `;
+      bar.querySelectorAll("[data-hw]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.hwPreset = btn.dataset.hw;
+          state.customMaxGib = null;
+          renderHwPresets();
+          renderTable();
+          renderPareto();
+        });
+      });
+      const inp = document.getElementById("custom-gb-input");
+      inp.addEventListener("input", () => {
+        const v = Number(inp.value);
+        state.customMaxGib = (inp.value.trim() && Number.isFinite(v) && v > 0) ? v : null;
+        if (state.customMaxGib !== null) state.hwPreset = "any";
+        bar.querySelectorAll("[data-hw]").forEach(b => b.classList.toggle("active", state.customMaxGib === null && b.dataset.hw === state.hwPreset));
+        renderTable();
+        renderPareto();
+      });
+    }
+
+    function renderFilterDropdowns() {
+      const arms = modelArms();
+      const fmts = Array.from(new Set(arms.map(a => a.format_label))).sort();
+      const provs = Array.from(new Set(arms.map(a => a.provider))).sort();
+
+      const fSel = document.getElementById("format-select");
+      fSel.innerHTML = `<option value="ALL">All formats (${fmts.length})</option>` +
+        fmts.map(f => `<option value="${esc(f)}" ${state.format === f ? "selected" : ""}>${esc(f)}</option>`).join("");
+
+      const pSel = document.getElementById("provider-select");
+      pSel.innerHTML = `<option value="ALL">All providers (${provs.length})</option>` +
+        provs.map(p => `<option value="${esc(p)}" ${state.provider === p ? "selected" : ""}>${esc(p)}</option>`).join("");
+    }
+
+    function domainMiniVisual(slice) {
+      if (!slice || !slice.by_domain) return '<span class="size-sub">-</span>';
+      const vals = DOMAIN_ORDER
+        .filter(d => slice.by_domain[d])
+        .map(d => ({ key: d, ...slice.by_domain[d] }));
+      if (!vals.length) return '<span class="size-sub">-</span>';
+      const fids = vals.map(v => v.fidelity_pct).filter(v => v !== null && v !== undefined);
+      const minF = Math.min(...fids);
+      const maxF = Math.max(...fids);
+      const bars = vals.map(v => {
+        const fid = Number(v.fidelity_pct || 0);
+        const h = Math.max(3, Math.min(18, Math.round(((fid - 70) / 30) * 18)));
+        const tip = `${v.label}: ${fmtFid(v.fidelity_pct)} (KL ${fmtNum(v.mean_kl, 4)})`;
+        return `<span class="dom-bar" style="height:${h}px;background:${domColor(v.mean_kl)}" title="${esc(tip)}"></span>`;
+      }).join("");
+      return `
+        <div class="dom-strip-wrap">
+          <div class="dom-strip">${bars}</div>
+          <span class="dom-range">${minF.toFixed(1)}%-${maxF.toFixed(1)}%</span>
+        </div>
+      `;
+    }
+
+    function domainRangeText(slice) {
+      if (!slice || !slice.by_domain) return "-";
+      const fids = DOMAIN_ORDER
+        .filter(d => slice.by_domain[d] && slice.by_domain[d].fidelity_pct != null)
+        .map(d => Number(slice.by_domain[d].fidelity_pct));
+      if (!fids.length) return "-";
+      return `${Math.min(...fids).toFixed(1)}-${Math.max(...fids).toFixed(1)}%`;
+    }
+
+    function updateSortIndicators() {
+      document.querySelectorAll("thead th.sortable").forEach(th => {
+        const active = th.dataset.sort === state.sortKey;
+        th.classList.toggle("sort-active", active);
+        th.setAttribute("aria-sort", active ? (state.sortDir === "asc" ? "ascending" : "descending") : "none");
+        const ar = th.querySelector(".arrow");
+        if (ar) ar.textContent = active ? (state.sortDir === "asc" ? "▲" : "▼") : "";
+      });
+      const ms = document.getElementById("mobile-sort");
+      if (ms) ms.value = state.sortKey;
+      const md = document.getElementById("mobile-sort-dir");
+      if (md) md.textContent = state.sortDir === "asc" ? "ASC ▲" : "DESC ▼";
+    }
+
+    function renderTable() {
+      updateSortIndicators();
+      const body = document.getElementById("table-body");
+      const mCards = document.getElementById("mobile-cards");
+      const foot = document.getElementById("table-foot");
+      const rows = filteredArms();
+      const allModelCount = modelArms().length;
+
+      if (!rows.length) {
+        const msg = allModelCount === 0
+          ? "Evaluations for this model are queued in the 24/7 run pipeline and will appear automatically as they complete."
+          : "No quants match your current size or filter criteria. Try raising the hardware size preset or clearing filters.";
+        body.innerHTML = `<tr><td colspan="7"><div class="empty-state"><h3>No matching quants</h3><div>${esc(msg)}</div></div></td></tr>`;
+        mCards.innerHTML = `<div class="empty-state"><h3>No matching quants</h3><div>${esc(msg)}</div></div>`;
+        foot.innerHTML = `<span>0 shown (${allModelCount} total for this model)</span>`;
+        return;
+      }
+
+      const visible = state.showAll ? rows : rows.slice(0, DEFAULT_TOP_N);
+      body.innerHTML = visible.map((a, idx) => {
+        const s = primarySlice(a);
+        const sizeStr = a.disk_size_gib !== null && a.disk_size_gib !== undefined ? `${Number(a.disk_size_gib).toFixed(1)} GiB` : "-";
+        const bpwStr = a.bpw_for_plot !== null && a.bpw_for_plot !== undefined
+          ? `${Number(a.bpw_for_plot).toFixed(2)} ${a.bpw_kind === "routed" ? "routed" : "eff."} bpw`
+          : "";
+        const fidStr = s ? fmtFid(s.fidelity_pct) : "-";
+        const klStr = s ? `${fmtNum(s.macro_all_kl, 5)} KL` : "-";
+        const scCls = s ? fmtScoreClass(s.macro_all_kl) : "";
+        const tierCls = a.trust_tier === "verified" ? "tier-verified" : "tier-community";
+        const tierTxt = a.trust_tier === "verified" ? "Verified" : "Community";
+        const topCls = idx === 0 ? "top-1" : (idx === 1 ? "top-2" : (idx === 2 ? "top-3" : ""));
+        const cardBtn = a.card_path
+          ? `<button class="card-btn" type="button" data-card-slug="${esc(a.slug)}">Card</button>`
+          : `<span class="size-sub">-</span>`;
+        return `
+          <tr class="${topCls}" data-slug="${esc(a.slug)}" tabindex="0" role="button" aria-label="Inspect ${esc(a.display_label || a.arm)}">
+            <td>
+              <div class="q-cell">
+                <span class="rank-num">${idx + 1}</span>
+                <div>
+                  <div class="q-name">${esc(a.display_label || a.arm)}${scoringModeBadgeHtml(a)}</div>
+                  <div class="q-prov">${esc(a.provider)}</div>
+                </div>
+              </div>
+            </td>
+            <td><span class="${fmtBadgeClass(a.format_label)}">${esc(a.format_label)}</span></td>
+            <td class="right">
+              <div class="size-main">${esc(sizeStr)}</div>
+              <div class="size-sub">${esc(bpwStr)}</div>
+              ${footprintScopeBadgeHtml(a)}
+            </td>
+            <td class="right">
+              <div class="score-main ${scCls}">${esc(fidStr)}</div>
+              <div class="score-sub">${esc(klStr)}</div>
+            </td>
+            <td>${domainMiniVisual(s)}</td>
+            <td class="center"><span class="badge-tier ${tierCls}">${tierTxt}</span></td>
+            <td class="center">${cardBtn}</td>
+          </tr>
+        `;
+      }).join("");
+
+      mCards.innerHTML = visible.map((a, idx) => {
+        const s = primarySlice(a);
+        const sizeStr = a.disk_size_gib !== null && a.disk_size_gib !== undefined ? `${Number(a.disk_size_gib).toFixed(1)} GiB` : "-";
+        const bpwStr = a.bpw_for_plot !== null && a.bpw_for_plot !== undefined
+          ? `${Number(a.bpw_for_plot).toFixed(2)} bpw`
+          : "-";
+        const fidStr = s ? fmtFid(s.fidelity_pct) : "-";
+        const klStr = s ? `${fmtNum(s.macro_all_kl, 5)} KL` : "-";
+        const scCls = s ? fmtScoreClass(s.macro_all_kl) : "";
+        const tierCls = a.trust_tier === "verified" ? "tier-verified" : "tier-community";
+        const tierTxt = a.trust_tier === "verified" ? "Verified" : "Community";
+        const topCls = idx === 0 ? "top-1" : (idx === 1 ? "top-2" : (idx === 2 ? "top-3" : ""));
+        return `
+          <article class="m-card ${topCls}" data-slug="${esc(a.slug)}" tabindex="0" role="button" aria-label="Inspect ${esc(a.display_label || a.arm)}">
+            <div class="m-card-head">
+              <div class="m-card-id">
+                <span class="m-rank">${idx + 1}</span>
+                <div class="m-title-wrap">
+                  <div class="m-title">${esc(a.display_label || a.arm)}${scoringModeBadgeHtml(a)}</div>
+                  <div class="m-meta">
+                    <span>${esc(a.provider)}</span>
+                    <span class="${fmtBadgeClass(a.format_label)}">${esc(a.format_label)}</span>
+                    <span class="badge-tier ${tierCls}">${tierTxt}</span>
+                    ${footprintScopeBadgeHtml(a)}
+                  </div>
+                </div>
+              </div>
+              <div class="m-score-box">
+                <div class="m-score-num ${scCls}">${esc(fidStr)}</div>
+                <div class="m-score-sub">${esc(klStr)}</div>
+              </div>
+            </div>
+            <div class="m-stats">
+              <div class="m-stat">
+                <div class="m-stat-label">Disk Size</div>
+                <div class="m-stat-val">${esc(sizeStr)}</div>
+              </div>
+              <div class="m-stat">
+                <div class="m-stat-label">Eff. BPW</div>
+                <div class="m-stat-val">${esc(bpwStr)}</div>
+              </div>
+              <div class="m-stat">
+                <div class="m-stat-label">10-Dom Span</div>
+                <div class="m-stat-val">${esc(domainRangeText(s))}</div>
+              </div>
+            </div>
+            <div class="m-card-foot">
+              ${domainMiniVisual(s)}
+              ${a.card_path ? `<button class="card-btn" type="button" data-card-slug="${esc(a.slug)}">PNG Card</button>` : ""}
+            </div>
+          </article>
+        `;
+      }).join("");
+
+      const bindActivate = (el, slug) => {
+        el.addEventListener("click", () => openDrawer(slug, "domains"));
+        el.addEventListener("keydown", (e) => {
+          if (e.target !== el) return;
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            openDrawer(slug, "domains");
+          }
+        });
+      };
+      body.querySelectorAll("tr[data-slug]").forEach(tr => bindActivate(tr, tr.dataset.slug));
+      mCards.querySelectorAll("article[data-slug]").forEach(card => bindActivate(card, card.dataset.slug));
+      document.querySelectorAll("[data-card-slug]").forEach(btn => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          openDrawer(btn.dataset.cardSlug, "card");
+        });
+      });
+
+      const maxGib = effectiveMaxGib();
+      const fitNote = maxGib !== null ? ` · filtered to <=${maxGib} GiB` : "";
+      const moreBtn = rows.length > DEFAULT_TOP_N
+        ? `<button class="btn" type="button" id="see-all-btn">${state.showAll ? `Show top ${DEFAULT_TOP_N}` : `Show all ${rows.length} quants`}</button>`
+        : "";
+      foot.innerHTML = `
+        <span>Showing ${visible.length} of ${rows.length} matching quant(s)${esc(fitNote)} · Click any row for 10-domain breakdown &amp; PNG card.</span>
+        <div>${moreBtn}</div>
+      `;
+      const seeAll = document.getElementById("see-all-btn");
+      if (seeAll) {
+        seeAll.addEventListener("click", () => {
+          state.showAll = !state.showAll;
+          renderTable();
+        });
+      }
+    }
+
+    function renderPareto() {
+      const panel = document.getElementById("pareto-panel");
+      panel.classList.toggle("open", state.view === "pareto");
+      if (state.view !== "pareto") return;
+
+      const svg = document.getElementById("pareto-svg");
+      const leg = document.getElementById("pareto-legend");
+      const rows = filteredArms().filter(a => {
+        const s = primarySlice(a);
+        const x = state.xMetric === "gib" ? a.disk_size_gib : a.bpw_for_plot;
+        return s && x !== null && x !== undefined;
+      });
+      if (!rows.length) {
+        svg.innerHTML = `<text x="480" y="180" text-anchor="middle" fill="var(--muted)" font-size="14">No plottable quants for the current filter.</text>`;
+        leg.innerHTML = "";
+        return;
+      }
+
+      const W = 960, H = 360, padL = 72, padR = 28, padT = 22, padB = 48;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+      const pts = rows.map(a => {
+        const s = primarySlice(a);
+        const x = Number(state.xMetric === "gib" ? a.disk_size_gib : a.bpw_for_plot);
+        const y = Number(state.yMetric === "kl" ? s.macro_all_kl : s.fidelity_pct);
+        return { arm: a, x, y, kl: Number(s.macro_all_kl), fid: Number(s.fidelity_pct) };
+      });
+
+      let minX = Math.min(...pts.map(p => p.x)), maxX = Math.max(...pts.map(p => p.x));
+      let minY = Math.min(...pts.map(p => p.y)), maxY = Math.max(...pts.map(p => p.y));
+      if (Math.abs(maxX - minX) < 1e-6) { minX -= 1; maxX += 1; }
+      if (Math.abs(maxY - minY) < 1e-6) { minY -= 0.5; maxY += 0.5; }
+      const dx = (maxX - minX) * 0.08, dy = (maxY - minY) * 0.12;
+      minX = Math.max(0, minX - dx); maxX += dx;
+      minY = Math.max(0, minY - dy);
+      maxY = state.yMetric === "fidelity" ? Math.min(100, maxY + dy) : maxY + dy;
+
+      const sx = x => padL + ((x - minX) / (maxX - minX)) * plotW;
+      const sy = y => state.yMetric === "kl"
+        ? padT + ((y - minY) / (maxY - minY)) * plotH
+        : padT + plotH - ((y - minY) / (maxY - minY)) * plotH;
+
+      let grid = "";
+      for (let i = 0; i <= 4; i++) {
+        const t = i / 4;
+        const gy = padT + t * plotH;
+        const yv = state.yMetric === "kl" ? (minY + t * (maxY - minY)) : (maxY - t * (maxY - minY));
+        grid += `<line x1="${padL}" y1="${gy}" x2="${W - padR}" y2="${gy}" stroke="rgba(242,237,228,0.10)" stroke-dasharray="3,3"/>`;
+        grid += `<text x="${padL - 8}" y="${gy + 4}" text-anchor="end" fill="#A39A8C" font-size="12" font-family="var(--font-mono)">${state.yMetric === "kl" ? yv.toFixed(3) : yv.toFixed(1) + "%"}</text>`;
+
+        const gx = padL + t * plotW;
+        const xv = minX + t * (maxX - minX);
+        grid += `<line x1="${gx}" y1="${padT}" x2="${gx}" y2="${H - padB}" stroke="rgba(242,237,228,0.10)" stroke-dasharray="3,3"/>`;
+        grid += `<text x="${gx}" y="${H - padB + 20}" text-anchor="middle" fill="#A39A8C" font-size="12" font-family="var(--font-mono)">${state.xMetric === "gib" ? xv.toFixed(0) + " GiB" : xv.toFixed(2)}</text>`;
+      }
+
+      // Primary frontier hull strictly across primary exact 10-domain runs (C10: never promote Top-K LB-only runs to primary frontier)
+      const primPts = pts.filter(p => p.arm.is_primary_ranked !== false && (p.arm.scoring_mode || "exact_full_vocab") === "exact_full_vocab");
+      const sortedPts = [...primPts].sort((a, b) => a.x - b.x || a.kl - b.kl);
+      const hull = [];
+      let bestKl = Infinity;
+      for (const p of sortedPts) {
+        if (p.kl < bestKl - 1e-12) {
+          hull.push(p);
+          bestKl = p.kl;
+        }
+      }
+      const hullSet = new Set(hull.map(p => p.arm.slug));
+      const hullPath = hull.length > 1
+        ? `<polyline fill="none" stroke="#FF6B1A" stroke-width="2.2" stroke-opacity="0.78" pointer-events="none" points="${hull.map(p => `${sx(p.x).toFixed(1)},${sy(p.y).toFixed(1)}`).join(" ")}"/>`
+        : "";
+      const topkOnlyBanner = (!primPts.length && pts.length > 0)
+        ? `<text x="${W - padR - 4}" y="${padT + 14}" text-anchor="end" fill="#F59E0B" font-size="11.5" font-weight="600" pointer-events="none">Top-K LB fallback only (no exact full-vocab frontier)</text>`
+        : "";
+
+      // Deterministic 2D circle-center collision relaxation (C16) so every .p-dot center is physically unobstructed at 1440/768/390/360
+      const placedPts = pts.map((p, idx) => {
+        const tx = sx(p.x), ty = sy(p.y);
+        const isFrontier = hullSet.has(p.arm.slug);
+        return { ...p, idx, tx, ty, px: tx, py: ty, r: isFrontier ? 6.5 : 5.0, isFrontier };
+      }).sort((a, b) => String(a.arm.slug).localeCompare(String(b.arm.slug)));
+      const minCenterDist = 17.0;
+      const xLo = padL + 9, xHi = W - padR - 9, yLo = padT + 9, yHi = H - padB - 9;
+      for (let iter = 0; iter < 140; iter++) {
+        let moved = false;
+        for (let i = 0; i < placedPts.length; i++) {
+          for (let j = i + 1; j < placedPts.length; j++) {
+            const a = placedPts[i], b = placedPts[j];
+            let dxp = b.px - a.px, dyp = b.py - a.py;
+            let dist = Math.hypot(dxp, dyp);
+            if (dist < minCenterDist) {
+              if (dist < 1e-4) {
+                const ang = ((i * 2.399963 + j * 1.17) % (Math.PI * 2));
+                dxp = Math.cos(ang);
+                dyp = Math.sin(ang);
+                dist = 1.0;
+              } else {
+                dxp /= dist;
+                dyp /= dist;
+              }
+              const push = (minCenterDist - dist) * 0.52 + 0.15;
+              a.px = Math.max(xLo, Math.min(xHi, a.px - dxp * push));
+              a.py = Math.max(yLo, Math.min(yHi, a.py - dyp * push));
+              b.px = Math.max(xLo, Math.min(xHi, b.px + dxp * push));
+              b.py = Math.max(yLo, Math.min(yHi, b.py + dyp * push));
+              moved = true;
+            }
+          }
+        }
+        if (!moved) break;
+      }
+
+      const shortLbl = (a) => {
+        const s = String(a.display_label || a.arm)
+          .replace(/^(Qwen4|Qwen3\.8-27B|DeepSeek-V4\.1-Flash|GLM-5\.3-Flash|Gemma-4-\d+B(?:-A4B)?)\s+/i, "");
+        return s.length > 22 ? s.slice(0, 14) + ".." + s.slice(-6) : s;
+      };
+
+      // 2D bounding-box collision avoider strictly clamped inside [padL + 4, W - padR - 4] x [padT + 14, H - padB - 6]
+      const placedBoxes = [];
+      const dotBoxes = placedPts.map(p => ({
+        x0: p.px - 9, y0: p.py - 9, x1: p.px + 9, y1: p.py + 9, slug: p.arm.slug
+      }));
+      const boxesOverlap = (a, b) => !(a.x1 <= b.x0 || a.x0 >= b.x1 || a.y1 <= b.y0 || a.y0 >= b.y1);
+
+      // Prioritize frontier labels first so the most informative points get clean slots
+      const labelOrder = [...placedPts].sort((a, b) => {
+        const fa = a.isFrontier ? 0 : 1;
+        const fb = b.isFrontier ? 0 : 1;
+        return fa - fb || a.kl - b.kl;
+      });
+      const labelHtmlParts = [];
+      for (const p of labelOrder) {
+        const isFrontier = p.isFrontier;
+        if (!isFrontier && placedPts.length > 10) continue;
+        const cx = p.px, cy = p.py;
+        const txt = shortLbl(p.arm);
+        const estW = Math.max(36, txt.length * 7.2 + 8);
+        const estH = 15;
+        const candidates = [
+          { lx: cx + 10, ly: cy + 4, anchor: "start" },
+          { lx: cx - 10, ly: cy + 4, anchor: "end" },
+          { lx: cx + 10, ly: cy - 10, anchor: "start" },
+          { lx: cx - 10, ly: cy - 10, anchor: "end" },
+          { lx: cx + 10, ly: cy + 18, anchor: "start" },
+          { lx: cx - 10, ly: cy + 18, anchor: "end" },
+          { lx: cx,      ly: cy - 13, anchor: "middle" },
+          { lx: cx,      ly: cy + 21, anchor: "middle" },
+        ];
+        let chosen = null;
+        for (const c of candidates) {
+          let x0, x1;
+          if (c.anchor === "start") { x0 = c.lx; x1 = c.lx + estW; }
+          else if (c.anchor === "end") { x0 = c.lx - estW; x1 = c.lx; }
+          else { x0 = c.lx - estW / 2; x1 = c.lx + estW / 2; }
+          const y0 = c.ly - estH + 3, y1 = c.ly + 3;
+          if (x0 < padL + 4 || x1 > W - padR - 4 || y0 < padT + 2 || y1 > H - padB - 4) continue;
+          const box = { x0: x0 - 2, y0: y0 - 2, x1: x1 + 2, y1: y1 + 2 };
+          if (placedBoxes.some(pb => boxesOverlap(box, pb))) continue;
+          if (dotBoxes.some(db => db.slug !== p.arm.slug && boxesOverlap(box, db))) continue;
+          chosen = { ...c, box };
+          break;
+        }
+        if (chosen) {
+          placedBoxes.push(chosen.box);
+          labelHtmlParts.push(
+            `<text x="${chosen.lx.toFixed(1)}" y="${chosen.ly.toFixed(1)}" text-anchor="${chosen.anchor}" fill="${isFrontier ? "#FFF6E3" : "#A39A8C"}" font-size="12" font-weight="${isFrontier ? "600" : "400"}" font-family="var(--font-display)" pointer-events="none">${esc(txt)}</text>`
+          );
+        }
+      }
+
+      // Render subtle tethers for displaced dots + non-frontier dots first, frontier dots last; ONLY <circle class="p-dot"> is interactive!
+      const tethers = placedPts.filter(p => Math.hypot(p.px - p.tx, p.py - p.ty) > 3.0).map(p =>
+        `<line x1="${p.tx.toFixed(1)}" y1="${p.ty.toFixed(1)}" x2="${p.px.toFixed(1)}" y2="${p.py.toFixed(1)}" stroke="rgba(242,237,228,0.28)" stroke-width="1" stroke-dasharray="2,2" pointer-events="none"/>`
+      ).join("");
+      const dotOrder = [...placedPts].sort((a, b) => (a.isFrontier ? 1 : 0) - (b.isFrontier ? 1 : 0));
+      const dots = dotOrder.map(p => {
+        const cx = p.px, cy = p.py;
+        const col = providerColor(p.arm.provider);
+        const isFrontier = p.isFrontier;
+        const tip = `${p.arm.display_label} (${p.arm.provider}) · ${fmtFid(p.fid)} · KL ${fmtNum(p.kl, 5)} · ${p.arm.disk_size_gib != null ? Number(p.arm.disk_size_gib).toFixed(1) : "-"} GiB / ${p.arm.bpw_for_plot != null ? Number(p.arm.bpw_for_plot).toFixed(2) : "-"} bpw`;
+        return `<circle class="p-dot" data-slug="${esc(p.arm.slug)}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${p.r}" fill="${col}" fill-opacity="${isFrontier ? "0.98" : "0.82"}" stroke="${isFrontier ? "#FFF6E3" : "#181410"}" stroke-width="${isFrontier ? 1.8 : 1.5}" tabindex="0" role="button" aria-label="${esc(tip)}"><title>${esc(tip)}</title></circle>`;
+      }).join("");
+
+      const xLbl = state.xMetric === "gib" ? "Disk Size (GiB) - smaller is better" : "Effective BPW - lower is smaller";
+      const yLbl = state.yMetric === "kl" ? "Macro KL (lower is better)" : "Fidelity % (higher is better)";
+      svg.innerHTML = `
+        <g class="layer-grid" pointer-events="none">${grid}</g>
+        <g class="layer-hull" pointer-events="none">${hullPath}${topkOnlyBanner}${tethers}</g>
+        <g class="layer-labels" pointer-events="none">${labelHtmlParts.join("")}</g>
+        <g class="layer-dots">${dots}</g>
+        <text x="${padL + plotW / 2}" y="${H - 8}" text-anchor="middle" fill="#A39A8C" font-size="12" pointer-events="none">${xLbl}</text>
+        <text x="16" y="${padT + plotH / 2}" text-anchor="middle" fill="#A39A8C" font-size="12" pointer-events="none" transform="rotate(-90 16 ${padT + plotH / 2})">${yLbl}</text>
+      `;
+      svg.querySelectorAll(".p-dot").forEach(dot => {
+        dot.addEventListener("click", () => openDrawer(dot.dataset.slug, "domains"));
+        dot.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            openDrawer(dot.dataset.slug, "domains");
+          }
+        });
+      });
+
+      const provs = Array.from(new Set(rows.map(a => a.provider))).sort();
+      leg.innerHTML = provs.map(p => `
+        <span class="leg-item"><span class="leg-dot" style="background:${providerColor(p)}"></span>${esc(p)}</span>
+      `).join("");
+    }
+
+    function openDrawer(slug, tab = null) {
+      const arm = (RAW.arms || []).find(a => a.slug === slug);
+      if (!arm) return;
+      lastFocusedEl = document.activeElement;
+      state.activeSlug = slug;
+      if (tab) state.drawerTab = tab;
+      const peers = modelArms().filter(a => a.slug !== slug);
+      if (!peers.some(p => p.slug === state.compareSlug)) {
+        state.compareSlug = peers.length ? peers[0].slug : null;
+      }
+      window.history.replaceState(null, "", `#quant=${encodeURIComponent(slug)}`);
+      renderDrawer();
+      const drawer = document.getElementById("detail-drawer");
+      document.getElementById("backdrop").classList.add("open");
+      drawer.classList.add("open");
+      drawer.removeAttribute("inert");
+      drawer.setAttribute("aria-hidden", "false");
+      document.getElementById("drawer-close").focus();
+    }
+
+    function openSubmitModal() {
+      lastFocusedEl = document.activeElement;
+      const modal = document.getElementById("submit-modal");
+      document.getElementById("backdrop").classList.add("open");
+      modal.classList.add("open");
+      modal.removeAttribute("inert");
+      modal.setAttribute("aria-hidden", "false");
+      document.getElementById("submit-modal-close").focus();
+    }
+
+    function closeOverlays() {
+      document.getElementById("backdrop").classList.remove("open");
+      const drawer = document.getElementById("detail-drawer");
+      drawer.classList.remove("open");
+      drawer.setAttribute("aria-hidden", "true");
+      drawer.setAttribute("inert", "");
+      const modal = document.getElementById("submit-modal");
+      modal.classList.remove("open");
+      modal.setAttribute("aria-hidden", "true");
+      modal.setAttribute("inert", "");
+      state.activeSlug = null;
+      if (window.location.hash && window.location.hash.startsWith("#quant=")) {
+        window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      }
+      if (lastFocusedEl && typeof lastFocusedEl.focus === "function") {
+        try { lastFocusedEl.focus(); } catch (_) {}
+      }
+      lastFocusedEl = null;
+    }
+
+    function renderDrawer() {
+      const arm = (RAW.arms || []).find(a => a.slug === state.activeSlug);
+      if (!arm) return;
+      const s = primarySlice(arm);
+      document.getElementById("d-title").textContent = arm.display_label || arm.arm;
+      const tierCls = arm.trust_tier === "verified" ? "tier-verified" : "tier-community";
+      const tierTxt = arm.trust_tier === "verified" ? "Verified" : "Community";
+      document.getElementById("d-sub").innerHTML = `
+        <span>${esc(arm.family_display)}</span>
+        <span>·</span>
+        <span>${esc(arm.provider)}</span>
+        <span class="${fmtBadgeClass(arm.format_label)}">${esc(arm.format_label)}</span>
+        <span class="badge-tier ${tierCls}">${tierTxt}</span>
+        ${scoringModeBadgeHtml(arm)}
+        ${footprintScopeBadgeHtml(arm)}
+      `;
+
+      const top1Val = (arm.top1_pct && (arm.top1_pct.full_release ?? arm.top1_pct.full_standard ?? arm.top1_pct.fast_core)) ?? null;
+      const sizeSub = arm.bpw_for_plot != null ? ` / ${Number(arm.bpw_for_plot).toFixed(2)} bpw` : "";
+      document.getElementById("d-kpis").innerHTML = `
+        <div class="kpi-box">
+          <div class="kpi-lbl">Fidelity</div>
+          <div class="kpi-val">${s ? fmtFid(s.fidelity_pct) : "-"}</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">Macro KL</div>
+          <div class="kpi-val">${s ? fmtNum(s.macro_all_kl, 5) : "-"}</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">Size (GiB) / BPW</div>
+          <div class="kpi-val">${arm.disk_size_gib != null ? Number(arm.disk_size_gib).toFixed(1) + " GiB" + sizeSub : "-"}</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">Top-1 Match</div>
+          <div class="kpi-val">${top1Val != null ? Number(top1Val).toFixed(2) + "%" : "-"}</div>
+        </div>
+      `;
+
+      document.querySelectorAll(".dtab").forEach(b => b.classList.toggle("active", b.dataset.dtab === state.drawerTab));
+      const body = document.getElementById("d-body");
+
+      if (state.drawerTab === "domains") {
+        renderDrawerDomains(body, arm, s);
+      } else if (state.drawerTab === "compare") {
+        renderDrawerCompare(body, arm, s);
+      } else if (state.drawerTab === "card") {
+        renderDrawerCard(body, arm);
+      } else {
+        renderDrawerAppendix(body, arm, s);
+      }
+    }
+
+    function renderDrawerDomains(body, arm, s) {
+      if (!s || !s.by_domain) {
+        body.innerHTML = `<div class="empty-state">No per-domain breakdown available.</div>`;
+        return;
+      }
+      const core = DOMAIN_ORDER.slice(0, 6).filter(d => s.by_domain[d]);
+      const canary = DOMAIN_ORDER.slice(6).filter(d => s.by_domain[d]);
+
+      const renderGroup = (keys) => keys.map(d => {
+        const info = s.by_domain[d];
+        const fid = Number(info.fidelity_pct ?? 0);
+        const w = Math.max(4, Math.min(100, ((fid - 65) / 35) * 100));
+        return `
+          <div class="dom-row">
+            <div>${esc(info.label || DOMAIN_LABELS[d] || d)}</div>
+            <div class="dom-bar-track"><div class="dom-bar-fill" style="width:${w.toFixed(1)}%;background:${domColor(info.mean_kl)}"></div></div>
+            <div class="dom-fid">${fmtFid(info.fidelity_pct)}</div>
+            <div class="dom-kl">${fmtNum(info.mean_kl, 5)}</div>
+          </div>
+        `;
+      }).join("");
+
+      body.innerHTML = `
+        <div class="sub-h">Core Domains (${core.length}) · Macro KL ${fmtNum(s.macro_core_kl, 5)}</div>
+        <div>${renderGroup(core)}</div>
+        ${canary.length ? `
+          <div class="sub-h">Held-Out Canary Domains (${canary.length}) · Macro KL ${fmtNum(s.macro_canary_kl, 5)}</div>
+          <div>${renderGroup(canary)}</div>
+        ` : ""}
+        <p style="margin-top:14px;font-size:12px;color:var(--muted);">
+          Fidelity % = 100 &times; exp(-KL). Higher Fidelity % and lower KL mean the quantized output distribution matches the full-precision teacher more closely on that domain.
+        </p>
+      `;
+    }
+
+    function renderDrawerCard(body, arm) {
+      if (!arm.card_path) {
+        body.innerHTML = `<div class="empty-state">No @2x PNG card generated for this entry.</div>`;
+        return;
+      }
+      const fname = `${arm.slug}.png`;
+      body.innerHTML = `
+        <div class="card-preview-bar">
+          <span style="font-size:13px;color:var(--muted);">Shareable @2x Retina QuantMark Result Card</span>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <a class="btn" href="${esc(arm.card_path)}" target="_blank" rel="noopener">Open PNG</a>
+            <a class="btn btn-primary" href="${esc(arm.card_path)}" download="${esc(fname)}">Download PNG</a>
+          </div>
+        </div>
+        <div class="card-preview-frame">
+          <img src="${esc(arm.card_path)}" alt="QuantMark Result Card for ${esc(arm.display_label || arm.arm)}">
+        </div>
+      `;
+    }
+
+    function fmtSignedPct(v) {
+      const n = Number(v);
+      return `${n >= 0 ? "+" : ""}${n.toFixed(2)}%`;
+    }
+
+    function invertRelPctCi(ciRaw) {
+      if (!Array.isArray(ciRaw) || ciRaw.length !== 2) return null;
+      const lo = Number(ciRaw[0]), hi = Number(ciRaw[1]);
+      if (!Number.isFinite(lo) || !Number.isFinite(hi)) return null;
+      const dLo = 1 + lo / 100, dHi = 1 + hi / 100;
+      if (dLo <= 0 || dHi <= 0) return null;
+      const invLo = (100 / dHi) - 100;
+      const invHi = (100 / dLo) - 100;
+      return [invLo, invHi];
+    }
+
+    function receiptMatchesEndpoints(d, candArm, baseArm) {
+      if (!d || !candArm || !baseArm) return false;
+      const cm = candArm.scoring_mode || "exact_full_vocab";
+      const bm = baseArm.scoring_mode || "exact_full_vocab";
+      if (cm !== bm) return false;
+      const slKey = d.slice === "fast" ? "fast" : "full";
+      const cShaLive = candArm[`${slKey}_scorecard_sha256`] || "";
+      const bShaLive = baseArm[`${slKey}_scorecard_sha256`] || "";
+      if (d.candidate_score_sha256 && (!cShaLive || d.candidate_score_sha256 !== cShaLive)) return false;
+      if (d.baseline_score_sha256 && (!bShaLive || d.baseline_score_sha256 !== bShaLive)) return false;
+      const cs = candArm[slKey];
+      const bs = baseArm[slKey];
+      if (!cs || !bs) return false;
+      if (d.cand_macro_kl != null) {
+        const cLive = Number(cs.macro_all_kl);
+        if (Math.abs(Number(d.cand_macro_kl) - cLive) > Math.max(1e-5, 1e-4 * Math.max(cLive, 1))) return false;
+      }
+      if (d.base_macro_kl != null) {
+        const bLive = Number(bs.macro_all_kl);
+        if (Math.abs(Number(d.base_macro_kl) - bLive) > Math.max(1e-5, 1e-4 * Math.max(bLive, 1))) return false;
+      }
+      return true;
+    }
+
+    function renderDrawerCompare(body, arm, s) {
+      const peers = modelArms().filter(a => a.slug !== arm.slug);
+      if (!peers.length || !s) {
+        body.innerHTML = `<div class="empty-state">Add at least two quants for ${esc(arm.family_display)} to compare side by side.</div>`;
+        return;
+      }
+      const peer = peers.find(p => p.slug === state.compareSlug) || peers[0];
+      state.compareSlug = peer.slug;
+      const ps = primarySlice(peer);
+
+      const armMode = arm.scoring_mode || "exact_full_vocab";
+      const peerMode = peer.scoring_mode || "exact_full_vocab";
+      const incomparable = armMode !== peerMode;
+
+      const klDeltaPct = (!incomparable && ps && Number(ps.macro_all_kl) > 0)
+        ? ((Number(s.macro_all_kl) - Number(ps.macro_all_kl)) / Number(ps.macro_all_kl)) * 100
+        : null;
+      const sizeDelta = (arm.disk_size_gib != null && peer.disk_size_gib != null)
+        ? (Number(arm.disk_size_gib) - Number(peer.disk_size_gib))
+        : null;
+
+      const forwardDiff = !incomparable ? (RAW.paired_diffs || []).find(d =>
+        d.candidate_slug === arm.slug && d.baseline_slug === peer.slug && receiptMatchesEndpoints(d, arm, peer)
+      ) : null;
+      const reverseDiff = (!incomparable && !forwardDiff) ? (RAW.paired_diffs || []).find(d =>
+        d.candidate_slug === peer.slug && d.baseline_slug === arm.slug && receiptMatchesEndpoints(d, peer, arm)
+      ) : null;
+
+      let wins = 0, total = 0;
+      const domRowsHtml = DOMAIN_ORDER.filter(d => s.by_domain && s.by_domain[d] && ps && ps.by_domain && ps.by_domain[d]).map(d => {
+        const aD = s.by_domain[d], bD = ps.by_domain[d];
+        const baseVal = Number(bD.mean_kl);
+        const candVal = Number(aD.mean_kl);
+        total += 1;
+        if (incomparable) {
+          return `
+            <tr>
+              <td>${esc(aD.label || DOMAIN_LABELS[d] || d)}</td>
+              <td>${fmtNum(aD.mean_kl, 5)}</td>
+              <td>${fmtNum(bD.mean_kl, 5)}</td>
+              <td class="delta-neu">Incomparable</td>
+            </tr>
+          `;
+        }
+        const hasDelta = baseVal > 0;
+        const pct = hasDelta ? ((candVal - baseVal) / baseVal) * 100 : null;
+        if (candVal < baseVal) wins += 1;
+        const cls = pct === null ? "delta-neu" : (pct < -0.5 ? "delta-good" : (pct > 0.5 ? "delta-bad" : "delta-neu"));
+        const deltaTxt = pct === null ? "N/A" : fmtSignedPct(pct);
+        return `
+          <tr>
+            <td>${esc(aD.label || DOMAIN_LABELS[d] || d)}</td>
+            <td>${fmtNum(aD.mean_kl, 5)}</td>
+            <td>${fmtNum(bD.mean_kl, 5)}</td>
+            <td class="${cls}">${deltaTxt}</td>
+          </tr>
+        `;
+      }).join("");
+
+      let ciBanner = "";
+      if (incomparable) {
+        ciBanner = `
+          <div class="kv-item" style="margin-bottom:12px;border-color:rgba(245,158,11,0.45);" data-compare-incomparable="true">
+            <div class="kv-k" style="color:var(--warn);">Incomparable Scoring Cohorts</div>
+            <div class="kv-v">${esc(arm.display_label)} (${esc(armMode)}) vs ${esc(peer.display_label)} (${esc(peerMode)}). A Top-K lower bound cannot establish lower KL than exact full-vocabulary scoring; direct win claims are suppressed.</div>
+          </div>
+        `;
+      } else if (forwardDiff) {
+        const ciArr = forwardDiff.ci95_rel_pct;
+        const ciTxt = Array.isArray(ciArr) && ciArr.length === 2
+          ? `95% CI [${fmtSignedPct(ciArr[0])}, ${fmtSignedPct(ciArr[1])}]`
+          : "95% CI N/A";
+        const bootTxt = forwardDiff.bootstrap_resamples ? ` · boot ${Number(forwardDiff.bootstrap_resamples).toLocaleString()}` : "";
+        ciBanner = `
+          <div class="kv-item" style="margin-bottom:12px;" data-compare-orientation="forward" data-compare-verdict="${esc(forwardDiff.verdict)}">
+            <div class="kv-k">Verified Paired Bootstrap Receipt (${esc(forwardDiff.verdict)})</div>
+            <div class="kv-v">${ciTxt}${bootTxt} · Benchmax DiD: <span class="${bmClass(forwardDiff.benchmax_status)}">${esc(forwardDiff.benchmax_status)}</span> · ${forwardDiff.rows} paired rows</div>
+          </div>
+        `;
+      } else if (reverseDiff) {
+        const invCi = invertRelPctCi(reverseDiff.ci95_rel_pct_raw || reverseDiff.ci95_rel_pct);
+        let revVerdict = "INCONCLUSIVE (INVERTED)";
+        if (invCi && invCi[0] > 0) {
+          revVerdict = "REJECT";
+        } else if (invCi && invCi[1] < 0) {
+          revVerdict = "NO DIRECT RECEIPT (INVERTED)";
+        }
+        const ciTxt = invCi
+          ? `95% CI [${fmtSignedPct(invCi[0])}, ${fmtSignedPct(invCi[1])}]`
+          : "95% CI N/A";
+        const bootTxt = reverseDiff.bootstrap_resamples ? ` · boot ${Number(reverseDiff.bootstrap_resamples).toLocaleString()}` : "";
+        ciBanner = `
+          <div class="kv-item" style="margin-bottom:12px;" data-compare-orientation="inverted" data-compare-verdict="${esc(revVerdict)}">
+            <div class="kv-k">Paired Bootstrap Receipt - Inverted (${esc(revVerdict)})</div>
+            <div class="kv-v">${ciTxt}${bootTxt} · Inverted from ${esc(reverseDiff.candidate_arm)} vs ${esc(reverseDiff.baseline_arm)} · ${reverseDiff.rows} paired rows</div>
+          </div>
+        `;
+      }
+
+      const cmpFootnote = incomparable
+        ? `Direct KL delta and win claims are suppressed because ${esc(arm.display_label)} (${esc(armMode)}) and ${esc(peer.display_label)} (${esc(peerMode)}) use incomparable scoring modes.`
+        : `Negative KL Delta means ${esc(arm.display_label)} is closer to the teacher than ${esc(peer.display_label)}.`;
+
+      body.innerHTML = `
+        <div class="cmp-picker">
+          <label for="cmp-select" style="font-size:12.5px;color:var(--muted);">Compare against:</label>
+          <select class="filter-select" id="cmp-select">
+            ${peers.map(p => `<option value="${esc(p.slug)}" ${p.slug === peer.slug ? "selected" : ""}>${esc(p.display_label || p.arm)} (${esc(p.provider)} · ${p.disk_size_gib != null ? Number(p.disk_size_gib).toFixed(1) + " GiB" : "-"})</option>`).join("")}
+          </select>
+        </div>
+        ${ciBanner}
+        <div class="cmp-summary">
+          <div class="kpi-box">
+            <div class="kpi-lbl">Macro KL Delta</div>
+            <div class="kpi-val ${!incomparable && klDeltaPct !== null && klDeltaPct < 0 ? "delta-good" : (!incomparable && klDeltaPct !== null && klDeltaPct > 0 ? "delta-bad" : "")}">
+              ${incomparable ? "Incomparable" : (klDeltaPct !== null ? fmtSignedPct(klDeltaPct) : "N/A")}
+            </div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-lbl">Domains Better</div>
+            <div class="kpi-val">${incomparable ? "Incomparable" : `${wins} / ${total}`}</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-lbl">Size Delta</div>
+            <div class="kpi-val">${sizeDelta !== null ? (sizeDelta >= 0 ? "+" : "") + sizeDelta.toFixed(1) + " GiB" : "-"}</div>
+          </div>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="cmp-table">
+            <thead>
+              <tr>
+                <th>Domain</th>
+                <th>${esc(arm.display_label)}</th>
+                <th>${esc(peer.display_label)}</th>
+                <th>KL Delta</th>
+              </tr>
+            </thead>
+            <tbody>${domRowsHtml}</tbody>
+          </table>
+        </div>
+        <p style="margin-top:10px;font-size:12px;color:var(--muted);">${cmpFootnote}</p>
+      `;
+
+      document.getElementById("cmp-select").addEventListener("change", (e) => {
+        state.compareSlug = e.target.value;
+        renderDrawer();
+      });
+    }
+
+    function renderDrawerAppendix(body, arm, s) {
+      const pos = (s && s.by_pos_bucket) || {};
+      const posHtml = ["0_512", "512_2048", "2048_8192", "8192_plus"].filter(k => pos[k]).map(k => `
+        <div class="kv-item">
+          <div class="kv-k">Position ${k.replace("_", "-").replace("plus", "+")}</div>
+          <div class="kv-v">KL ${fmtNum(pos[k].mean_kl, 5)} (${Number(pos[k].scored_tokens || 0).toLocaleString()} tok)</div>
+        </div>
+      `).join("");
+
+      const repoDisplay = arm.hf_repo ? (arm.revision ? `${arm.hf_repo}@${arm.revision}` : `${arm.hf_repo} (Unpinned)`) : "-";
+      const cardLink = arm.card_path
+        ? `<a href="${esc(arm.card_path)}" target="_blank" rel="noopener">Open @2x PNG Summary Card</a>`
+        : "Not generated";
+
+      const betaCtxHtml = (s && s.beta_ctx != null)
+        ? `${(Number(s.beta_ctx) * 100).toFixed(2)}% (${esc(s.beta_ctx_status || "UNGRADED")})`
+        : "-";
+      const cvar5Html = (s && s.cvar5_kl != null)
+        ? `${fmtNum(s.cvar5_kl, 4)}${(s.cvar5_method && s.cvar5_method !== "global_token_tail_fp64") ? " (legacy row-tail, no raw arrays)" : ""}`
+        : "-";
+      const pleBits = [];
+      if (arm.ple_container) pleBits.push(arm.ple_container);
+      else if (arm.ple_mode) pleBits.push(arm.ple_mode);
+      if (arm.ple_precision) pleBits.push(arm.ple_precision);
+      const pleHtml = pleBits.length
+        ? `<div class="kv-item"><div class="kv-k">PLE Container / Precision</div><div class="kv-v">${esc(pleBits.join(" / "))}</div></div>`
+        : "";
+      const covHtml = arm.coverage_note
+        ? `<div class="kv-item"><div class="kv-k">Coverage Disclosure</div><div class="kv-v" style="color:var(--warn);">${esc(arm.coverage_note)}</div></div>`
+        : "";
+      const teacherPrecDisp = (arm.teacher_source_checkpoint_dtype && arm.teacher_compute_dtype && arm.teacher_source_checkpoint_dtype.toLowerCase() !== arm.teacher_compute_dtype.toLowerCase())
+        ? `${arm.teacher_source_checkpoint_dtype.toUpperCase()} checkpoint (${arm.teacher_compute_dtype.toUpperCase()} compute)`
+        : (arm.teacher_dtype ? arm.teacher_dtype.toUpperCase() : "-");
+
+      const scoringModeLabel = (arm.scoring_mode || "exact_full_vocab") === "exact_full_vocab"
+        ? `exact_full_vocab (${arm.domains_count || 0}/10 domains)`
+        : `${arm.kl_mode || "topk"} (lower bound · ${arm.domains_count || 0}/10 domains)`;
+
+      const scopes = arm.footprint_scopes || {};
+      let scopeHtml = "";
+      if (scopes.decoder_only || scopes.full_with_engram || arm.footprint_scope === "decoder_only") {
+        const dec = scopes.decoder_only;
+        const fullEng = scopes.full_with_engram;
+        const bits = [];
+        if (dec) bits.push(`Decoder-only: ${dec.disk_size_gib != null ? Number(dec.disk_size_gib).toFixed(2) + " GiB" : "-"} (${dec.effective_bpw != null ? Number(dec.effective_bpw).toFixed(3) + " bpw" : "-"})`);
+        if (fullEng) bits.push(`Full w/ Engram: ${fullEng.disk_size_gib != null ? Number(fullEng.disk_size_gib).toFixed(2) + " GiB" : "-"} (${fullEng.effective_bpw != null ? Number(fullEng.effective_bpw).toFixed(3) + " bpw" : "-"})`);
+        scopeHtml = `<div class="kv-item"><div class="kv-k">Footprint Scope (${esc(arm.footprint_scope || "decoder_only")})</div><div class="kv-v">${esc(bits.join(" | ") || "Decoder-only")}</div></div>`;
+      }
+
+      const bpwConsHtml = arm.bpw_consistency === "mismatch"
+        ? `<div class="kv-item"><div class="kv-k">BPW Consistency Warning</div><div class="kv-v" style="color:var(--warn);">Supplied ${arm.effective_bpw} vs computed ${arm.bpw_computed} (diff ${arm.bpw_abs_diff})</div></div>`
+        : "";
+
+      const fastMacroVal = (arm.fast && arm.fast.macro_all_kl != null) ? fmtNum(arm.fast.macro_all_kl, 5) : "-";
+      const fastWeightedVal = (s && s.fast_core_kl != null) ? fmtNum(s.fast_core_kl, 5) : "-";
+
+      body.innerHTML = `
+        <div class="sub-h">Long-Context &amp; Reliability Diagnostics</div>
+        <div class="kv-grid">
+          <div class="kv-item"><div class="kv-k">Long-Context (long_32k KL)</div><div class="kv-v">${s && s.long_32k_kl != null ? fmtNum(s.long_32k_kl, 5) : "-"}</div></div>
+          <div class="kv-item"><div class="kv-k">Fast Core Slice (Weighted Token Mean)</div><div class="kv-v">${fastWeightedVal}</div></div>
+          <div class="kv-item"><div class="kv-k">Fast Core Macro KL (10-Domain)</div><div class="kv-v">${fastMacroVal}</div></div>
+          <div class="kv-item"><div class="kv-k">Clean Run (1-nat)</div><div class="kv-v">${s && s.expected_clean_run != null ? Number(s.expected_clean_run).toFixed(0) + " tok" : "-"}</div></div>
+          <div class="kv-item"><div class="kv-k">Cliff@1 Rate</div><div class="kv-v">${s && s.cliff_rate_1 != null ? (Number(s.cliff_rate_1) * 100).toFixed(3) + "%" : "-"}</div></div>
+          <div class="kv-item"><div class="kv-k">CVaR5 Tail KL</div><div class="kv-v">${cvar5Html}</div></div>
+          <div class="kv-item"><div class="kv-k">FlipRegret</div><div class="kv-v">${s && s.flip_regret != null ? fmtNum(s.flip_regret, 5) : "-"}</div></div>
+          <div class="kv-item"><div class="kv-k">NKL / ControlKL</div><div class="kv-v">${s && s.nkl != null ? (Number(s.nkl) * 100).toFixed(2) + "%" : "-"} / ${s && s.control_kl != null ? fmtNum(s.control_kl, 5) : "-"}</div></div>
+          <div class="kv-item"><div class="kv-k">&beta;_ctx Drift</div><div class="kv-v">${betaCtxHtml}</div></div>
+          <div class="kv-item"><div class="kv-k">Benchmax Verification</div><div class="kv-v"><span class="${bmClass(s ? s.benchmax_status : "N/A")}">${esc(s ? s.benchmax_status : "N/A")}</span>${s && s.benchmax_ratio != null ? " (ratio " + s.benchmax_ratio + "x)" : ""}</div></div>
+        </div>
+
+        ${posHtml ? `<div class="sub-h">Context Position Scaling</div><div class="kv-grid">${posHtml}</div>` : ""}
+
+        <div class="sub-h">Provenance &amp; Receipt</div>
+        <div class="kv-grid">
+          <div class="kv-item"><div class="kv-k">HuggingFace Repo / Commit</div><div class="kv-v">${esc(repoDisplay)}</div></div>
+          <div class="kv-item"><div class="kv-k">File / Manifest</div><div class="kv-v">${esc(arm.manifest || "-")}</div></div>
+          <div class="kv-item"><div class="kv-k">Effective / Routed BPW</div><div class="kv-v">${arm.effective_bpw != null ? Number(arm.effective_bpw).toFixed(3) : "-"} eff. / ${arm.routed_bpw != null ? Number(arm.routed_bpw).toFixed(3) : "-"} routed</div></div>
+          <div class="kv-item"><div class="kv-k">Scoring Mode</div><div class="kv-v">${esc(scoringModeLabel)}</div></div>
+          <div class="kv-item"><div class="kv-k">Corpus Pack SHA256</div><div class="kv-v">${esc(arm.pack_sha256 ? arm.pack_sha256.slice(0, 16) : "-")}</div></div>
+          <div class="kv-item"><div class="kv-k">Procedural Pack SHA256</div><div class="kv-v">${esc(arm.procedural_pack_sha256 ? arm.procedural_pack_sha256.slice(0, 16) : "-")}</div></div>
+          <div class="kv-item"><div class="kv-k">Hardware / Eval Backend</div><div class="kv-v">${esc(arm.hardware || "-")} · ${esc(arm.eval_backend || "-")}</div></div>
+          <div class="kv-item"><div class="kv-k">Teacher Precision</div><div class="kv-v">${esc(teacherPrecDisp)}</div></div>
+          <div class="kv-item"><div class="kv-k">Artifact / Manifest SHA256</div><div class="kv-v">${esc(arm.file_sha256 ? arm.file_sha256.slice(0, 16) : "-")}${arm.file_sha256 && arm.file_sha256_scope ? ` <span style="color:var(--muted);font-weight:400">(${esc(arm.file_sha256_scope)})</span>` : ""}</div></div>
+          <div class="kv-item"><div class="kv-k">Shareable Card</div><div class="kv-v">${cardLink}</div></div>
+          ${pleHtml}
+          ${covHtml}
+          ${scopeHtml}
+          ${bpwConsHtml}
+        </div>
+
+        <div class="sub-h">1-Line Reproduction Command</div>
+        <div class="code-box">${esc(arm.repro_cmd)}<button class="copy-btn" type="button" data-copy="${esc(arm.repro_cmd)}">Copy</button></div>
+      `;
+      wireCopyButtons(body);
+    }
+
+    function wireCopyButtons(root) {
+      root.querySelectorAll("[data-copy]").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(btn.dataset.copy);
+            const old = btn.textContent;
+            btn.textContent = "Copied";
+            setTimeout(() => { btn.textContent = old; }, 1200);
+          } catch (_) {}
+        });
+      });
+    }
+
+    function renderAll() {
+      renderHeroKpis();
+      renderModelPicker();
+      renderHwPresets();
+      renderFilterDropdowns();
+      renderTable();
+      renderPareto();
+    }
+
+    function wireStaticControls() {
+      document.getElementById("search-input").addEventListener("input", (e) => {
+        state.search = e.target.value;
+        renderTable();
+        renderPareto();
+      });
+      document.getElementById("format-select").addEventListener("change", (e) => {
+        state.format = e.target.value;
+        renderTable();
+        renderPareto();
+      });
+      document.getElementById("provider-select").addEventListener("change", (e) => {
+        state.provider = e.target.value;
+        renderTable();
+        renderPareto();
+      });
+      document.querySelectorAll("#tier-group [data-tier]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.tier = btn.dataset.tier;
+          document.querySelectorAll("#tier-group [data-tier]").forEach(b => b.classList.toggle("active", b === btn));
+          renderTable();
+          renderPareto();
+        });
+      });
+      document.querySelectorAll("#view-group [data-view]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.view = btn.dataset.view;
+          document.querySelectorAll("#view-group [data-view]").forEach(b => b.classList.toggle("active", b === btn));
+          renderPareto();
+        });
+      });
+      document.querySelectorAll("[data-xmetric]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.xMetric = btn.dataset.xmetric;
+          document.querySelectorAll("[data-xmetric]").forEach(b => b.classList.toggle("active", b === btn));
+          renderPareto();
+        });
+      });
+      document.querySelectorAll("[data-ymetric]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.yMetric = btn.dataset.ymetric;
+          document.querySelectorAll("[data-ymetric]").forEach(b => b.classList.toggle("active", b === btn));
+          renderPareto();
+        });
+      });
+      const toggleSort = (k) => {
+        if (state.sortKey === k) {
+          state.sortDir = state.sortDir === "asc" ? "desc" : "asc";
+        } else {
+          state.sortKey = k;
+          state.sortDir = "asc";
+        }
+        renderTable();
+      };
+      document.querySelectorAll("thead th.sortable").forEach(th => {
+        th.addEventListener("click", () => toggleSort(th.dataset.sort));
+        th.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            toggleSort(th.dataset.sort);
+          }
+        });
+      });
+      document.getElementById("mobile-sort").addEventListener("change", (e) => {
+        state.sortKey = e.target.value;
+        state.sortDir = "asc";
+        renderTable();
+      });
+      document.getElementById("mobile-sort-dir").addEventListener("click", () => {
+        state.sortDir = state.sortDir === "asc" ? "desc" : "asc";
+        renderTable();
+      });
+
+      document.querySelectorAll(".dtab").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.drawerTab = btn.dataset.dtab;
+          renderDrawer();
+        });
+      });
+      document.getElementById("drawer-close").addEventListener("click", closeOverlays);
+      document.getElementById("backdrop").addEventListener("click", closeOverlays);
+      document.getElementById("submit-modal-btn").addEventListener("click", openSubmitModal);
+      document.getElementById("submit-modal-close").addEventListener("click", closeOverlays);
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+          closeOverlays();
+          return;
+        }
+        if (e.key === "Tab") {
+          const modal = document.getElementById("submit-modal");
+          const drawer = document.getElementById("detail-drawer");
+          const activeOverlay = modal && modal.classList.contains("open")
+            ? modal
+            : (drawer && drawer.classList.contains("open") ? drawer : null);
+          if (!activeOverlay) return;
+          const focusables = [...activeOverlay.querySelectorAll(
+            'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )].filter(el => el.offsetParent !== null);
+          if (!focusables.length) return;
+          const first = focusables[0], last = focusables[focusables.length - 1];
+          if (e.shiftKey) {
+            if (document.activeElement === first || !activeOverlay.contains(document.activeElement)) {
+              e.preventDefault();
+              last.focus();
+            }
+          } else {
+            if (document.activeElement === last || !activeOverlay.contains(document.activeElement)) {
+              e.preventDefault();
+              first.focus();
+            }
+          }
+        }
+      });
+      wireCopyButtons(document);
+    }
+
+    async function boot() {
+      wireStaticControls();
+      try {
+        const res = await fetch("./data/leaderboard.json", { cache: "no-store" });
+        RAW = await res.json();
+        const models = RAW.models || [];
+        const firstActive = models.find(m => m.arms_count > 0) || models[0];
+        state.model = firstActive ? firstActive.key : null;
+        renderAll();
+        if (location.hash.startsWith("#quant=")) {
+          const slug = decodeURIComponent(location.hash.slice(7));
+          const found = (RAW.arms || []).find(a => a.slug === slug);
+          if (found) {
+            state.model = found.family_key;
+            renderAll();
+            openDrawer(slug, "domains");
+          }
+        }
+      } catch (err) {
+        document.getElementById("table-body").innerHTML =
+          `<tr><td colspan="7"><div class="empty-state"><h3>Failed to load leaderboard data</h3><div>${esc(err)}</div></div></td></tr>`;
+      }
+    }
+    boot();
+  </script>
+</body>
+</html>
