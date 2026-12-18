@@ -395,8 +395,8 @@
     .pareto-title { font-size: 15px; font-weight: 700; color: var(--white-hot); margin: 0; }
     .pareto-sub { font-size: 12.5px; color: var(--muted); margin: 2px 0 0; }
     .pareto-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .pareto-wrap { position: relative; width: 100%; max-width: 100%; overflow-x: auto; }
-    #pareto-svg { width: 100%; height: auto; display: block; }
+    .pareto-wrap { position: relative; width: 100%; max-width: 100%; overflow: visible; }
+    #pareto-svg { width: 100%; height: auto; display: block; touch-action: pan-y; }
     .p-dot { cursor: pointer; outline: none; transition: r 0.12s, fill-opacity 0.12s; }
     .p-dot:focus, .p-dot.hl { stroke: var(--amber); stroke-width: 3; }
     .p-dot.pinned { stroke: #FFF6E3; stroke-width: 2.2; }
@@ -416,34 +416,40 @@
       padding: 2px 8px; cursor: pointer; transition: background 0.12s;
     }
     .pareto-pin-clear:hover, .pareto-pin-clear:focus-visible { background: #FFD57A; outline: none; }
-    .pareto-zoom-group {
-      display: inline-flex; align-items: center; gap: 2px;
-      background: var(--surface-0); padding: 3px; border-radius: 9px;
-      border: 1px solid var(--line); flex: 0 0 auto;
+    .pareto-zoom-dock {
+      position: absolute; right: 36px; bottom: 56px; z-index: 6;
+      display: inline-flex; align-items: center; gap: 3px;
+      background: rgba(18, 15, 11, 0.86); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+      padding: 4px; border-radius: 10px;
+      border: 1px solid rgba(242, 237, 228, 0.18);
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55);
     }
     .pareto-zoom-btn {
-      min-width: 28px; height: 26px; padding: 0 7px;
+      min-width: 30px; height: 28px; padding: 0 8px;
       display: inline-flex; align-items: center; justify-content: center;
-      background: transparent; border: 0; border-radius: 6px;
-      color: var(--paper); font-family: var(--font-mono); font-size: 14px; font-weight: 700;
-      line-height: 1; cursor: pointer; transition: background 0.12s, color 0.12s, opacity 0.12s;
+      background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(242, 237, 228, 0.10); border-radius: 7px;
+      color: var(--paper); font-family: var(--font-mono); font-size: 15px; font-weight: 700;
+      line-height: 1; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+      transition: background 0.12s, color 0.12s, border-color 0.12s, opacity 0.12s;
     }
     .pareto-zoom-btn:hover:not(:disabled), .pareto-zoom-btn:focus-visible:not(:disabled) {
-      background: rgba(255, 107, 26, 0.18); color: var(--white-hot); outline: none;
+      background: rgba(255, 107, 26, 0.24); border-color: rgba(255, 107, 26, 0.5); color: var(--white-hot); outline: none;
     }
+    .pareto-zoom-btn:active:not(:disabled) { background: rgba(255, 107, 26, 0.36); }
     .pareto-zoom-btn:disabled { opacity: 0.34; cursor: default; }
     .pareto-zoom-reset {
-      height: 26px; padding: 0 8px;
+      height: 28px; padding: 0 9px;
       display: inline-flex; align-items: center; gap: 4px;
-      background: rgba(255, 194, 74, 0.14); border: 1px solid rgba(255, 194, 74, 0.38);
-      border-radius: 6px; color: var(--amber);
+      background: rgba(255, 194, 74, 0.16); border: 1px solid rgba(255, 194, 74, 0.42);
+      border-radius: 7px; color: var(--amber);
       font-family: var(--font-mono); font-size: 11px; font-weight: 700;
-      cursor: pointer; white-space: nowrap; transition: background 0.12s, color 0.12s;
+      cursor: pointer; white-space: nowrap; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+      transition: background 0.12s, color 0.12s;
     }
     .pareto-zoom-reset:hover, .pareto-zoom-reset:focus-visible { background: var(--amber); color: var(--ink); outline: none; }
     .pareto-zoom-reset[hidden] { display: none; }
-    #pareto-svg.is-zoomed { cursor: grab; touch-action: none; user-select: none; }
-    #pareto-svg.is-panning { cursor: grabbing; touch-action: none; user-select: none; }
+    #pareto-svg.is-zoomed { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+    #pareto-svg.is-panning { cursor: grabbing; touch-action: none; user-select: none; -webkit-user-select: none; }
     .pareto-legend { display: flex; gap: 6px 14px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; color: var(--muted); }
     .leg-item { display: inline-flex; align-items: center; gap: 6px; }
     .leg-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
@@ -1129,6 +1135,9 @@
       .rig-summary { margin-left: 0; flex-basis: 100%; }
 
       .pareto-card { padding: 12px 10px 10px; }
+      .pareto-zoom-dock { padding: 4px; gap: 4px; border-radius: 11px; }
+      .pareto-zoom-btn { min-width: 38px; height: 38px; padding: 0; font-size: 18px; border-radius: 8px; }
+      .pareto-zoom-reset { height: 38px; padding: 0 10px; font-size: 12px; border-radius: 8px; }
       .table-foot { padding: 10px 12px; font-size: 11.5px; }
       .info-section { padding: 26px 0 40px; }
       .panel { padding: 16px 16px; }
@@ -1306,11 +1315,6 @@
               <span id="pareto-pin-count" data-tip="chart_pin">Pinned (0)</span>
               <button class="pareto-pin-clear" id="pareto-pin-clear" type="button" aria-label="Clear pinned quants from chart">Clear</button>
             </div>
-            <div class="pareto-zoom-group" role="group" aria-label="Pareto chart zoom controls" data-tip="chart_zoom">
-              <button class="pareto-zoom-btn" id="pareto-zoom-out" type="button" aria-label="Zoom out Pareto chart" title="Zoom out (Cmd + scroll down)" disabled>-</button>
-              <button class="pareto-zoom-btn" id="pareto-zoom-in" type="button" aria-label="Zoom in Pareto chart" title="Zoom in (Cmd + scroll up)">+</button>
-              <button class="pareto-zoom-reset" id="pareto-zoom-reset" type="button" aria-label="Reset Pareto chart zoom" title="Reset zoom to 1x" hidden>1.0x Reset</button>
-            </div>
             <div class="seg-group" role="group" aria-label="X axis metric">
               <button class="seg-btn active" type="button" data-xmetric="vram" aria-pressed="true" data-tip="vram_bpw">GPU VRAM</button>
               <button class="seg-btn" type="button" data-xmetric="total" aria-pressed="false" data-tip="total_gib">Total GiB</button>
@@ -1324,6 +1328,11 @@
         </div>
         <div class="pareto-wrap" id="pareto-wrap">
           <svg id="pareto-svg" viewBox="0 0 960 360" preserveAspectRatio="xMidYMid meet" role="group" aria-label="Scatter chart of quant size versus quality with the Pareto frontier highlighted"></svg>
+          <div class="pareto-zoom-dock" id="pareto-zoom-dock" role="group" aria-label="Pareto chart zoom controls">
+            <button class="pareto-zoom-reset" id="pareto-zoom-reset" type="button" aria-label="Reset Pareto chart zoom" title="Reset zoom to 1x" hidden>1.0x Reset</button>
+            <button class="pareto-zoom-btn" id="pareto-zoom-out" type="button" aria-label="Zoom out Pareto chart" title="Zoom out (Cmd + scroll down)" disabled>-</button>
+            <button class="pareto-zoom-btn" id="pareto-zoom-in" type="button" aria-label="Zoom in Pareto chart" title="Zoom in (Cmd + scroll up)">+</button>
+          </div>
         </div>
         <div class="pareto-legend" id="pareto-legend"></div>
       </section>
@@ -3226,7 +3235,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       const W = Math.round(Math.max(280, Math.min(960, cw)));
       const narrow = W < 560;
       const tall = state.view === "pareto";
-      const H = tall ? (narrow ? 380 : 470) : (narrow ? 280 : 360);
+      const H = tall ? (narrow ? 420 : 470) : (narrow ? 316 : 360);
       lastParetoW = W;
       svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
 
@@ -3235,8 +3244,10 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         const x = state.xMetric === "bpw" ? a.bpw_for_plot : sizeVal(a, state.xMetric);
         return s && isNum(x) && isNum(state.yMetric === "kl" ? s.macro_all_kl : s.fidelity_pct);
       });
+      const dock = document.getElementById("pareto-zoom-dock");
       if (!rows.length) {
         paretoGeom = null;
+        if (dock) dock.hidden = true;
         svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#A39A8C" font-size="13">No plottable quants for the current filter.</text>`;
         leg.innerHTML = "";
         syncParetoZoomUi();
@@ -3244,8 +3255,13 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       }
 
       const fs = narrow ? 11 : 12;
-      const padL = narrow ? 58 : 72, padR = narrow ? 12 : 28, padT = 22, padB = narrow ? 42 : 48;
+      const padL = narrow ? 58 : 72, padR = narrow ? 12 : 28, padT = 22, padB = narrow ? 44 : 48;
       const plotW = W - padL - padR, plotH = H - padT - padB;
+      if (dock) {
+        dock.hidden = false;
+        dock.style.right = `calc(${((padR / W) * 100).toFixed(2)}% + 8px)`;
+        dock.style.bottom = `calc(${((padB / H) * 100).toFixed(2)}% + 8px)`;
+      }
       const pts = rows.map(a => {
         const s = primarySlice(a);
         const x = Number(state.xMetric === "bpw" ? a.bpw_for_plot : sizeVal(a, state.xMetric));
@@ -3306,7 +3322,10 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       }
       const hintTxt = "↖ smaller & closer to teacher";
       const hintW = hintTxt.length * fs * 0.56 + 6;
-      grid += `<text x="${padL + 8}" y="${padT + 13}" fill="#6F675C" font-size="${fs}" font-family="var(--font-display)">${esc(hintTxt)}</text>`;
+      const showHint = !(narrow && zoomed);
+      if (showHint) {
+        grid += `<text x="${padL + 8}" y="${padT + 13}" fill="#6F675C" font-size="${fs}" font-family="var(--font-display)">${esc(hintTxt)}</text>`;
+      }
 
       // Frontier line strictly across primary exact full-vocab runs (never promote Top-K LB-only runs to the primary frontier)
       const primPts = pts.filter(p => p.arm.is_primary_ranked !== false && (p.arm.scoring_mode || "exact_full_vocab") === "exact_full_vocab");
@@ -3337,7 +3356,8 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         const isPinned = pinSet.has(p.arm.slug);
         const inStrict = tx >= padL && tx <= W - padR && ty >= padT && ty <= H - padB;
         const inView = tx >= padL - 12 && tx <= W - padR + 12 && ty >= padT - 12 && ty <= H - padB + 12;
-        return { ...p, idx, tx, ty, px: tx, py: ty, r: isPinned ? 7.5 : (isFrontier ? 6.5 : 5.0), isFrontier, isPinned, inStrict, inView };
+        const rDot = narrow ? (isPinned ? 6.5 : (isFrontier ? 5.5 : 4.2)) : (isPinned ? 7.5 : (isFrontier ? 6.5 : 5.0));
+        return { ...p, idx, tx, ty, px: tx, py: ty, r: rDot, isFrontier, isPinned, inStrict, inView };
       }).sort((a, b) => String(a.arm.slug).localeCompare(String(b.arm.slug)));
       const placedPts = zoomed ? mappedPts.filter(p => p.inView) : mappedPts;
       const anchorPool = (() => {
@@ -3354,7 +3374,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         paretoGeom.btnFx = Math.max(0.05, Math.min(0.95, xs[mid]));
         paretoGeom.btnFy = Math.max(0.05, Math.min(0.95, ys[mid]));
       }
-      const minCenterDist = 17.0;
+      const minCenterDist = narrow ? 13.5 : 17.0;
       const xLo = padL + 9, xHi = W - padR - 9, yLo = padT + 9, yHi = H - padB - 9;
       for (let iter = 0; iter < 140; iter++) {
         let moved = false;
@@ -3388,7 +3408,14 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       }
 
       // Bounding-box label placement, clamped inside [padL + 4, W - padR - 4] x [padT + 2, H - padB - 4]
-      const placedBoxes = [{ x0: padL + 4, y0: padT + 1, x1: padL + 8 + hintW, y1: padT + 17 }];
+      const dockBox = {
+        x0: W - padR - (narrow ? (zoomed ? 186 : 102) : (zoomed ? 174 : 88)),
+        y0: H - padB - (narrow ? 56 : 46),
+        x1: W - padR,
+        y1: H - padB,
+      };
+      const placedBoxes = [dockBox];
+      if (showHint) placedBoxes.push({ x0: padL + 4, y0: padT + 1, x1: padL + 8 + hintW, y1: padT + 17 });
       const dotBoxes = placedPts.map(p => ({ x0: p.px - 9, y0: p.py - 9, x1: p.px + 9, y1: p.py + 9, slug: p.arm.slug }));
       const boxesOverlap = (a, b) => !(a.x1 <= b.x0 || a.x0 >= b.x1 || a.y1 <= b.y0 || a.y0 >= b.y1);
       const labelOrder = [...placedPts].sort((a, b) => ((a.isPinned ? 0 : 1) - (b.isPinned ? 0 : 1)) || ((a.isFrontier ? 0 : 1) - (b.isFrontier ? 0 : 1)) || a.kl - b.kl);
@@ -3493,7 +3520,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         : "";
       const dotOrder = [...placedPts].sort((a, b) => ((a.isPinned ? 2 : (a.isFrontier ? 1 : 0)) - (b.isPinned ? 2 : (b.isFrontier ? 1 : 0))));
       const pinRings = dotOrder.filter(p => p.isPinned).map(p =>
-        `<circle class="p-pin-ring" data-pin-ring="${esc(p.arm.slug)}" cx="${p.px.toFixed(1)}" cy="${p.py.toFixed(1)}" r="11.0"></circle>`
+        `<circle class="p-pin-ring" data-pin-ring="${esc(p.arm.slug)}" cx="${p.px.toFixed(1)}" cy="${p.py.toFixed(1)}" r="${narrow ? "9.5" : "11.0"}"></circle>`
       ).join("");
       const dots = dotOrder.map(p => {
         paretoTipData.set(p.arm.slug, { arm: p.arm, fid: p.fid, kl: p.kl, isFrontier: p.isFrontier });
@@ -3572,13 +3599,75 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
           resetParetoZoom(true);
         });
         let dragState = null;
+        let pinchState = null;
+        const clientToPlotFrac = (clientX, clientY) => {
+          const rect = svg.getBoundingClientRect();
+          if (!rect.width || !rect.height || !paretoGeom) return { fx: 0.5, fy: 0.5 };
+          const svgX = ((clientX - rect.left) / rect.width) * paretoGeom.W;
+          const svgY = ((clientY - rect.top) / rect.height) * paretoGeom.H;
+          return {
+            fx: Math.max(0, Math.min(1, (svgX - paretoGeom.padL) / paretoGeom.plotW)),
+            fy: Math.max(0, Math.min(1, (svgY - paretoGeom.padT) / paretoGeom.plotH)),
+          };
+        };
+        svg.addEventListener("touchstart", (e) => {
+          if (e.touches.length === 2 && paretoGeom) {
+            e.preventDefault();
+            hidePTip();
+            dragState = null;
+            svg.classList.remove("is-panning");
+            const t0 = e.touches[0], t1 = e.touches[1];
+            const dist0 = Math.max(12, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY));
+            const mid = clientToPlotFrac((t0.clientX + t1.clientX) / 2, (t0.clientY + t1.clientY) / 2);
+            const z0 = paretoZoom ? { ...paretoZoom } : { u0: 0, u1: 1, v0: 0, v1: 1 };
+            const oldSpan = z0.u1 - z0.u0;
+            const uAnchor = z0.u0 + mid.fx * oldSpan;
+            const vAnchor = paretoGeom.yMetric === "kl" ? (z0.v0 + mid.fy * oldSpan) : (z0.v1 - mid.fy * oldSpan);
+            pinchState = { dist0, oldSpan, uAnchor, vAnchor };
+            paretoDidDrag = true;
+          }
+        }, { passive: false });
+        svg.addEventListener("touchmove", (e) => {
+          if (!pinchState || e.touches.length !== 2 || !paretoGeom) return;
+          e.preventDefault();
+          const t0 = e.touches[0], t1 = e.touches[1];
+          const dist = Math.max(12, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY));
+          const scale = dist / pinchState.dist0;
+          const newSpan = Math.max(PARETO_MIN_SPAN, Math.min(1, pinchState.oldSpan / scale));
+          if (newSpan >= 0.995) {
+            paretoZoom = null;
+            renderPareto();
+            return;
+          }
+          const mid = clientToPlotFrac((t0.clientX + t1.clientX) / 2, (t0.clientY + t1.clientY) / 2);
+          const u0 = Math.max(0, Math.min(1 - newSpan, pinchState.uAnchor - mid.fx * newSpan));
+          let v0, v1;
+          if (paretoGeom.yMetric === "kl") {
+            v0 = Math.max(0, Math.min(1 - newSpan, pinchState.vAnchor - mid.fy * newSpan));
+            v1 = v0 + newSpan;
+          } else {
+            v1 = Math.max(newSpan, Math.min(1, pinchState.vAnchor + mid.fy * newSpan));
+            v0 = v1 - newSpan;
+          }
+          paretoZoom = { u0, u1: u0 + newSpan, v0, v1 };
+          renderPareto();
+        }, { passive: false });
+        const endPinch = (e) => {
+          if (!pinchState) return;
+          if (e.touches && e.touches.length >= 2) return;
+          pinchState = null;
+          setTimeout(() => { paretoDidDrag = false; }, 80);
+        };
+        svg.addEventListener("touchend", endPinch);
+        svg.addEventListener("touchcancel", endPinch);
+
         svg.addEventListener("pointerdown", (e) => {
-          if (e.button !== 0 || !isParetoZoomed() || !paretoGeom) return;
+          if (pinchState || !e.isPrimary || e.button !== 0 || !isParetoZoomed() || !paretoGeom) return;
           paretoDidDrag = false;
           dragState = { id: e.pointerId, x0: e.clientX, y0: e.clientY, z0: { ...paretoZoom }, moved: false };
         });
         window.addEventListener("pointermove", (e) => {
-          if (!dragState || e.pointerId !== dragState.id || !paretoGeom) return;
+          if (pinchState || !dragState || e.pointerId !== dragState.id || !paretoGeom) return;
           const dx = e.clientX - dragState.x0;
           const dy = e.clientY - dragState.y0;
           if (!dragState.moved) {
