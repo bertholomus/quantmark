@@ -2505,6 +2505,34 @@ _INDEX_HTML_TEMPLATE = r"""<!doctype html>
       padding: 2px 8px; cursor: pointer; transition: background 0.12s;
     }
     .pareto-pin-clear:hover, .pareto-pin-clear:focus-visible { background: #FFD57A; outline: none; }
+    .pareto-zoom-group {
+      display: inline-flex; align-items: center; gap: 2px;
+      background: var(--surface-0); padding: 3px; border-radius: 9px;
+      border: 1px solid var(--line); flex: 0 0 auto;
+    }
+    .pareto-zoom-btn {
+      min-width: 28px; height: 26px; padding: 0 7px;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: transparent; border: 0; border-radius: 6px;
+      color: var(--paper); font-family: var(--font-mono); font-size: 14px; font-weight: 700;
+      line-height: 1; cursor: pointer; transition: background 0.12s, color 0.12s, opacity 0.12s;
+    }
+    .pareto-zoom-btn:hover:not(:disabled), .pareto-zoom-btn:focus-visible:not(:disabled) {
+      background: rgba(255, 107, 26, 0.18); color: var(--white-hot); outline: none;
+    }
+    .pareto-zoom-btn:disabled { opacity: 0.34; cursor: default; }
+    .pareto-zoom-reset {
+      height: 26px; padding: 0 8px;
+      display: inline-flex; align-items: center; gap: 4px;
+      background: rgba(255, 194, 74, 0.14); border: 1px solid rgba(255, 194, 74, 0.38);
+      border-radius: 6px; color: var(--amber);
+      font-family: var(--font-mono); font-size: 11px; font-weight: 700;
+      cursor: pointer; white-space: nowrap; transition: background 0.12s, color 0.12s;
+    }
+    .pareto-zoom-reset:hover, .pareto-zoom-reset:focus-visible { background: var(--amber); color: var(--ink); outline: none; }
+    .pareto-zoom-reset[hidden] { display: none; }
+    #pareto-svg.is-zoomed { cursor: grab; touch-action: none; user-select: none; }
+    #pareto-svg.is-panning { cursor: grabbing; touch-action: none; user-select: none; }
     .pareto-legend { display: flex; gap: 6px 14px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; color: var(--muted); }
     .leg-item { display: inline-flex; align-items: center; gap: 6px; }
     .leg-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
@@ -3367,6 +3395,11 @@ __PRIVATE_BANNER__
               <span id="pareto-pin-count" data-tip="chart_pin">Pinned (0)</span>
               <button class="pareto-pin-clear" id="pareto-pin-clear" type="button" aria-label="Clear pinned quants from chart">Clear</button>
             </div>
+            <div class="pareto-zoom-group" role="group" aria-label="Pareto chart zoom controls" data-tip="chart_zoom">
+              <button class="pareto-zoom-btn" id="pareto-zoom-out" type="button" aria-label="Zoom out Pareto chart" title="Zoom out (Cmd + scroll down)" disabled>-</button>
+              <button class="pareto-zoom-btn" id="pareto-zoom-in" type="button" aria-label="Zoom in Pareto chart" title="Zoom in (Cmd + scroll up)">+</button>
+              <button class="pareto-zoom-reset" id="pareto-zoom-reset" type="button" aria-label="Reset Pareto chart zoom" title="Reset zoom to 1x" hidden>1.0x Reset</button>
+            </div>
             <div class="seg-group" role="group" aria-label="X axis metric">
               <button class="seg-btn active" type="button" data-xmetric="vram" aria-pressed="true" data-tip="vram_bpw">GPU VRAM</button>
               <button class="seg-btn" type="button" data-xmetric="total" aria-pressed="false" data-tip="total_gib">Total GiB</button>
@@ -3815,6 +3848,11 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         b: "Check any rows in the table to highlight their points, labels, and comparison curve on the top Pareto chart while dimming unselected points.",
         h: "Great for comparing a custom shortlist side by side. Use Clear above the chart to reset."
       },
+      chart_zoom: {
+        t: "Zoom & Pan Pareto Chart",
+        b: "Hold Cmd (or Ctrl) + mouse scroll over the chart to zoom into tight clusters at your cursor, or click the + and - buttons. Drag the chart to pan while zoomed in.",
+        h: "Double-click the chart or click Reset to return to 1x. Normal page scrolling works as usual when Cmd/Ctrl is not held."
+      },
       bpw_eq_gap: {
         t: "BPW-Equivalent Gap",
         b: "How many bits per weight this quant saves (+) or spends (-) compared to the Pareto frontier interpolated at the exact same KL.",
@@ -3999,6 +4037,70 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
     function clearModelPins() {
       for (const sl of modelPinnedSlugs()) state.pinnedSlugs.delete(sl);
       syncPinUi();
+      renderPareto();
+    }
+
+    const PARETO_MIN_SPAN = 0.05;
+    const PARETO_BTN_STEP = 1.45;
+    let paretoZoom = null;
+    let paretoGeom = null;
+    let paretoDidDrag = false;
+    function paretoZoomFactor() {
+      if (!paretoZoom) return 1;
+      const span = Math.max(PARETO_MIN_SPAN, Math.min(1, paretoZoom.u1 - paretoZoom.u0));
+      return 1 / span;
+    }
+    function isParetoZoomed() {
+      return paretoZoom !== null && (paretoZoom.u1 - paretoZoom.u0) < 0.995;
+    }
+    function syncParetoZoomUi() {
+      const btnOut = document.getElementById("pareto-zoom-out");
+      const btnIn = document.getElementById("pareto-zoom-in");
+      const btnReset = document.getElementById("pareto-zoom-reset");
+      const svg = document.getElementById("pareto-svg");
+      const z = paretoZoomFactor();
+      const zoomed = isParetoZoomed();
+      const atMax = paretoZoom !== null && (paretoZoom.u1 - paretoZoom.u0) <= PARETO_MIN_SPAN + 1e-4;
+      if (btnOut) btnOut.disabled = !zoomed;
+      if (btnIn) btnIn.disabled = atMax || !paretoGeom;
+      if (btnReset) {
+        btnReset.hidden = !zoomed;
+        btnReset.textContent = `${z.toFixed(1)}x Reset`;
+      }
+      if (svg) svg.classList.toggle("is-zoomed", zoomed);
+    }
+    function resetParetoZoom(rerender) {
+      const had = paretoZoom !== null;
+      paretoZoom = null;
+      syncParetoZoomUi();
+      if (rerender && had) renderPareto();
+    }
+    function applyParetoZoom(factor, fx, fy) {
+      if (!paretoGeom) return;
+      const cur = paretoZoom || { u0: 0, u1: 1, v0: 0, v1: 1 };
+      const oldSpan = cur.u1 - cur.u0;
+      const newSpan = Math.max(PARETO_MIN_SPAN, Math.min(1, oldSpan / factor));
+      if (newSpan >= 0.995) {
+        paretoZoom = null;
+        renderPareto();
+        return;
+      }
+      const cfx = Math.max(0, Math.min(1, Number.isFinite(fx) ? fx : 0.5));
+      const cfy = Math.max(0, Math.min(1, Number.isFinite(fy) ? fy : 0.5));
+      const uCur = cur.u0 + cfx * oldSpan;
+      const u0 = Math.max(0, Math.min(1 - newSpan, uCur - cfx * newSpan));
+      const u1 = u0 + newSpan;
+      let v0, v1;
+      if (paretoGeom.yMetric === "kl") {
+        const vCur = cur.v0 + cfy * oldSpan;
+        v0 = Math.max(0, Math.min(1 - newSpan, vCur - cfy * newSpan));
+        v1 = v0 + newSpan;
+      } else {
+        const vCur = cur.v1 - cfy * oldSpan;
+        v1 = Math.max(newSpan, Math.min(1, vCur + cfy * newSpan));
+        v0 = v1 - newSpan;
+      }
+      paretoZoom = { u0, u1, v0, v1 };
       renderPareto();
     }
 
@@ -4455,6 +4557,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       state.format = "ALL";
       state.provider = "ALL";
       state.showAll = false;
+      paretoZoom = null;
       window.history.replaceState(null, "", `#model=${encodeURIComponent(key)}`);
       renderAll();
     }
@@ -4664,6 +4767,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       if (state.xMetric !== "bpw") {
         state.xMetric = state.sizeMode;
         setSegActive("[data-xmetric]", "xmetric", state.xMetric);
+        paretoZoom = null;
       }
       renderModelPicker();
       renderTable();
@@ -5154,7 +5258,11 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         if (tip && e.relatedTarget && tip.contains(e.relatedTarget)) return;
         schedulePTipHide();
       });
-      dot.addEventListener("click", () => { hidePTip(); openDrawer(dot.dataset.slug, "domains"); });
+      dot.addEventListener("click", () => {
+        if (paretoDidDrag) return;
+        hidePTip();
+        openDrawer(dot.dataset.slug, "domains");
+      });
       dot.addEventListener("keydown", (e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
@@ -5217,13 +5325,15 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         return s && isNum(x) && isNum(state.yMetric === "kl" ? s.macro_all_kl : s.fidelity_pct);
       });
       if (!rows.length) {
+        paretoGeom = null;
         svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#A39A8C" font-size="13">No plottable quants for the current filter.</text>`;
         leg.innerHTML = "";
+        syncParetoZoomUi();
         return;
       }
 
       const fs = narrow ? 11 : 12;
-      const padL = narrow ? 50 : 72, padR = narrow ? 12 : 28, padT = 22, padB = narrow ? 42 : 48;
+      const padL = narrow ? 58 : 72, padR = narrow ? 12 : 28, padT = 22, padB = narrow ? 42 : 48;
       const plotW = W - padL - padR, plotH = H - padT - padB;
       const pts = rows.map(a => {
         const s = primarySlice(a);
@@ -5232,14 +5342,27 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         return { arm: a, x, y, kl: Number(s.macro_all_kl), fid: Number(s.fidelity_pct) };
       });
 
-      let minX = Math.min(...pts.map(p => p.x)), maxX = Math.max(...pts.map(p => p.x));
-      let minY = Math.min(...pts.map(p => p.y)), maxY = Math.max(...pts.map(p => p.y));
-      if (Math.abs(maxX - minX) < 1e-6) { minX -= 1; maxX += 1; }
-      if (Math.abs(maxY - minY) < 1e-6) { minY -= 0.5; maxY += 0.5; }
-      const dx = (maxX - minX) * 0.08, dy = (maxY - minY) * 0.12;
-      minX = Math.max(0, minX - dx); maxX += dx;
-      minY = Math.max(0, minY - dy);
-      maxY = state.yMetric === "fidelity" ? Math.min(100, maxY + dy) : maxY + dy;
+      let baseMinX = Math.min(...pts.map(p => p.x)), baseMaxX = Math.max(...pts.map(p => p.x));
+      let baseMinY = Math.min(...pts.map(p => p.y)), baseMaxY = Math.max(...pts.map(p => p.y));
+      if (Math.abs(baseMaxX - baseMinX) < 1e-6) { baseMinX -= 1; baseMaxX += 1; }
+      if (Math.abs(baseMaxY - baseMinY) < 1e-6) { baseMinY -= 0.5; baseMaxY += 0.5; }
+      const dx = (baseMaxX - baseMinX) * 0.08, dy = (baseMaxY - baseMinY) * 0.12;
+      baseMinX = Math.max(0, baseMinX - dx); baseMaxX += dx;
+      baseMinY = Math.max(0, baseMinY - dy);
+      baseMaxY = state.yMetric === "fidelity" ? Math.min(100, baseMaxY + dy) : baseMaxY + dy;
+
+      paretoGeom = { W, H, padL, padR, padT, padB, plotW, plotH, baseMinX, baseMaxX, baseMinY, baseMaxY, yMetric: state.yMetric, btnFx: 0.5, btnFy: 0.5 };
+      const zoomed = isParetoZoomed();
+      const zView = zoomed ? paretoZoom : { u0: 0, u1: 1, v0: 0, v1: 1 };
+      const minX = baseMinX + zView.u0 * (baseMaxX - baseMinX);
+      const maxX = baseMinX + zView.u1 * (baseMaxX - baseMinX);
+      const minY = baseMinY + zView.v0 * (baseMaxY - baseMinY);
+      const maxY = baseMinY + zView.v1 * (baseMaxY - baseMinY);
+      svg.dataset.zoom = paretoZoomFactor().toFixed(2);
+      svg.dataset.xmin = minX.toFixed(4);
+      svg.dataset.xmax = maxX.toFixed(4);
+      svg.dataset.ymin = minY.toFixed(4);
+      svg.dataset.ymax = maxY.toFixed(4);
 
       const sx = x => padL + ((x - minX) / (maxX - minX)) * plotW;
       const sy = y => state.yMetric === "kl"
@@ -5248,12 +5371,16 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
 
       let grid = "";
       const nY = 4, nX = narrow ? 3 : 4;
+      const stepY = (maxY - minY) / nY;
+      const stepX = (maxX - minX) / nX;
+      const yDec = state.yMetric === "kl" ? (stepY < 0.002 ? 4 : 3) : (stepY < 0.25 ? 2 : 1);
+      const xDec = state.xMetric !== "bpw" ? (stepX < 0.25 ? 2 : (stepX < 2.0 ? 1 : 0)) : (stepX < 0.05 ? 3 : 2);
       for (let i = 0; i <= nY; i++) {
         const t = i / nY;
         const gy = padT + t * plotH;
         const yv = state.yMetric === "kl" ? (minY + t * (maxY - minY)) : (maxY - t * (maxY - minY));
         grid += `<line x1="${padL}" y1="${gy.toFixed(1)}" x2="${W - padR}" y2="${gy.toFixed(1)}" stroke="rgba(242,237,228,0.10)" stroke-dasharray="3,3"/>`;
-        grid += `<text x="${padL - 8}" y="${(gy + 4).toFixed(1)}" text-anchor="end" fill="#A39A8C" font-size="${fs}" font-family="var(--font-mono)">${state.yMetric === "kl" ? yv.toFixed(3) : yv.toFixed(1) + "%"}</text>`;
+        grid += `<text x="${padL - 8}" y="${(gy + 4).toFixed(1)}" text-anchor="end" fill="#A39A8C" font-size="${fs}" font-family="var(--font-mono)">${state.yMetric === "kl" ? yv.toFixed(yDec) : yv.toFixed(yDec) + "%"}</text>`;
       }
       for (let i = 0; i <= nX; i++) {
         const t = i / nX;
@@ -5261,7 +5388,10 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         const xv = minX + t * (maxX - minX);
         grid += `<line x1="${gx.toFixed(1)}" y1="${padT}" x2="${gx.toFixed(1)}" y2="${H - padB}" stroke="rgba(242,237,228,0.10)" stroke-dasharray="3,3"/>`;
         const anchor = i === 0 ? "start" : (i === nX ? "end" : "middle");
-        grid += `<text x="${gx.toFixed(1)}" y="${H - padB + 18}" text-anchor="${anchor}" fill="#A39A8C" font-size="${fs}" font-family="var(--font-mono)">${state.xMetric !== "bpw" ? xv.toFixed(0) + " GiB" : xv.toFixed(2)}</text>`;
+        grid += `<text x="${gx.toFixed(1)}" y="${H - padB + 18}" text-anchor="${anchor}" fill="#A39A8C" font-size="${fs}" font-family="var(--font-mono)">${state.xMetric !== "bpw" ? xv.toFixed(xDec) + " GiB" : xv.toFixed(xDec)}</text>`;
+      }
+      if (zoomed) {
+        grid += `<rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" fill="none" stroke="rgba(255,194,74,0.22)" stroke-width="1"/>`;
       }
       const hintTxt = "↖ smaller & closer to teacher";
       const hintW = hintTxt.length * fs * 0.56 + 6;
@@ -5289,13 +5419,30 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         ? `<text x="${W - padR - 4}" y="${padT + 14}" text-anchor="end" fill="#F59E0B" font-size="11.5" font-weight="600" pointer-events="none">Top-K LB fallback only (no exact full-vocab frontier)</text>`
         : "";
 
-      // Deterministic circle-center collision relaxation so every .p-dot center stays physically unobstructed
-      const placedPts = pts.map((p, idx) => {
+      // Deterministic circle-center collision relaxation on points inside the visible plot window
+      const mappedPts = pts.map((p, idx) => {
         const tx = sx(p.x), ty = sy(p.y);
         const isFrontier = hullSet.has(p.arm.slug);
         const isPinned = pinSet.has(p.arm.slug);
-        return { ...p, idx, tx, ty, px: tx, py: ty, r: isPinned ? 7.5 : (isFrontier ? 6.5 : 5.0), isFrontier, isPinned };
+        const inStrict = tx >= padL && tx <= W - padR && ty >= padT && ty <= H - padB;
+        const inView = tx >= padL - 12 && tx <= W - padR + 12 && ty >= padT - 12 && ty <= H - padB + 12;
+        return { ...p, idx, tx, ty, px: tx, py: ty, r: isPinned ? 7.5 : (isFrontier ? 6.5 : 5.0), isFrontier, isPinned, inStrict, inView };
       }).sort((a, b) => String(a.arm.slug).localeCompare(String(b.arm.slug)));
+      const placedPts = zoomed ? mappedPts.filter(p => p.inView) : mappedPts;
+      const anchorPool = (() => {
+        const visPinned = placedPts.filter(p => p.isPinned && p.inStrict);
+        if (visPinned.length) return visPinned;
+        const visStrict = placedPts.filter(p => p.inStrict);
+        if (visStrict.length) return visStrict;
+        return pinnedRaw.length ? mappedPts.filter(p => p.isPinned) : mappedPts;
+      })();
+      if (anchorPool.length) {
+        const xs = anchorPool.map(p => (p.tx - padL) / plotW).sort((a, b) => a - b);
+        const ys = anchorPool.map(p => (p.ty - padT) / plotH).sort((a, b) => a - b);
+        const mid = Math.floor(xs.length / 2);
+        paretoGeom.btnFx = Math.max(0.05, Math.min(0.95, xs[mid]));
+        paretoGeom.btnFy = Math.max(0.05, Math.min(0.95, ys[mid]));
+      }
       const minCenterDist = 17.0;
       const xLo = padL + 9, xHi = W - padR - 9, yLo = padT + 9, yHi = H - padB - 9;
       for (let iter = 0; iter < 140; iter++) {
@@ -5316,10 +5463,12 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
                 dyp /= dist;
               }
               const push = (minCenterDist - dist) * 0.52 + 0.15;
-              a.px = Math.max(xLo, Math.min(xHi, a.px - dxp * push));
-              a.py = Math.max(yLo, Math.min(yHi, a.py - dyp * push));
-              b.px = Math.max(xLo, Math.min(xHi, b.px + dxp * push));
-              b.py = Math.max(yLo, Math.min(yHi, b.py + dyp * push));
+              const ax = a.px - dxp * push, ay = a.py - dyp * push;
+              const bx = b.px + dxp * push, by = b.py + dyp * push;
+              a.px = a.inStrict ? Math.max(xLo, Math.min(xHi, ax)) : ax;
+              a.py = a.inStrict ? Math.max(yLo, Math.min(yHi, ay)) : ay;
+              b.px = b.inStrict ? Math.max(xLo, Math.min(xHi, bx)) : bx;
+              b.py = b.inStrict ? Math.max(yLo, Math.min(yHi, by)) : by;
               moved = true;
             }
           }
@@ -5335,6 +5484,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       const maxLen = narrow ? 16 : 22;
       const labelHtmlParts = [];
       for (const p of labelOrder) {
+        if (!p.inStrict) continue;
         const isFrontier = p.isFrontier;
         const isPinned = p.isPinned;
         if (hasPins) {
@@ -5422,9 +5572,13 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       const tethers = placedPts.filter(p => Math.hypot(p.px - p.tx, p.py - p.ty) > 3.0).map(p =>
         `<line x1="${p.tx.toFixed(1)}" y1="${p.ty.toFixed(1)}" x2="${p.px.toFixed(1)}" y2="${p.py.toFixed(1)}" stroke="${p.isPinned ? "rgba(255,194,74,0.65)" : "rgba(242,237,228,0.28)"}" stroke-width="1" stroke-dasharray="2,2" pointer-events="none"/>`
       ).join("");
-      const pinnedPlaced = placedPts.filter(p => p.isPinned).sort((a, b) => a.x - b.x || a.kl - b.kl);
-      const pinnedPath = pinnedPlaced.length > 1
-        ? `<polyline class="p-pin-line" fill="none" stroke="#FFC24A" stroke-width="2.4" stroke-dasharray="6,4" stroke-opacity="0.95" pointer-events="none" points="${pinnedPlaced.map(p => `${p.px.toFixed(1)},${p.py.toFixed(1)}`).join(" ")}"/>`
+      const placedBySlug = new Map(placedPts.map(p => [p.arm.slug, p]));
+      const pinnedLineCoords = pinnedRaw.map(p => {
+        const pl = placedBySlug.get(p.arm.slug);
+        return pl ? `${pl.px.toFixed(1)},${pl.py.toFixed(1)}` : `${sx(p.x).toFixed(1)},${sy(p.y).toFixed(1)}`;
+      });
+      const pinnedPath = pinnedRaw.length > 1
+        ? `<polyline class="p-pin-line" fill="none" stroke="#FFC24A" stroke-width="2.4" stroke-dasharray="6,4" stroke-opacity="0.95" pointer-events="none" points="${pinnedLineCoords.join(" ")}"/>`
         : "";
       const dotOrder = [...placedPts].sort((a, b) => ((a.isPinned ? 2 : (a.isFrontier ? 1 : 0)) - (b.isPinned ? 2 : (b.isFrontier ? 1 : 0))));
       const pinRings = dotOrder.filter(p => p.isPinned).map(p =>
@@ -5444,24 +5598,107 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         : (state.xMetric === "total" ? "Total footprint: GPU VRAM + System RAM (GiB), smaller is better" : "Effective BPW, lower is smaller");
       const yLbl = state.yMetric === "kl" ? "Macro KL (lower is better)" : "Fidelity % (higher is better)";
       svg.innerHTML = `
+        <defs><clipPath id="pareto-plot-clip"><rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}"/></clipPath></defs>
         <g class="layer-grid" pointer-events="none">${grid}</g>
-        <g class="layer-hull" pointer-events="none">${hullPath}${pinnedPath}${topkOnlyBanner}${tethers}</g>
-        <g class="layer-dots">${pinRings}${dots}</g>
-        <g class="layer-labels" pointer-events="none">${labelHtmlParts.join("")}</g>
+        <g class="layer-plot" clip-path="url(#pareto-plot-clip)">
+          <g class="layer-hull" pointer-events="none">${hullPath}${pinnedPath}${topkOnlyBanner}${tethers}</g>
+          <g class="layer-dots">${pinRings}${dots}</g>
+          <g class="layer-labels" pointer-events="none">${labelHtmlParts.join("")}</g>
+        </g>
         <text x="${(padL + plotW / 2).toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="#A39A8C" font-size="${fs}" pointer-events="none">${xLbl}</text>
-        <text x="14" y="${(padT + plotH / 2).toFixed(1)}" text-anchor="middle" fill="#A39A8C" font-size="${fs}" pointer-events="none" transform="rotate(-90 14 ${(padT + plotH / 2).toFixed(1)})">${yLbl}</text>`;
+        <text x="${narrow ? 11 : 14}" y="${(padT + plotH / 2).toFixed(1)}" text-anchor="middle" fill="#A39A8C" font-size="${fs}" pointer-events="none" transform="rotate(-90 ${narrow ? 11 : 14} ${(padT + plotH / 2).toFixed(1)})">${yLbl}</text>`;
       svg.querySelectorAll(".p-dot").forEach(bindParetoDot);
 
       const nFront = hull.length;
       const axisName = state.xMetric === "vram" ? "GPU VRAM" : (state.xMetric === "total" ? "total GiB" : "eff. BPW");
-      sub.textContent = hasPins
-        ? `Highlighting ${pinnedRaw.length} pinned quant${pinnedRaw.length === 1 ? "" : "s"} of ${pts.length} plotted on ${axisName}. Check or uncheck rows below to customize your comparison, or click Clear to reset.`
-        : `${nFront} frontier quant${nFront === 1 ? "" : "s"} of ${pts.length} plotted on ${axisName}: no other quant of this model is both smaller and closer to the teacher. Check rows below to pin quants onto the chart, hover a dot to preview, or click to inspect.`;
+      sub.textContent = zoomed
+        ? `Zoomed ${paretoZoomFactor().toFixed(1)}x (${placedPts.filter(p => p.inStrict).length} of ${pts.length} quants in view on ${axisName}). Drag to pan, hold Cmd+scroll or use +/- to zoom, double-click or Reset to fit.`
+        : (hasPins
+          ? `Highlighting ${pinnedRaw.length} pinned quant${pinnedRaw.length === 1 ? "" : "s"} of ${pts.length} plotted on ${axisName}. Hold Cmd+scroll or use +/- to zoom; click Clear to reset pins.`
+          : `${nFront} frontier quant${nFront === 1 ? "" : "s"} of ${pts.length} plotted on ${axisName}: no other quant of this model is both smaller and closer to the teacher. Hold Cmd+scroll or use +/- to zoom, check rows below to pin, or click a dot to inspect.`);
       const provs = Array.from(new Set(rows.map(a => a.provider))).sort();
       leg.innerHTML = `<span class="leg-item"><span class="leg-line"></span>Frontier line</span>`
         + (hasPins ? `<span class="leg-item"><span class="leg-pin-line"></span>Pinned (${pinnedRaw.length})</span>` : "")
         + provs.map(p => `<span class="leg-item"><span class="leg-dot" style="background:${providerColor(p)}"></span>${esc(p)}</span>`).join("");
       syncPinUi();
+      syncParetoZoomUi();
+    }
+
+    function initParetoZoomPan() {
+      const wrap = document.getElementById("pareto-wrap");
+      const svg = document.getElementById("pareto-svg");
+      const btnIn = document.getElementById("pareto-zoom-in");
+      const btnOut = document.getElementById("pareto-zoom-out");
+      const btnReset = document.getElementById("pareto-zoom-reset");
+      if (btnIn) btnIn.addEventListener("click", () => applyParetoZoom(PARETO_BTN_STEP, paretoGeom ? paretoGeom.btnFx : 0.5, paretoGeom ? paretoGeom.btnFy : 0.5));
+      if (btnOut) btnOut.addEventListener("click", () => applyParetoZoom(1 / PARETO_BTN_STEP, paretoGeom ? paretoGeom.btnFx : 0.5, paretoGeom ? paretoGeom.btnFy : 0.5));
+      if (btnReset) btnReset.addEventListener("click", () => resetParetoZoom(true));
+      if (wrap) {
+        wrap.addEventListener("wheel", (e) => {
+          if (!(e.metaKey || e.ctrlKey)) return;
+          if (!paretoGeom) return;
+          e.preventDefault();
+          hidePTip();
+          const rect = svg.getBoundingClientRect();
+          if (!rect.width || !rect.height) return;
+          const svgX = ((e.clientX - rect.left) / rect.width) * paretoGeom.W;
+          const svgY = ((e.clientY - rect.top) / rect.height) * paretoGeom.H;
+          const fx = Math.max(0, Math.min(1, (svgX - paretoGeom.padL) / paretoGeom.plotW));
+          const fy = Math.max(0, Math.min(1, (svgY - paretoGeom.padT) / paretoGeom.plotH));
+          let dy = e.deltaY;
+          if (e.deltaMode === 1) dy *= 20;
+          else if (e.deltaMode === 2) dy *= 240;
+          if (!Number.isFinite(dy) || dy === 0) return;
+          const clampedDy = Math.max(-240, Math.min(240, dy));
+          const factor = Math.exp(-clampedDy * 0.004);
+          applyParetoZoom(factor, fx, fy);
+        }, { passive: false });
+      }
+      if (svg) {
+        svg.addEventListener("dblclick", (e) => {
+          if (!isParetoZoomed()) return;
+          if (e.target && e.target.closest && e.target.closest(".p-dot")) return;
+          resetParetoZoom(true);
+        });
+        let dragState = null;
+        svg.addEventListener("pointerdown", (e) => {
+          if (e.button !== 0 || !isParetoZoomed() || !paretoGeom) return;
+          paretoDidDrag = false;
+          dragState = { id: e.pointerId, x0: e.clientX, y0: e.clientY, z0: { ...paretoZoom }, moved: false };
+        });
+        window.addEventListener("pointermove", (e) => {
+          if (!dragState || e.pointerId !== dragState.id || !paretoGeom) return;
+          const dx = e.clientX - dragState.x0;
+          const dy = e.clientY - dragState.y0;
+          if (!dragState.moved) {
+            if (Math.hypot(dx, dy) < 4) return;
+            dragState.moved = true;
+            paretoDidDrag = true;
+            hidePTip();
+            svg.classList.add("is-panning");
+          }
+          const rect = svg.getBoundingClientRect();
+          if (!rect.width || !rect.height) return;
+          const dSvgX = (dx / rect.width) * paretoGeom.W;
+          const dSvgY = (dy / rect.height) * paretoGeom.H;
+          const span = dragState.z0.u1 - dragState.z0.u0;
+          const du = -(dSvgX / paretoGeom.plotW) * span;
+          const dv = (paretoGeom.yMetric === "kl" ? -1 : 1) * (dSvgY / paretoGeom.plotH) * span;
+          const u0 = Math.max(0, Math.min(1 - span, dragState.z0.u0 + du));
+          const v0 = Math.max(0, Math.min(1 - span, dragState.z0.v0 + dv));
+          paretoZoom = { u0, u1: u0 + span, v0, v1: v0 + span };
+          renderPareto();
+        });
+        const endDrag = (e) => {
+          if (!dragState || e.pointerId !== dragState.id) return;
+          const wasMoved = dragState.moved;
+          dragState = null;
+          svg.classList.remove("is-panning");
+          if (wasMoved) setTimeout(() => { paretoDidDrag = false; }, 0);
+        };
+        window.addEventListener("pointerup", endDrag);
+        window.addEventListener("pointercancel", endDrag);
+      }
     }
 
     /* ---------- Paired compare receipts ---------- */
@@ -6301,6 +6538,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         btn.addEventListener("click", () => {
           state.xMetric = btn.dataset.xmetric;
           setSegActive("[data-xmetric]", "xmetric", state.xMetric);
+          paretoZoom = null;
           if (state.xMetric !== "bpw" && state.xMetric !== state.sizeMode) { setSizeMode(state.xMetric); return; }
           renderPareto();
         });
@@ -6309,6 +6547,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         btn.addEventListener("click", () => {
           state.yMetric = btn.dataset.ymetric;
           setSegActive("[data-ymetric]", "ymetric", state.yMetric);
+          paretoZoom = null;
           renderPareto();
         });
       });
@@ -6417,6 +6656,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       });
 
       initParetoTip();
+      initParetoZoomPan();
       const pinClearBtn = document.getElementById("pareto-pin-clear");
       if (pinClearBtn) pinClearBtn.addEventListener("click", clearModelPins);
       initGlossaryTips();
