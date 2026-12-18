@@ -1816,6 +1816,22 @@ def build_index_html(public: bool = False) -> str:
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{page_title}</title>
   <meta name="description" content="Kindling AI QuantMark: Open, deterministic token-level quantization benchmark measuring exact full-vocabulary KL divergence against unmodified native-precision teachers across 10 domains, 32K long-context, and procedural checks.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Kindling AI">
+  <meta property="og:url" content="https://kindlingai.github.io/quantmark/">
+  <meta property="og:title" content="{page_title}">
+  <meta property="og:description" content="Open, deterministic token-level quantization benchmark measuring exact full-vocabulary KL divergence against unmodified native-precision teachers across 10 domains and 32K context.">
+  <meta property="og:image" content="https://kindlingai.github.io/quantmark/assets/og-quantmark.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Kindling AI QuantMark: Exact KL for every quant. Full-vocabulary token divergence against unmodified native-precision teachers.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{page_title}">
+  <meta name="twitter:description" content="Open, deterministic token-level quantization benchmark measuring exact full-vocabulary KL divergence against unmodified native-precision teachers across 10 domains and 32K context.">
+  <meta name="twitter:image" content="https://kindlingai.github.io/quantmark/assets/og-quantmark.png">
+  <meta name="twitter:image:alt" content="Kindling AI QuantMark: Exact KL for every quant. Full-vocabulary token divergence against unmodified native-precision teachers.">
+  <meta name="theme-color" content="#FF6B1A">
   <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -4245,6 +4261,14 @@ def copy_brand_assets(out_dir: Path, assets_src: Path = DEFAULT_ASSETS_SRC, *, p
             svg_txt = fallback_svg
         rc.assert_clean(svg_txt, public=public, where=f"assets/{fname}")
         (dst / fname).write_text(svg_txt, encoding="utf-8")
+    for candidate in (
+        assets_src / "og" / "quantmark.png",
+        assets_src / "og-quantmark.png",
+        Path(__file__).resolve().parent / "assets" / "og-quantmark.png",
+    ):
+        if candidate.is_file():
+            shutil.copy2(candidate, dst / "og-quantmark.png")
+            break
 
 
 def build_leaderboard(
