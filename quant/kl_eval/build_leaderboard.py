@@ -2541,6 +2541,7 @@ _INDEX_HTML_TEMPLATE = r"""<!doctype html>
       padding: 16px 20px; background: var(--surface-2); border-bottom: 1px solid var(--line);
       display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
     }
+    .drawer-head-actions { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
     .drawer-title { font-size: 17px; font-weight: 700; color: var(--white-hot); margin: 0 0 4px; word-break: break-word; }
     .drawer-sub { font-size: 12.5px; color: var(--muted); display: flex; gap: 6px 8px; flex-wrap: wrap; align-items: center; }
     .close-btn {
@@ -2548,6 +2549,25 @@ _INDEX_HTML_TEMPLATE = r"""<!doctype html>
       width: 32px; height: 32px; font-size: 18px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
     }
     .close-btn:hover { border-color: var(--ember); color: var(--amber); }
+    .x-share {
+      display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 9px; border-radius: 7px;
+      border: 1px solid var(--line); background: transparent; color: var(--muted);
+      font-family: var(--font-display); font-size: 11.5px; font-weight: 500; line-height: 1;
+      text-decoration: none; cursor: pointer; white-space: nowrap; flex-shrink: 0;
+      transition: color 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+    }
+    .x-share svg { width: 12px; height: 12px; fill: currentColor; flex-shrink: 0; }
+    .x-share:hover, .x-share:focus-visible {
+      color: var(--paper); border-color: var(--line-ignited); background: rgba(255, 107, 26, 0.08); text-decoration: none;
+    }
+    .x-share.x-quiet { height: 28px; padding: 0 8px; font-size: 11px; }
+    .drawer-head-actions .x-share { height: 32px; }
+    .ms-head-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .receipt-actions { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    @media (max-width: 560px) {
+      .drawer-head-actions .x-share .x-lbl { display: none; }
+      .drawer-head-actions .x-share { width: 32px; padding: 0; justify-content: center; }
+    }
     .drawer-kpis {
       display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;
       padding: 10px 20px; background: var(--surface-0); border-bottom: 1px solid var(--line);
@@ -2608,6 +2628,7 @@ _INDEX_HTML_TEMPLATE = r"""<!doctype html>
     /* Compare Tab */
     .cmp-picker { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
     .cmp-picker select { flex: 1; min-width: 200px; max-width: 100%; }
+    .cmp-picker .x-share { margin-left: auto; }
     .cmp-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
     .receipt-banner { margin-bottom: 12px; display: flex; flex-direction: column; gap: 8px; }
     .cmp-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
@@ -3045,7 +3066,10 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         <h2 class="drawer-title" id="d-title"></h2>
         <div class="drawer-sub" id="d-sub"></div>
       </div>
-      <button class="close-btn" type="button" id="drawer-close" aria-label="Close details">&times;</button>
+      <div class="drawer-head-actions">
+        <a class="x-share" id="d-share-x" href="https://x.com/intent/tweet" target="_blank" rel="noopener noreferrer" title="Share scorecard on X" aria-label="Share scorecard on X"></a>
+        <button class="close-btn" type="button" id="drawer-close" aria-label="Close details">&times;</button>
+      </div>
     </div>
     <div class="drawer-kpis" id="d-kpis"></div>
     <div class="drawer-tabs" role="tablist" aria-label="Quant detail views">
@@ -3192,6 +3216,78 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       const s = String(prov || "");
       for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
       return PROVIDER_PALETTE[h % PROVIDER_PALETTE.length];
+    }
+    const X_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>`;
+    const QM_SITE_FALLBACK = "https://kindlingai.github.io/quantmark/";
+    function shareBaseUrl() {
+      if (window.location.protocol === "http:" || window.location.protocol === "https:") {
+        return window.location.origin + window.location.pathname;
+      }
+      return QM_SITE_FALLBACK;
+    }
+    function xIntentUrl(text, url) {
+      return `https://x.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
+    }
+    function xBtnInner(label) {
+      return `${X_SVG}<span class="x-lbl">${esc(label)}</span>`;
+    }
+    function quantHash(slug, tab, vsSlug) {
+      let h = `#quant=${encodeURIComponent(slug)}`;
+      if (tab && tab !== "domains") h += `&tab=${encodeURIComponent(tab)}`;
+      if (tab === "compare" && vsSlug) h += `&vs=${encodeURIComponent(vsSlug)}`;
+      return h;
+    }
+    function syncDrawerHash() {
+      if (!state.activeSlug) return;
+      const next = quantHash(state.activeSlug, state.drawerTab, state.compareSlug);
+      if (window.location.hash !== next) window.history.replaceState(null, "", next);
+    }
+    function armShareText(arm) {
+      const s = primarySlice(arm);
+      const fam = arm.family_display || arm.family_short || "";
+      const name = arm.display_label || arm.arm;
+      const parts = [];
+      if (s && isNum(s.fidelity_pct)) parts.push(`${Number(s.fidelity_pct).toFixed(2)}% fidelity (KL ${Number(s.macro_all_kl).toFixed(5)})`);
+      const sz = sizeVal(arm);
+      if (sz !== null) parts.push(`${sz.toFixed(1)} GiB ${state.sizeMode === "total" ? "total" : "VRAM"}`);
+      if (isNum(arm.bpw_for_plot)) parts.push(`${Number(arm.bpw_for_plot).toFixed(2)} bpw`);
+      const fr = s && s.is_pareto_optimal === true ? " · Pareto frontier" : "";
+      return `${fam} · ${name} on QuantMark: ${parts.join(" · ")}${fr}.`;
+    }
+    function compareShareText(arm, peer, s, ps, klDeltaPct, wins, total, incomparable, rcpt, forwardDiff, reverseDiff) {
+      const fam = arm.family_display || arm.family_short || "";
+      const aName = arm.display_label || arm.arm;
+      const bName = peer.display_label || peer.arm;
+      if (incomparable) {
+        return `QuantMark side-by-side (${fam}): ${aName} vs ${bName}.`;
+      }
+      const dTxt = klDeltaPct !== null ? `${fmtSignedPct(klDeltaPct)} macro KL` : "";
+      let ciPart = "";
+      if (forwardDiff && Array.isArray(forwardDiff.ci95_rel_pct) && forwardDiff.ci95_rel_pct.length === 2) {
+        ciPart = ` (95% CI [${fmtSignedPct(forwardDiff.ci95_rel_pct[0])}, ${fmtSignedPct(forwardDiff.ci95_rel_pct[1])}])`;
+      } else if (reverseDiff) {
+        const inv = invertRelPctCi(reverseDiff.ci95_rel_pct_raw || reverseDiff.ci95_rel_pct);
+        if (inv) ciPart = ` (95% CI [${fmtSignedPct(inv[0])}, ${fmtSignedPct(inv[1])}])`;
+      }
+      const winPart = total ? `, ${wins}/${total} domains better` : "";
+      const aFid = s && isNum(s.fidelity_pct) ? `${Number(s.fidelity_pct).toFixed(2)}%` : "";
+      const bFid = ps && isNum(ps.fidelity_pct) ? `${Number(ps.fidelity_pct).toFixed(2)}%` : "";
+      const fidNote = (aFid && bFid) ? ` (${aFid} vs ${bFid})` : "";
+      return `QuantMark comparison (${fam}): ${aName} vs ${bName}${fidNote}${dTxt ? ` · ${dTxt}${ciPart}` : ""}${winPart}.`;
+    }
+    function receiptShareText(d, cand, base) {
+      const fam = d.family_display || cand.family_display || "";
+      const ci = Array.isArray(d.ci95_rel_pct) && d.ci95_rel_pct.length === 2
+        ? `95% CI [${fmtSignedPct(d.ci95_rel_pct[0])}, ${fmtSignedPct(d.ci95_rel_pct[1])}]`
+        : "";
+      const delta = isNum(d.delta_rel_pct) ? `${fmtSignedPct(d.delta_rel_pct)} macro KL` : "";
+      const doms = (isNum(d.domains_sig_won) && isNum(d.domains_total)) ? `${d.domains_sig_won}/${d.domains_total} domains sig. won` : "";
+      const bits = [delta, ci, doms].filter(Boolean).join(" · ");
+      return `QuantMark paired receipt (${d.verdict || "COMPARE"}): ${fam} - ${cand.display_label || cand.arm} vs ${base.display_label || base.arm}${bits ? ` · ${bits}` : ""}.`;
+    }
+    function familyShareText(cur, arms, fids) {
+      const range = fids.length ? ` (${Math.min(...fids).toFixed(1)}-${Math.max(...fids).toFixed(1)}% fidelity)` : "";
+      return `${cur.display_name} on QuantMark: ${arms.length} quants scored token-for-token against ${cur.teacher_precision} teacher${range}.`;
     }
     function tierHtml(a) {
       return a.trust_tier === "verified"
@@ -3564,9 +3660,13 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
           <div><dt>Tokens / quant</dt><dd title="${esc(cur.fast_scored_tokens ? "fast_core prefix: " + Number(cur.fast_scored_tokens).toLocaleString() + " tok" : "")}">${esc(tok)}</dd></div>
         </dl>`
         : `<span class="teacher-hint">Evaluations for this model are queued and will appear automatically as they complete.</span>`;
+      const famShareHref = xIntentUrl(familyShareText(cur, arms, fids), `${shareBaseUrl()}#model=${encodeURIComponent(cur.key)}`);
       tEl.innerHTML = `
         <div class="ms-id">
-          <div class="ms-name">${esc(cur.display_name)}${cur.arch_summary ? `<span class="ms-arch">${esc(cur.arch_summary)}</span>` : ""}</div>
+          <div class="ms-head-row">
+            <div class="ms-name">${esc(cur.display_name)}${cur.arch_summary ? `<span class="ms-arch">${esc(cur.arch_summary)}</span>` : ""}</div>
+            ${arms.length ? `<a class="x-share x-quiet" href="${esc(famShareHref)}" target="_blank" rel="noopener noreferrer" title="Share ${esc(cur.display_name)} leaderboard on X" aria-label="Share ${esc(cur.display_name)} leaderboard on X">${xBtnInner("Share")}</a>` : ""}
+          </div>
           <div class="ms-chips">
             <span class="teacher-chip" title="${esc(cur.explainer || "")}">Teacher: ${esc(cur.teacher_repo)} (${esc(cur.teacher_precision)})</span>
             ${covChip}
@@ -4397,7 +4497,10 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
             </dl>
             <div class="receipt-foot">
               <span>Negative delta = candidate is closer to the teacher.</span>
-              <button class="btn" type="button" data-receipt="${i}">Open side-by-side</button>
+              <div class="receipt-actions">
+                <a class="x-share x-quiet" href="${esc(xIntentUrl(receiptShareText(d, cand, base), shareBaseUrl() + quantHash(cand.slug, "compare", base.slug)))}" target="_blank" rel="noopener noreferrer" title="Share this paired comparison on X" aria-label="Share this paired comparison on X">${xBtnInner("Share")}</a>
+                <button class="btn" type="button" data-receipt="${i}">Open side-by-side</button>
+              </div>
             </div>
           </article>`;
       }).join("");
@@ -4433,7 +4536,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       }
       if (!peer && peers.length) peer = [...peers].sort(compareRank)[0];
       state.compareSlug = peer ? peer.slug : null;
-      window.history.replaceState(null, "", `#quant=${encodeURIComponent(slug)}`);
+      syncDrawerHash();
       renderDrawer();
       document.getElementById("backdrop").classList.add("open");
       drawer.classList.add("open");
@@ -4476,6 +4579,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
     }
     function setDrawerTab(tab, focus) {
       state.drawerTab = tab;
+      syncDrawerHash();
       renderDrawer();
       if (focus) {
         const b = document.getElementById(`dtab-${tab}`);
@@ -4487,6 +4591,13 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       if (!arm) return;
       const s = primarySlice(arm);
       document.getElementById("d-title").textContent = arm.display_label || arm.arm;
+      const dx = document.getElementById("d-share-x");
+      if (dx) {
+        dx.href = xIntentUrl(armShareText(arm), shareBaseUrl() + quantHash(arm.slug, "domains"));
+        dx.innerHTML = xBtnInner("Share");
+        dx.title = `Share ${arm.display_label || arm.arm} scorecard on X`;
+        dx.setAttribute("aria-label", `Share ${arm.display_label || arm.arm} scorecard on X`);
+      }
       document.getElementById("d-sub").innerHTML = `
         <span>${esc(arm.family_display)}</span>
         <span>·</span>
@@ -4680,10 +4791,12 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         return;
       }
       const fname = `${arm.slug}.png`;
+      const cardShareHref = xIntentUrl(armShareText(arm), shareBaseUrl() + quantHash(arm.slug, "card"));
       body.innerHTML = `
         <div class="card-preview-bar">
           <span style="font-size:13px;color:var(--muted);">Shareable @2x Retina QuantMark Result Card</span>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <a class="x-share" href="${esc(cardShareHref)}" target="_blank" rel="noopener noreferrer" title="Share scorecard on X (download the @2x PNG to attach)" aria-label="Share scorecard on X">${xBtnInner("Share on X")}</a>
             <a class="btn" href="${esc(arm.card_path)}" target="_blank" rel="noopener">Open PNG</a>
             <a class="btn btn-primary" href="${esc(arm.card_path)}" download="${esc(fname)}">Download PNG</a>
           </div>
@@ -4811,12 +4924,17 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       ];
       const A = { a: arm, s }, B = { a: peer, s: pp };
 
+      const cmpShareHref = xIntentUrl(
+        compareShareText(arm, peer, s, pp, klDeltaPct, wins, total, incomparable, rcpt, forwardDiff, reverseDiff),
+        shareBaseUrl() + quantHash(arm.slug, "compare", peer.slug)
+      );
       body.innerHTML = `
         <div class="cmp-picker">
           <label for="cmp-select" style="font-size:12.5px;color:var(--muted);">Compare against:</label>
           <select class="filter-select" id="cmp-select">
             ${[...peers].sort(compareRank).map(p => `<option value="${esc(p.slug)}" ${p.slug === peer.slug ? "selected" : ""}>${esc(p.display_label || p.arm)} (${esc(p.provider)} · ${esc(memSummary(p))})</option>`).join("")}
           </select>
+          <a class="x-share x-quiet" href="${esc(cmpShareHref)}" target="_blank" rel="noopener noreferrer" title="Share this comparison on X" aria-label="Share this comparison on X">${xBtnInner("Share comparison")}</a>
         </div>
         ${ciBanner}
         <div class="cmp-summary">
@@ -4862,6 +4980,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
 
       document.getElementById("cmp-select").addEventListener("change", (e) => {
         state.compareSlug = e.target.value;
+        syncDrawerHash();
         renderDrawer();
       });
     }
@@ -5140,9 +5259,16 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       }
     }
     function hashParam(name) {
-      const h = window.location.hash || "";
-      const pre = `#${name}=`;
-      return h.startsWith(pre) ? decodeURIComponent(h.slice(pre.length)) : null;
+      const raw = (window.location.hash || "").replace(/^#/, "");
+      if (!raw) return null;
+      const parts = raw.split("&");
+      for (let i = 0; i < parts.length; i++) {
+        const eq = parts[i].indexOf("=");
+        if (eq > 0 && parts[i].slice(0, eq) === name) {
+          return decodeURIComponent(parts[i].slice(eq + 1));
+        }
+      }
+      return null;
     }
     async function boot() {
       wireStaticControls();
@@ -5156,10 +5282,14 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         const hm = hashParam("model");
         if (hm && models.some(m => m.key === hm)) state.model = hm;
         const hq = hashParam("quant");
+        const hTab = hashParam("tab");
+        const hVs = hashParam("vs");
+        const validTabs = ["domains", "reliability", "compare", "card", "appendix"];
+        const openTab = validTabs.includes(hTab) ? hTab : (hVs ? "compare" : "domains");
         const found = hq ? (RAW.arms || []).find(a => a.slug === hq) : null;
         if (found) state.model = found.family_key;
         renderAll();
-        if (found) openDrawer(found.slug, "domains");
+        if (found) openDrawer(found.slug, openTab, hVs || null);
       } catch (err) {
         document.getElementById("table-body").innerHTML =
           `<tr><td colspan="9"><div class="empty-state"><h3>Failed to load leaderboard data</h3><div>${esc(err)}</div></div></td></tr>`;
