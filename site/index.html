@@ -504,6 +504,70 @@
     th.sticky-col { z-index: 2; }
     tbody tr:hover td.sticky-col, tbody tr:focus-visible td.sticky-col { background: var(--hover-row); }
 
+    /* Visual Fidelity Tier Bands (S / A / B / C / D) */
+    .tier-key {
+      display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px;
+      padding: 8px 14px; background: var(--surface-2); border-bottom: 1px solid var(--line);
+      font-size: 11px; color: var(--muted);
+    }
+    .tier-key-title { font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--paper); font-size: 10.5px; }
+    .tier-key-item { display: inline-flex; align-items: center; gap: 5px; font-family: var(--font-mono); white-space: nowrap; }
+    .tier-key-dot { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+    .tier-rail-th { width: 32px; min-width: 32px; max-width: 32px; padding: 9px 2px !important; text-align: center !important; }
+    tbody td.tier-rail {
+      width: 32px; min-width: 32px; max-width: 32px; padding: 14px 0; text-align: center;
+      vertical-align: top; cursor: default; border-right: 1px solid var(--line);
+      border-left: 3px solid var(--tier-fg, var(--line-strong));
+      background: var(--tier-rail-bg, var(--surface-2)) !important;
+      position: relative;
+    }
+    .tier-rail-lbl {
+      position: sticky; top: 82px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      writing-mode: vertical-rl; transform: rotate(180deg);
+      font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: 0.08em;
+      text-transform: uppercase; color: var(--tier-fg, var(--muted));
+      white-space: nowrap; user-select: none; padding: 4px 0;
+    }
+    .tier-rail-lbl .tier-range-tag { font-weight: 500; opacity: 0.72; font-size: 9px; letter-spacing: 0.04em; }
+    .tier-rail-mini {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 20px; height: 20px; border-radius: 5px;
+      font-family: var(--font-mono); font-size: 10.5px; font-weight: 700;
+      color: var(--tier-fg, var(--muted));
+      background: var(--tier-pill-bg, transparent);
+      border: 1px solid var(--tier-border, var(--line));
+    }
+    tbody tr.tier-s { --tier-fg: #6EE7A0; --tier-row-bg: #141D18; --tier-rail-bg: #16261E; --tier-border: rgba(110, 231, 160, 0.36); --tier-pill-bg: rgba(110, 231, 160, 0.12); }
+    tbody tr.tier-a { --tier-fg: #FFC24A; --tier-row-bg: #1D1A12; --tier-rail-bg: #272115; --tier-border: rgba(255, 194, 74, 0.36); --tier-pill-bg: rgba(255, 194, 74, 0.12); }
+    tbody tr.tier-b { --tier-fg: #FF8542; --tier-row-bg: #1E1612; --tier-rail-bg: #291C15; --tier-border: rgba(255, 133, 66, 0.36); --tier-pill-bg: rgba(255, 133, 66, 0.12); }
+    tbody tr.tier-c { --tier-fg: #8FB3C9; --tier-row-bg: #141A20; --tier-rail-bg: #18232D; --tier-border: rgba(143, 179, 201, 0.34); --tier-pill-bg: rgba(143, 179, 201, 0.12); }
+    tbody tr.tier-d { --tier-fg: #F87171; --tier-row-bg: #201516; --tier-rail-bg: #2A191A; --tier-border: rgba(248, 113, 113, 0.36); --tier-pill-bg: rgba(248, 113, 113, 0.12); }
+    tbody tr.tier-u { --tier-fg: #8A8175; --tier-row-bg: var(--surface-1); --tier-rail-bg: var(--surface-2); --tier-border: var(--line-strong); --tier-pill-bg: rgba(138, 129, 117, 0.10); }
+    tbody tr.tier-row { background: var(--tier-row-bg); }
+    tbody tr.tier-row td.sticky-col { background: var(--tier-row-bg); left: 32px; }
+    thead th.sticky-col { left: 32px; }
+    tbody tr.tier-row:hover, tbody tr.tier-row:focus-visible,
+    tbody tr.tier-row:hover td.sticky-col, tbody tr.tier-row:focus-visible td.sticky-col { background: var(--hover-row); }
+    tbody tr.tier-start td { border-top: 2px solid var(--tier-border); }
+    tbody tr.tier-start:first-child td { border-top: 0; }
+    .m-tier-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 6px 11px; border-radius: 8px; margin-top: 6px;
+      font-family: var(--font-mono); font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
+      color: var(--tier-fg); background: var(--tier-rail-bg); border: 1px solid var(--tier-border);
+      border-left: 3px solid var(--tier-fg);
+    }
+    .m-tier-head:first-child { margin-top: 0; }
+    .m-tier-head .m-tier-rng { font-weight: 500; opacity: 0.85; text-transform: none; letter-spacing: 0.02em; }
+    .m-tier-head.tier-s, .m-card.tier-s { --tier-fg: #6EE7A0; --tier-row-bg: #141D18; --tier-rail-bg: #16261E; --tier-border: rgba(110, 231, 160, 0.34); }
+    .m-tier-head.tier-a, .m-card.tier-a { --tier-fg: #FFC24A; --tier-row-bg: #1D1A12; --tier-rail-bg: #272115; --tier-border: rgba(255, 194, 74, 0.34); }
+    .m-tier-head.tier-b, .m-card.tier-b { --tier-fg: #FF8542; --tier-row-bg: #1E1612; --tier-rail-bg: #291C15; --tier-border: rgba(255, 133, 66, 0.34); }
+    .m-tier-head.tier-c, .m-card.tier-c { --tier-fg: #8FB3C9; --tier-row-bg: #141A20; --tier-rail-bg: #18232D; --tier-border: rgba(143, 179, 201, 0.32); }
+    .m-tier-head.tier-d, .m-card.tier-d { --tier-fg: #F87171; --tier-row-bg: #201516; --tier-rail-bg: #2A191A; --tier-border: rgba(248, 113, 113, 0.34); }
+    .m-tier-head.tier-u, .m-card.tier-u { --tier-fg: #8A8175; --tier-row-bg: var(--surface-2); --tier-rail-bg: var(--surface-2); --tier-border: var(--line-strong); }
+    .m-card.tier-card { background: var(--tier-row-bg); border-left: 3px solid var(--tier-fg); }
+
     .q-cell { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 330px; }
     .rank-num { font-family: var(--font-mono); font-size: 12px; font-weight: 700; color: var(--muted); width: 26px; text-align: center; flex-shrink: 0; }
     tr.top-1 .rank-num { color: var(--amber); }
@@ -1110,11 +1174,20 @@
 
       <!-- 4. Desktop Table + Mobile Score Cards -->
       <section class="table-shell" id="table-shell" aria-label="Quantization leaderboard">
+        <div class="tier-key" aria-label="Fidelity tier legend">
+          <span class="tier-key-title">Fidelity Tiers</span>
+          <span class="tier-key-item"><span class="tier-key-dot" style="background:#6EE7A0"></span><strong style="color:#6EE7A0">S</strong> Near-Lossless &ge;97%</span>
+          <span class="tier-key-item"><span class="tier-key-dot" style="background:#FFC24A"></span><strong style="color:#FFC24A">A</strong> High 95-97%</span>
+          <span class="tier-key-item"><span class="tier-key-dot" style="background:#FF8542"></span><strong style="color:#FF8542">B</strong> Balanced 92-95%</span>
+          <span class="tier-key-item"><span class="tier-key-dot" style="background:#8FB3C9"></span><strong style="color:#8FB3C9">C</strong> Compact 88-92%</span>
+          <span class="tier-key-item"><span class="tier-key-dot" style="background:#F87171"></span><strong style="color:#F87171">D</strong> Extreme &lt;88%</span>
+        </div>
         <div class="table-scroll">
           <table id="lb-table">
             <caption class="sr-only">Quants for the selected base model. Activate a row to open its 10-domain breakdown, reliability diagnostics, side-by-side compare, and PNG card.</caption>
             <thead>
               <tr>
+                <th class="tier-rail-th" scope="col" title="Fidelity tier band">Tier</th>
                 <th class="sortable sticky-col" data-sort="name" aria-sort="none"><button class="th-btn" type="button">Quant / Provider<span class="arrow"></span></button></th>
                 <th class="sortable right" data-sort="size" aria-sort="none"><button class="th-btn" type="button" title="GPU VRAM (or Total VRAM + System RAM, per the size toggle) and effective bits per weight"><span id="size-th-label">GPU VRAM / BPW</span><span class="arrow"></span></button></th>
                 <th class="sortable right sort-active" data-sort="kl" aria-sort="ascending"><button class="th-btn" type="button" title="Fidelity % = 100 * exp(-macro KL) across all 10 domains">Fidelity / KL<span class="arrow"></span></button></th>
@@ -2182,19 +2255,44 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         const msg = allModelCount === 0
           ? "Evaluations for this model are queued in the 24/7 run pipeline and will appear automatically as they complete."
           : "No quants match your current size or filter criteria. Try raising the hardware size preset or clearing filters.";
-        body.innerHTML = `<tr><td colspan="9"><div class="empty-state"><h3>No matching quants</h3><div>${esc(msg)}</div></div></td></tr>`;
+        body.innerHTML = `<tr><td colspan="10"><div class="empty-state"><h3>No matching quants</h3><div>${esc(msg)}</div></div></td></tr>`;
         mCards.innerHTML = `<div class="empty-state"><h3>No matching quants</h3><div>${esc(msg)}</div></div>`;
         foot.innerHTML = `<span>0 shown (${allModelCount} total for this model)</span>`;
         return;
       }
 
+      const fidelityTier = (arm) => {
+        const sl = primarySlice(arm);
+        const f = sl && isNum(sl.fidelity_pct) ? Number(sl.fidelity_pct) : null;
+        if (f === null) return { id: "u", code: "-", name: "Unscored", short: "-", range: "n/a" };
+        if (f >= 97.0) return { id: "s", code: "S", name: "Near-Lossless", short: "Lossless", range: ">=97%" };
+        if (f >= 95.0) return { id: "a", code: "A", name: "High Fidelity", short: "High", range: "95-97%" };
+        if (f >= 92.0) return { id: "b", code: "B", name: "Balanced", short: "Balanced", range: "92-95%" };
+        if (f >= 88.0) return { id: "c", code: "C", name: "Compact", short: "Compact", range: "88-92%" };
+        return { id: "d", code: "D", name: "Extreme", short: "Extreme", range: "<88%" };
+      };
       const visible = state.showAll ? rows : rows.slice(0, DEFAULT_TOP_N);
+      const tiers = visible.map(fidelityTier);
+      const groupByTier = state.sortKey === "kl";
+      const runInfo = visible.map(() => ({ start: false, span: 1 }));
+      if (groupByTier) {
+        let i = 0;
+        while (i < tiers.length) {
+          let j = i + 1;
+          while (j < tiers.length && tiers[j].id === tiers[i].id) j += 1;
+          runInfo[i] = { start: true, span: j - i };
+          i = j;
+        }
+      }
       const maxCvar = Math.max(0, ...rows.map(a => metricVal(a, "cvar") ?? 0));
       body.innerHTML = visible.map((a, idx) => {
         const s = primarySlice(a);
+        const t = tiers[idx];
+        const ri = runInfo[idx];
         const { size, bpw, memSub, memTip } = sizeStrings(a);
         const scCls = s ? fmtScoreClass(s.macro_all_kl) : "";
         const topCls = idx === 0 ? "top-1" : (idx === 1 ? "top-2" : (idx === 2 ? "top-3" : ""));
+        const rowCls = `${topCls} tier-row tier-${t.id}${groupByTier && ri.start ? " tier-start" : ""}`.trim();
         const cvar = metricVal(a, "cvar");
         const cvarHtml = cvar === null
           ? '<span class="cell-na">-</span>'
@@ -2202,8 +2300,22 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         const cardBtn = a.card_path
           ? `<button class="card-btn" type="button" data-card-slug="${esc(a.slug)}" aria-label="PNG card for ${esc(a.display_label || a.arm)}">Card</button>`
           : "";
+        let railCell = "";
+        if (groupByTier) {
+          if (ri.start) {
+            const lbl = ri.span >= 3
+              ? `<span class="tier-rail-lbl">${esc(t.code)} · ${esc(t.name)} <span class="tier-range-tag">${esc(t.range)}</span></span>`
+              : (ri.span === 2
+                ? `<span class="tier-rail-lbl">${esc(t.code)} · ${esc(t.short)}</span>`
+                : `<span class="tier-rail-mini">${esc(t.code)}</span>`);
+            railCell = `<td class="tier-rail tier-${t.id}" rowspan="${ri.span}" title="Tier ${esc(t.code)}: ${esc(t.name)} (${esc(t.range)} fidelity) - ${ri.span} quant${ri.span === 1 ? "" : "s"}">${lbl}</td>`;
+          }
+        } else {
+          railCell = `<td class="tier-rail tier-${t.id}" title="Tier ${esc(t.code)}: ${esc(t.name)} (${esc(t.range)} fidelity)"><span class="tier-rail-mini">${esc(t.code)}</span></td>`;
+        }
         return `
-          <tr class="${topCls}" data-slug="${esc(a.slug)}" tabindex="0">
+          <tr class="${rowCls}" data-slug="${esc(a.slug)}" tabindex="0">
+            ${railCell}
             <td class="sticky-col">
               <div class="q-cell">
                 <span class="rank-num">${idx + 1}</span>
@@ -2244,13 +2356,18 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
 
       mCards.innerHTML = visible.map((a, idx) => {
         const s = primarySlice(a);
+        const t = tiers[idx];
+        const ri = runInfo[idx];
         const { size, bpwShort, memSubShort, memTip } = sizeStrings(a);
         const scCls = s ? fmtScoreClass(s.macro_all_kl) : "";
         const topCls = idx === 0 ? "top-1" : (idx === 1 ? "top-2" : (idx === 2 ? "top-3" : ""));
         const st = s ? (s.benchmax_status || "N/A") : "N/A";
         const bmTxt = s && isNum(s.benchmax_ratio) ? `${esc(st)} ${Number(s.benchmax_ratio).toFixed(2)}×` : esc(st);
-        return `
-          <article class="m-card ${topCls}" data-slug="${esc(a.slug)}" tabindex="0" aria-label="Inspect ${esc(a.display_label || a.arm)}">
+        const mHead = (groupByTier && ri.start)
+          ? `<div class="m-tier-head tier-${t.id}"><span>Tier ${esc(t.code)} · ${esc(t.name)}</span><span class="m-tier-rng">${esc(t.range)} fidelity · ${ri.span}</span></div>`
+          : "";
+        return `${mHead}
+          <article class="m-card tier-card tier-${t.id} ${topCls}" data-slug="${esc(a.slug)}" tabindex="0" aria-label="Inspect ${esc(a.display_label || a.arm)}">
             <div class="m-card-head">
               <div class="m-card-id">
                 <span class="m-rank">${idx + 1}</span>
@@ -2288,7 +2405,10 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       }).join("");
 
       const bindActivate = (el, slug) => {
-        el.addEventListener("click", () => openDrawer(slug, "domains"));
+        el.addEventListener("click", (e) => {
+          if (e.target && e.target.closest && e.target.closest(".tier-rail")) return;
+          openDrawer(slug, "domains");
+        });
         el.addEventListener("keydown", (e) => {
           if (e.target !== el) return;
           if (e.key === "Enter" || e.key === " ") {
