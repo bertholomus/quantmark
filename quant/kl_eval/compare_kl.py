@@ -569,23 +569,27 @@ def _apply_holm_bonferroni(
 # ---------------------------------------------------------------------------
 
 
-def _benchmax_strata(domains, slices, public, private):
-    """Disjoint domain/length cells, each with estimable variance in both tiers."""
+def _benchmax_strata(domains, slices, public, private, *, min_rows_per_tier: int = 2):
+    """Disjoint domain/length cells, each with at least `min_rows_per_tier` rows in both tiers."""
     labels = [(d, _length_band(slices[i] if slices else None)) for i, d in enumerate(domains)]
     valid, excluded = [], {}
     for domain, band in sorted(set(labels)):
         mask = np.array([label == (domain, band) for label in labels])
         pm, vm = mask & public, mask & private
-        if min(pm.sum(), vm.sum()) >= 2:
+        if min(int(pm.sum()), int(vm.sum())) >= min_rows_per_tier:
             valid.append((domain, band, pm, vm))
         elif pm.any() or vm.any():
             excluded[f"{domain}:{band}"] = {"public_rows": int(pm.sum()), "private_rows": int(vm.sum())}
     return valid, excluded
 
 
-def _insufficient_strata(excluded):
-    return {"status": "INSUFFICIENT", "reason": "No shared domain/length stratum with two rows per tier.",
-            "excluded_strata": excluded, "by_stratum": {}}
+def _insufficient_strata(excluded, *, min_rows_per_tier: int = 2):
+    return {
+        "status": "INSUFFICIENT",
+        "reason": f"No shared domain/length stratum with at least {min_rows_per_tier} rows per tier.",
+        "excluded_strata": excluded,
+        "by_stratum": {},
+    }
 
 
 def analyze_single_quant_benchmax(
@@ -600,12 +604,16 @@ def analyze_single_quant_benchmax(
     rel_threshold_pct: float = 15.0,
     abs_threshold: float | None = None,
     domain_rel_threshold_pct: float = 35.0,
+    min_rows_per_tier: int = 5,
+    domain_holm_alpha: float = 0.01,
 ) -> dict[str, Any]:
     """Single-quant Public vs. Private Gap ('Benchmax Alarm') across shared domains.
 
     Stratifies by `(domain, length_band)` when `row_slices` is supplied so 32K rows do not mix
-    with 2K standard rows, scales the default absolute threshold to baseline KL, and quarantines
-    `calib_trap` rows while reporting `calib_trap_ratio`.
+    with 2K standard rows, skips small-sample strata with fewer than `min_rows_per_tier` rows per
+    tier (default 5) so n=2 noise cannot fire false flags, uses Welch t + Holm-Bonferroni FWER
+    correction for per-domain flagging and IVW Satterthwaite significance for macro gating, and
+    quarantines `calib_trap` rows while reporting `calib_trap_ratio`.
     """
     if row_tiers is None:
         return {"status": "UNAVAILABLE", "reason": "row_tiers not provided (requires public and private_vault tiers)."}
@@ -636,10 +644,12 @@ def analyze_single_quant_benchmax(
         if trap_kl > _ZERO_BASE_EPS:
             calib_trap_ratio = float(ref_kl / trap_kl)
 
-    # Prefer homogeneous std_2k rows per domain when both std_2k and long_32k exist
-    strata, excluded = _benchmax_strata(row_domains, row_slices, pub_mask, priv_mask)
+    eff_min_rows = max(2, int(min_rows_per_tier))
+    strata, excluded = _benchmax_strata(
+        row_domains, row_slices, pub_mask, priv_mask, min_rows_per_tier=eff_min_rows
+    )
     if not strata:
-        return _insufficient_strata(excluded)
+        return _insufficient_strata(excluded, min_rows_per_tier=eff_min_rows)
     shared_domains = sorted({d for d, *_ in strata})
 
     boot_pub_macro = np.zeros(n_boot, dtype=np.float64)
@@ -649,22 +659,22 @@ def analyze_single_quant_benchmax(
     by_domain_gap: dict[str, dict[str, Any]] = {}
     flagged_domains: list[str] = []
 
-    # First pass for domain means + log-ratio Welch stats
-    dom_data: list[tuple[str, np.ndarray, np.ndarray, np.ndarray, np.ndarray]] = []
+    # First pass for domain means + log-ratio Welch t statistics
+    dom_data: list[dict[str, Any]] = []
     ivw_num = 0.0
     ivw_den = 0.0
     ivw_satt_den = 0.0
-    stratum_ps: list[float] = []
 
     for domain, band, pm, vm in strata:
         dom = domain if band == "std_2k" else f"{domain}:{band}"
         pv, pw = vals[pm], w[pm]
         vv, vw = vals[vm], w[vm]
-        dom_data.append((dom, pv, pw, vv, vw))
-        obs_pub_macro += float((pv * pw).sum() / pw.sum())
-        obs_priv_macro += float((vv * vw).sum() / vw.sum())
+        p_mean = float((pv * pw).sum() / pw.sum())
+        v_mean = float((vv * vw).sum() / vw.sum())
+        obs_pub_macro += p_mean
+        obs_priv_macro += v_mean
 
-        # Log-ratio Welch contrast per domain
+        # Log-ratio Welch two-sample contrast per stratum
         ly_p = np.log(pv + _LOG_RATIO_EPS)
         ly_v = np.log(vv + _LOG_RATIO_EPS)
         d_s = float(ly_v.mean() - ly_p.mean())
@@ -672,26 +682,55 @@ def analyze_single_quant_benchmax(
         s2_v = float(ly_v.var(ddof=1)) if len(ly_v) > 1 else 0.0
         v_s = (s2_p / len(ly_p)) + (s2_v / len(ly_v))
         if len(ly_p) > 1 and len(ly_v) > 1 and (s2_p > 0.0 or s2_v > 0.0):
-            nu_s = (v_s * v_s) / (((s2_p / len(ly_p)) ** 2) / (len(ly_p) - 1) + ((s2_v / len(ly_v)) ** 2) / (len(ly_v) - 1))
+            nu_s = (v_s * v_s) / (
+                ((s2_p / len(ly_p)) ** 2) / (len(ly_p) - 1)
+                + ((s2_v / len(ly_v)) ** 2) / (len(ly_v) - 1)
+            )
         else:
             nu_s = max(1.0, float(len(ly_p) + len(ly_v) - 2))
         v_eff = max(v_s, _VAR_FLOOR)
         t_s = d_s / math.sqrt(v_eff)
-        stratum_ps.append(_student_t_sf(t_s, nu_s))
+        p_s = _student_t_sf(t_s, nu_s)
         wt_s = 1.0 / v_eff
         ivw_num += wt_s * d_s
         ivw_den += wt_s
         ivw_satt_den += (wt_s * wt_s) / max(1.0, nu_s)
 
-    k = float(len(strata))
+        dom_data.append(
+            {
+                "dom": dom,
+                "pv": pv,
+                "pw": pw,
+                "vv": vv,
+                "vw": vw,
+                "p_mean": p_mean,
+                "v_mean": v_mean,
+                "t_stat": float(t_s),
+                "df": float(nu_s),
+                "p_value": float(p_s),
+                "p_holm": 1.0,
+            }
+        )
+
+    # Holm-Bonferroni step-down across all eligible strata (FWER control)
+    k_strata = len(dom_data)
+    sorted_idx = sorted(range(k_strata), key=lambda i: (dom_data[i]["p_value"], dom_data[i]["dom"]))
+    p_holm_running = 0.0
+    for rank, idx in enumerate(sorted_idx):
+        p_holm_running = max(p_holm_running, min(1.0, (k_strata - rank) * dom_data[idx]["p_value"]))
+        dom_data[idx]["p_holm"] = float(p_holm_running)
+
+    k = float(k_strata)
     obs_pub_macro /= k
     obs_priv_macro /= k
     eff_abs_threshold = float(abs_threshold) if abs_threshold is not None else max(0.0005, 0.05 * obs_pub_macro)
 
-    for i, (dom, pv, pw, vv, vw) in enumerate(dom_data):
+    for i, item in enumerate(dom_data):
+        dom = item["dom"]
+        pv, pw, vv, vw = item["pv"], item["pw"], item["vv"], item["vw"]
         p_sum, v_sum = pv * pw, vv * vw
-        p_mean = float(p_sum.sum() / pw.sum())
-        v_mean = float(v_sum.sum() / vw.sum())
+        p_mean = item["p_mean"]
+        v_mean = item["v_mean"]
         gap_abs = v_mean - p_mean
         gap_rel = (100.0 * gap_abs / p_mean) if p_mean > 0 else None
         ratio = (v_mean / p_mean) if p_mean > 0 else None
@@ -707,7 +746,11 @@ def analyze_single_quant_benchmax(
         bgap = bv - bp
         a_lo, a_hi = np.quantile(bgap, [0.025, 0.975])
         rel_ci = np.quantile(100 * bgap / bp, [.025, .975]).tolist() if np.all(bp > 0) else None
-        dom_flagged = bool(a_lo > eff_abs_threshold and (gap_rel is None or gap_rel >= domain_rel_threshold_pct))
+        dom_flagged = bool(
+            item["p_holm"] < domain_holm_alpha
+            and gap_abs > eff_abs_threshold
+            and (gap_rel is None or gap_rel >= domain_rel_threshold_pct)
+        )
         if dom_flagged:
             flagged_domains.append(dom)
         by_domain_gap[dom] = {
@@ -720,6 +763,10 @@ def analyze_single_quant_benchmax(
             "private_to_public_ratio": ratio,
             "ci95_abs": [float(a_lo), float(a_hi)],
             "ci95_rel_pct": rel_ci,
+            "t_stat": item["t_stat"],
+            "df": item["df"],
+            "p_value": item["p_value"],
+            "p_holm": item["p_holm"],
             "ratio_undefined": ratio is None,
             "flagged": dom_flagged,
         }
@@ -741,17 +788,29 @@ def analyze_single_quant_benchmax(
 
     log_ratio = float(ivw_num / ivw_den) if ivw_den > 0.0 else 0.0
     z_score = float(log_ratio * math.sqrt(ivw_den)) if ivw_den > 0.0 else 0.0
-    max_stratum_p = float(min(1.0, len(stratum_ps) * min(stratum_ps))) if stratum_ps else 1.0
+    df_eff = float((ivw_den * ivw_den) / ivw_satt_den) if ivw_satt_den > 0.0 else float(k_strata)
+    p_ivw = float(_student_t_sf(z_score, df_eff)) if ivw_den > 0.0 else 1.0
+    max_stratum_p = float(min(1.0, k_strata * min(item["p_value"] for item in dom_data))) if dom_data else 1.0
 
-    if (m_alo > eff_abs_threshold and (obs_gap_rel is None or obs_gap_rel >= rel_threshold_pct)) or len(flagged_domains) >= 2:
+    if (
+        p_ivw < 0.005
+        and m_alo > eff_abs_threshold
+        and (obs_gap_rel is None or obs_gap_rel >= rel_threshold_pct)
+    ) or len(flagged_domains) >= 2:
         status = "ALARM"
-    elif (m_alo > 0 and (obs_gap_rel is None or obs_gap_rel >= .5 * rel_threshold_pct)) or flagged_domains:
+    elif (
+        p_ivw < 0.01
+        and m_alo > 0
+        and (obs_gap_rel is None or obs_gap_rel >= 0.5 * rel_threshold_pct)
+    ) or flagged_domains:
         status = "WATCH"
     else:
         status = "OK"
     relative = "ratio undefined (zero public KL)" if obs_ratio is None else f"{obs_gap_rel:+.2f}%"
-    reason = (f"Private vs public macro KL gap {obs_gap_abs:+.5f} nats ({relative}); "
-              f"95% absolute CI [{m_alo:+.5f}, {m_ahi:+.5f}]")
+    reason = (
+        f"Private vs public macro KL gap {obs_gap_abs:+.5f} nats ({relative}); "
+        f"Welch IVW p={p_ivw:.3f}, 95% absolute CI [{m_alo:+.5f}, {m_ahi:+.5f}]"
+    )
     return {
         "status": status,
         "reason": reason,
@@ -765,6 +824,8 @@ def analyze_single_quant_benchmax(
         "private_to_public_ratio": obs_ratio,
         "log_ratio": log_ratio,
         "z_score": z_score,
+        "df_eff": df_eff,
+        "p_ivw": p_ivw,
         "max_stratum_p": max_stratum_p,
         "calib_trap_ratio": calib_trap_ratio,
         "ci95_abs": [float(m_alo), float(m_ahi)],
@@ -776,6 +837,8 @@ def analyze_single_quant_benchmax(
             "rel_threshold_pct": rel_threshold_pct,
             "abs_threshold": eff_abs_threshold,
             "domain_rel_threshold_pct": domain_rel_threshold_pct,
+            "min_rows_per_tier": eff_min_rows,
+            "domain_holm_alpha": domain_holm_alpha,
         },
         "by_domain_gap": by_domain_gap,
     }
@@ -796,6 +859,7 @@ def analyze_paired_benchmax(
     single_rel_threshold_pct: float = 15.0,
     single_abs_threshold: float = 0.005,
     max_stratum_rel_threshold_pct: float = 8.0,
+    min_rows_per_tier: int | None = None,
 ) -> dict[str, Any]:
     """Slice-Stratified Inverse-Variance Weighted (IVW) Log-Ratio + Max-Stratum Holm Benchmax Alarm.
 
@@ -803,7 +867,8 @@ def analyze_paired_benchmax(
     yielding:
       - Exact scale-invariance across 10x KL magnitudes (2-bit vs 8-bit quants)
       - Exact antisymmetry when swapping baseline and candidate
-      - Disjoint shared (domain, length) strata with at least two rows per tier
+      - Disjoint shared (domain, length) strata with small-sample protection (excludes n<5 cells
+        when >=5 strata exist so df=1 variance collapse cannot hijack IVW weights)
       - IVW meta-combination + Satterthwaite df + Cochran's Q + Max-Stratum Holm targeted cheat test
       - Zero single-quant OOD cliff false alarms (handles arbitrary DIY private vaults cleanly)
     """
@@ -828,9 +893,25 @@ def analyze_paired_benchmax(
             "reason": "Requires both 'public' and 'private_vault' tiers to evaluate Public vs. Private Benchmax Alarm.",
         }
 
-    strata, excluded = _benchmax_strata(row_domains, row_slices, pub_mask, priv_mask)
+    if min_rows_per_tier is not None:
+        eff_min_rows = max(2, int(min_rows_per_tier))
+        strata, excluded = _benchmax_strata(
+            row_domains, row_slices, pub_mask, priv_mask, min_rows_per_tier=eff_min_rows
+        )
+    else:
+        strata_5, excluded_5 = _benchmax_strata(
+            row_domains, row_slices, pub_mask, priv_mask, min_rows_per_tier=5
+        )
+        if strata_5:
+            eff_min_rows = 5
+            strata, excluded = strata_5, excluded_5
+        else:
+            eff_min_rows = 2
+            strata, excluded = _benchmax_strata(
+                row_domains, row_slices, pub_mask, priv_mask, min_rows_per_tier=2
+            )
     if not strata:
-        return _insufficient_strata(excluded)
+        return _insufficient_strata(excluded, min_rows_per_tier=eff_min_rows)
     shared_domains = sorted({d for d, *_ in strata})
     y = np.log(cand + _LOG_RATIO_EPS) - np.log(base + _LOG_RATIO_EPS)
 
@@ -1035,6 +1116,7 @@ def analyze_paired_benchmax(
             "did_rel_threshold_pct": did_rel_threshold_pct,
             "did_abs_threshold": did_abs_threshold,
             "max_stratum_rel_threshold_pct": max_stratum_rel_threshold_pct,
+            "min_rows_per_tier": eff_min_rows,
         },
         "by_stratum": by_stratum,
         "by_domain_did": by_domain_did,

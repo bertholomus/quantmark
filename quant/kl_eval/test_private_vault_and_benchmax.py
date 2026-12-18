@@ -687,3 +687,277 @@ def test_regression_bootstrap_resolution():
     result = compare_paired_rows(baseline_row_kl=[.1]*10, candidate_row_kl=[.2]*10, row_domains=["code"]*10, n_boot=10)
     assert result["verdict"] == "INCONCLUSIVE"
     json.dumps(compare_paired_rows(baseline_row_kl=[.1], candidate_row_kl=[.2], row_domains=["code"]), allow_nan=False)
+
+
+def test_single_quant_n2_harder_private_docs_does_not_false_alarm() -> None:
+    """Regression test: n=2 harder private docs (long_32k) must NOT false-alarm, while real overfitting still triggers ALARM."""
+    rng = np.random.default_rng(20261218)
+    doms: list[str] = []
+    tiers: list[str] = []
+    slices: list[str] = []
+    honest_kl: list[float] = []
+    overfit_kl: list[float] = []
+    targeted_kl: list[float] = []
+    toks: list[int] = []
+
+    for dom in DOMAINS:
+        for tier in ("public", "private_vault"):
+            for _ in range(21):
+                doms.append(dom)
+                tiers.append(tier)
+                slices.append("fast_core")
+                base_val = 0.035 + float(rng.normal(0.0, 0.002))
+                honest_kl.append(base_val)
+                # Genuine global benchmaxing: -20% on public, +25% on private
+                overfit_kl.append(base_val * (0.80 if tier == "public" else 1.25))
+                # Genuine targeted benchmaxing on two domains (code + prose)
+                if dom in ("code", "prose") and tier == "private_vault":
+                    targeted_kl.append(base_val * 1.55)
+                else:
+                    targeted_kl.append(base_val)
+                toks.append(1600)
+
+    # Add 2v2 long_32k strata where canary_legal private docs are naturally +50% harder with tight variance
+    for dom in ("canary_legal", "code", "realmark_sessions"):
+        for tier in ("public", "private_vault"):
+            for j in range(2):
+                doms.append(dom)
+                tiers.append(tier)
+                slices.append("long_32k")
+                mult = 1.50 if (dom == "canary_legal" and tier == "private_vault") else 1.0
+                val = 0.040 * mult + 0.0001 * j
+                honest_kl.append(val)
+                overfit_kl.append(val * (0.80 if tier == "public" else 1.25))
+                targeted_kl.append(val)
+                toks.append(28000)
+
+    res_honest = analyze_single_quant_benchmax(
+        row_kl=np.array(honest_kl),
+        row_domains=doms,
+        row_tiers=tiers,
+        row_tokens=np.array(toks),
+        row_slices=slices,
+        n_boot=1000,
+    )
+    assert res_honest["status"] == "OK"
+    assert res_honest["flagged_domains"] == []
+    assert "canary_legal:long_32k" in res_honest["excluded_strata"]
+
+    res_overfit = analyze_single_quant_benchmax(
+        row_kl=np.array(overfit_kl),
+        row_domains=doms,
+        row_tiers=tiers,
+        row_tokens=np.array(toks),
+        row_slices=slices,
+        n_boot=1000,
+    )
+    assert res_overfit["status"] == "ALARM"
+
+    res_targeted = analyze_single_quant_benchmax(
+        row_kl=np.array(targeted_kl),
+        row_domains=doms,
+        row_tiers=tiers,
+        row_tokens=np.array(toks),
+        row_slices=slices,
+        n_boot=1000,
+    )
+    assert res_targeted["status"] == "ALARM"
+    assert {"code", "prose"}.issubset(set(res_targeted["flagged_domains"]))
+
+
+def test_paired_did_excludes_n2_variance_collapse_when_std2k_exists() -> None:
+    """n=2 long_32k cells with tiny accidental variance must not hijack IVW weights over 21v21 std_2k strata."""
+    rng = np.random.default_rng(777)
+    doms: list[str] = []
+    tiers: list[str] = []
+    slices: list[str] = []
+    base: list[float] = []
+    cand_clean: list[float] = []
+    cand_cheat: list[float] = []
+    toks: list[int] = []
+
+    for dom in DOMAINS:
+        for tier in ("public", "private_vault"):
+            for _ in range(21):
+                doms.append(dom)
+                tiers.append(tier)
+                slices.append("fast_core")
+                b = 0.03 + float(rng.normal(0.0, 0.002))
+                base.append(b)
+                cand_clean.append(b * (1.50 + float(rng.normal(0.0, 0.04))))
+                cand_cheat.append(b * ((1.40 if tier == "public" else 1.50) + float(rng.normal(0.0, 0.015))))
+                toks.append(1600)
+
+    # Inject a 2v2 long_32k cell with nearly zero within-tier variance and +25% jump
+    for tier in ("public", "private_vault"):
+        for j in range(2):
+            doms.append("realmark_sessions")
+            tiers.append(tier)
+            slices.append("long_32k")
+            b = 0.02 + 1e-5 * j
+            base.append(b)
+            cand_clean.append(b * (1.875 if tier == "private_vault" else 1.50) + 1e-6 * j)
+            cand_cheat.append(b * (1.875 if tier == "private_vault" else 1.50) + 1e-6 * j)
+            toks.append(28000)
+
+    res_clean = analyze_paired_benchmax(
+        baseline_row_kl=np.array(base),
+        candidate_row_kl=np.array(cand_clean),
+        row_domains=doms,
+        row_tiers=tiers,
+        row_tokens=np.array(toks),
+        row_slices=slices,
+    )
+    assert res_clean["status"] == "OK"
+    assert "realmark_sessions:long_32k" in res_clean["excluded_strata"]
+
+    res_cheat = analyze_paired_benchmax(
+        baseline_row_kl=np.array(base),
+        candidate_row_kl=np.array(cand_cheat),
+        row_domains=doms,
+        row_tiers=tiers,
+        row_tokens=np.array(toks),
+        row_slices=slices,
+    )
+    assert res_cheat["status"] == "ALARM"
+
+
+def test_leaderboard_family_normalized_benchmax_did(tmp_path: Path) -> None:
+    """Family-normalized DiD clears intrinsic-difficulty false WATCH while flagging genuinely benchmaxed arms."""
+    from quant.kl_eval import build_leaderboard as bl
+    from quant.kl_eval import render_card as rc
+
+    rng = np.random.default_rng(9001)
+    row_ids: list[str] = []
+    doms: list[str] = []
+    tiers: list[str] = []
+    slices: list[str] = []
+    toks: list[int] = []
+    anchor_kls: list[float] = []
+    honest_kls: list[float] = []
+    overfit_kls: list[float] = []
+
+    idx = 0
+    for dom in DOMAINS:
+        for tier in ("public", "private_vault"):
+            # Intrinsic doc difficulty: prose private docs are naturally +60% harder for EVERY quant
+            doc_diff = 1.60 if (dom == "prose" and tier == "private_vault") else 1.0
+            for _ in range(10):
+                row_ids.append(f"r_{idx:04d}")
+                idx += 1
+                doms.append(dom)
+                tiers.append(tier)
+                slices.append("fast_core")
+                toks.append(1600)
+                a_kl = (0.025 * doc_diff) + float(rng.normal(0.0, 0.0008))
+                anchor_kls.append(a_kl)
+                honest_kls.append(a_kl * (1.40 + float(rng.normal(0.0, 0.015))))
+                # Benchmaxed arm: -18% better on public, +12% worse on private relative to honest 1.4x scaling
+                overfit_kls.append(a_kl * (1.15 if tier == "public" else 1.57))
+
+    # Also include 2v2 canary_legal:long_32k with +50% naturally harder private docs
+    for tier in ("public", "private_vault"):
+        for j in range(2):
+            row_ids.append(f"r_{idx:04d}")
+            idx += 1
+            doms.append("canary_legal")
+            tiers.append(tier)
+            slices.append("long_32k")
+            toks.append(28000)
+            a_kl = 0.030 * (1.50 if tier == "private_vault" else 1.0) + 1e-4 * j
+            anchor_kls.append(a_kl)
+            honest_kls.append(a_kl * 1.40)
+            overfit_kls.append(a_kl * (1.15 if tier == "public" else 1.57))
+
+    def _write_arm(slug: str, label: str, bpw: float, kls: list[float], stale_bm_status: str) -> None:
+        adir = tmp_path / "results" / slug
+        sdir = adir / "scores"
+        sdir.mkdir(parents=True, exist_ok=True)
+        by_dom: dict[str, dict[str, object]] = {}
+        for dom in DOMAINS:
+            vals = [k for k, d in zip(kls, doms) if d == dom]
+            by_dom[dom] = {
+                "mean_kl": float(np.mean(vals)),
+                "is_canary": dom.startswith("canary_"),
+                "rows": len(vals),
+                "scored_tokens": len(vals) * 1600,
+            }
+        macro_all = float(np.mean([v["mean_kl"] for v in by_dom.values()]))
+        summary = {
+            "metadata": {
+                "arm": slug,
+                "display_label": label,
+                "family": "ds41",
+                "format": "exlr8",
+                "provider": "EXLR8",
+                "effective_bpw": bpw,
+                "disk_size_gib": bpw * 5.0,
+                "visibility": "public",
+                "kl_mode": "exact_full_vocab",
+                "model_id_or_path": "kindlingai/deepseek-v4.1-flash-exlr8",
+                "revision": "a" * 40,
+            },
+            "full_release": {
+                "macro_all_kl": macro_all,
+                "weighted_mean_kl": macro_all,
+                "rows": len(kls),
+                "scored_tokens": int(sum(toks)),
+                "by_domain": by_dom,
+                "benchmax_alarm": {
+                    "status": stale_bm_status,
+                    "private_to_public_ratio": 1.06,
+                    "gap_rel_pct": 6.0,
+                    "flagged_domains": ["prose", "canary_legal:long_32k"] if stale_bm_status != "OK" else [],
+                },
+            },
+        }
+        (sdir / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
+        detail = {
+            "row_ids": row_ids,
+            "row_kl": kls,
+            "row_domains": doms,
+            "row_tiers": tiers,
+            "row_tokens": toks,
+            "row_slices": slices,
+        }
+        (sdir / "full_release.json").write_text(json.dumps(detail), encoding="utf-8")
+
+    _write_arm("ds41-exlr8-k4", "DS4.1 EXLR8 (k4)", 4.10, anchor_kls, "OK")
+    _write_arm("ds41-exlr8-k3", "DS4.1 EXLR8 (k3)", 3.10, honest_kls, "WATCH")
+    _write_arm("ds41-overfit-k3", "DS4.1 Overfit (k3)", 3.10, overfit_kls, "OK")
+
+    out_dir = tmp_path / "site"
+    payload = bl.build_leaderboard(tmp_path / "results", out_dir, public=True, skip_cards=True)
+
+    arms = {a["slug"]: a for a in payload["arms"]}
+    assert payload["models"][0]["benchmax_anchor"] == "ds41-exlr8-k4"
+
+    # Anchor cross-checked cleanly against honest runner-up
+    anc_f = arms["ds41-exlr8-k4"]["full"]
+    assert anc_f["benchmax_mode"] == "paired_did_anchor_xcheck"
+    assert anc_f["benchmax_is_anchor"] is True
+    assert anc_f["benchmax_status"] == "OK"
+
+    # Honest 3-bit arm: stale single-arm WATCH is cleared by family-normalized DiD, raw ratio preserved
+    hon_f = arms["ds41-exlr8-k3"]["full"]
+    assert hon_f["benchmax_mode"] == "paired_did"
+    assert hon_f["benchmax_anchor"] == "ds41-exlr8-k4"
+    assert hon_f["benchmax_status"] == "OK"
+    assert abs(hon_f["benchmax_did_pct"]) < 2.0
+    assert hon_f["benchmax_ratio"] == pytest.approx(1.06, abs=1e-4)
+    assert hon_f["benchmax_flagged"] == []
+    assert hon_f["by_domain"]["prose"]["flagged"] is False
+
+    # Genuinely overfit arm: caught as ALARM by family-normalized DiD even though stale summary said OK!
+    ovf_f = arms["ds41-overfit-k3"]["full"]
+    assert ovf_f["benchmax_mode"] == "paired_did"
+    assert ovf_f["benchmax_status"] == "ALARM"
+    assert ovf_f["benchmax_did_pct"] > 25.0
+
+    # Zero em-dashes and passes public hygiene scrub
+    html_txt = (out_dir / "index.html").read_text(encoding="utf-8")
+    about_txt = (out_dir / "about.html").read_text(encoding="utf-8")
+    lb_txt = (out_dir / "data" / "leaderboard.json").read_text(encoding="utf-8")
+    for name, txt in [("index.html", html_txt), ("about.html", about_txt), ("leaderboard.json", lb_txt)]:
+        assert "\u2014" not in txt, f"Found em-dash in {name}"
+        rc.assert_clean(txt, public=True, where=name)

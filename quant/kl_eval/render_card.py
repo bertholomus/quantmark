@@ -1029,6 +1029,7 @@ def load_arm_metrics(
     compare_path: Path | None = None,
     public: bool = False,
     strict_bpw: bool = True,
+    benchmax_override: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Load and normalize all QuantMark v0/v1.0 metrics from a completed arm directory."""
     scores_dir = arm_dir / "scores"
@@ -1122,7 +1123,7 @@ def load_arm_metrics(
 
     footprint_scope, footprint_scopes = extract_footprint_scopes(meta, where=where_arm)
 
-    # Benchmax alarm
+    # Benchmax alarm (prefer family-normalized DiD override from build_leaderboard when provided)
     bm = dict(active.get("benchmax_alarm") or {})
     bm_status = str(bm.get("status") or "N/A").upper()
     bm_ratio = _opt_float(bm.get("private_to_public_ratio"))
@@ -1132,6 +1133,29 @@ def load_arm_metrics(
     bm_ci95 = bm.get("ci95_rel_pct") or bm.get("ci95_did_rel_pp")
     bm_flagged = list(bm.get("flagged_domains") or [])
     bm_by_dom = dict(bm.get("by_domain_gap") or {})
+    bm_did_pct: float | None = None
+    bm_did_ci95: list[float] | None = None
+    bm_anchor: str | None = None
+    bm_mode: str = "single_arm"
+    bm_is_anchor: bool = False
+    if isinstance(benchmax_override, dict):
+        if benchmax_override.get("benchmax_status"):
+            bm_status = str(benchmax_override["benchmax_status"]).upper()
+        if benchmax_override.get("benchmax_ratio") is not None:
+            bm_ratio = _opt_float(benchmax_override.get("benchmax_ratio"))
+        if benchmax_override.get("benchmax_gap_pct") is not None:
+            bm_gap_pct = _opt_float(benchmax_override.get("benchmax_gap_pct"))
+        if "benchmax_flagged" in benchmax_override and isinstance(benchmax_override["benchmax_flagged"], list):
+            bm_flagged = list(benchmax_override["benchmax_flagged"])
+        bm_did_pct = _opt_float(benchmax_override.get("benchmax_did_pct"))
+        raw_dci = benchmax_override.get("benchmax_did_ci95_pct")
+        if isinstance(raw_dci, list) and len(raw_dci) == 2:
+            c0, c1 = _opt_float(raw_dci[0]), _opt_float(raw_dci[1])
+            if c0 is not None and c1 is not None:
+                bm_did_ci95 = [c0, c1]
+        bm_anchor = str(benchmax_override.get("benchmax_anchor_label") or benchmax_override.get("benchmax_anchor") or "").strip() or None
+        bm_mode = str(benchmax_override.get("benchmax_mode") or bm_mode)
+        bm_is_anchor = bool(benchmax_override.get("benchmax_is_anchor", False))
 
     # Row-level distribution + pack_sha256 strictly for active_key (never substitute full_release for missing fast_core)
     detail_json = _load_json_opt(scores_dir / f"{active_key}.json")
@@ -1203,7 +1227,7 @@ def load_arm_metrics(
                 "public_mean": _opt_float(gap_info.get("public_mean")),
                 "private_mean": _opt_float(gap_info.get("private_mean")),
                 "gap_rel_pct": _opt_float(gap_info.get("gap_rel_pct")),
-                "flagged": bool(gap_info.get("flagged", False)),
+                "flagged": (d in bm_flagged) if isinstance(benchmax_override, dict) else bool(gap_info.get("flagged", False)),
                 "rows": int(info.get("rows", 0)),
                 "tokens": int(info.get("scored_tokens", 0)),
                 "footnotes": [],
@@ -1596,6 +1620,11 @@ def load_arm_metrics(
         "bm_gap_pct": bm_gap_pct,
         "bm_ci95": bm_ci95,
         "bm_flagged": bm_flagged,
+        "bm_did_pct": bm_did_pct,
+        "bm_did_ci95": bm_did_ci95,
+        "bm_anchor": bm_anchor,
+        "bm_mode": bm_mode,
+        "bm_is_anchor": bm_is_anchor,
         "top1": top1,
         "paired_note": paired_note,
         "footnotes": footnotes,
@@ -2086,7 +2115,18 @@ def build_card_ansi(m: dict[str, Any], color: bool = True) -> str:
         diag_lines.append((AMBER, "Slices: " + " · ".join(slice_parts) + row_note + "."))
 
     # Benchmax Alarm line (colored by status)
-    if m["bm_ratio"] is not None and m["bm_gap_pct"] is not None:
+    if m.get("bm_did_pct") is not None:
+        ci_txt = ""
+        if m.get("bm_did_ci95") and len(m["bm_did_ci95"]) == 2:
+            ci_txt = f" · 95% CI [{m['bm_did_ci95'][0]:+.1f}%, {m['bm_did_ci95'][1]:+.1f}%]"
+        raw_txt = f" · raw {m['bm_ratio']:.3f}x" if m.get("bm_ratio") is not None else ""
+        anc_prefix = "xcheck " if m.get("bm_is_anchor") else "vs "
+        anc_txt = f" {anc_prefix}{m['bm_anchor']}" if m.get("bm_anchor") else ""
+        bm_line = (
+            f"Benchmax DiD: {m['bm_status']} ({m['bm_did_pct']:+.2f}%{anc_txt}"
+            f"{ci_txt}{raw_txt} · {len(m['bm_flagged'])} flagged)."
+        )
+    elif m["bm_ratio"] is not None and m["bm_gap_pct"] is not None:
         ci_txt = ""
         if m["bm_ci95"] and len(m["bm_ci95"]) == 2:
             ci_txt = f" · 95% CI [{m['bm_ci95'][0]:+.1f}%, {m['bm_ci95'][1]:+.1f}%]"
@@ -2884,6 +2924,7 @@ def prepare_arm_job(
     compare_path: Path | None = None,
     public: bool = False,
     strict_bpw: bool = True,
+    benchmax_override: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], str, dict[str, Any]]:
     metrics = load_arm_metrics(
         arm_dir,
@@ -2891,6 +2932,7 @@ def prepare_arm_job(
         compare_path=compare_path,
         public=public,
         strict_bpw=strict_bpw,
+        benchmax_override=benchmax_override,
     )
     fmt_ple = f"{metrics['format'].upper()} / {metrics['ple_mode']}" if metrics["ple_mode"] else metrics["format"].upper()
     bpw_tag = ""

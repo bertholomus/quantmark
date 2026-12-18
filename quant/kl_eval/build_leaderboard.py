@@ -29,12 +29,16 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 # Support both `python3 quant/kl_eval/build_leaderboard.py` and `python3 -m quant.kl_eval.build_leaderboard`
 if __package__:
+    from . import compare_kl as ckl
     from . import render_card as rc
     from . import validate_submission as vs
 else:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import compare_kl as ckl
     import render_card as rc
     import validate_submission as vs
 
@@ -419,7 +423,10 @@ def _dominant_token_count(vals: list[int]) -> int | None:
     return max(counts.items(), key=lambda kv: (kv[1], kv[0]))[0]
 
 
-def build_models_index(arm_records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def build_models_index(
+    arm_records: list[dict[str, Any]],
+    family_anchors: dict[str, dict[str, str]] | None = None,
+) -> list[dict[str, Any]]:
     """Build per-model metadata for the Model Selector and Teacher strip."""
     by_fam: dict[str, list[dict[str, Any]]] = {}
     for a in arm_records:
@@ -521,6 +528,8 @@ def build_models_index(arm_records: list[dict[str, Any]]) -> list[dict[str, Any]
                 "best_fidelity_pct": best_blk["fidelity_pct"] if best_blk else None,
                 "best_arm": best["arm"] if best else None,
                 "best_scoring_mode": best.get("scoring_mode") if best else None,
+                "benchmax_anchor": (family_anchors or {}).get(fk, {}).get("slug"),
+                "benchmax_anchor_label": (family_anchors or {}).get(fk, {}).get("display_label"),
             }
         )
 
@@ -837,15 +846,261 @@ def _extract_slice_summary(blk: dict[str, Any] | None, *, where: str = "summary"
         "rows": int(blk.get("rows", 0)),
         "scored_tokens": int(blk.get("scored_tokens", 0)),
         "benchmax_status": str(bm.get("status") or "N/A").upper(),
+        "benchmax_mode": "summary_cached",
+        "benchmax_anchor": None,
+        "benchmax_anchor_label": None,
+        "benchmax_is_anchor": False,
+        "benchmax_did_pct": None,
+        "benchmax_did_ci95_pct": None,
+        "benchmax_did_p": None,
         "benchmax_ratio": _r(rc._opt_float(bm.get("private_to_public_ratio")), 4),
         "benchmax_gap_pct": _r(bm_gap, 3),
         "benchmax_flagged": list(bm.get("flagged_domains") or []),
+        "benchmax_reason": rc.safe_text(str(bm.get("reason") or "")),
         "by_domain": by_dom_clean,
         "by_pos_bucket": by_pos_clean,
         "is_pareto_optimal": False,
         "delta_bpw_eq": None,
         "ref_bpw_at_kl": None,
     }
+
+
+_HEALED_OR_QAT_TOKENS = ("qat", "heal", "finetune", "fine-tune", "fine_tune", "sft", "dpo", "lora")
+
+
+def _is_unhealed_anchor_candidate(rec: dict[str, Any]) -> bool:
+    """Return True if an arm looks like a standard unhealed quant eligible as a family Benchmax anchor."""
+    blob = " ".join(
+        str(rec.get(k) or "") for k in ("slug", "arm", "display_label", "format", "eval_backend")
+    ).lower()
+    return not any(tok in blob for tok in _HEALED_OR_QAT_TOKENS)
+
+
+def _load_slice_row_payload(arm_dir: Path, slice_key: str) -> dict[str, Any] | None:
+    """Load row-level KL/domain/tier/token/slice arrays for paired Benchmax DiD when present on disk."""
+    fname = "full_release.json" if slice_key == "full" else ("fast_core.json" if slice_key == "fast" else "")
+    if not fname:
+        return None
+    p = arm_dir / "scores" / fname
+    if not p.is_file():
+        return None
+    try:
+        d = json.loads(p.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+    if not isinstance(d, dict):
+        return None
+    rkl = d.get("row_kl")
+    rdom = d.get("row_domains")
+    rtier = d.get("row_tiers")
+    rtok = d.get("row_tokens")
+    if not (isinstance(rkl, list) and isinstance(rdom, list) and isinstance(rtier, list) and isinstance(rtok, list)):
+        return None
+    n = len(rkl)
+    if n == 0 or len(rdom) != n or len(rtier) != n or len(rtok) != n:
+        return None
+    tier_set = set(rtier)
+    if "public" not in tier_set or "private_vault" not in tier_set:
+        return None
+    rids = d.get("row_ids")
+    rslices = d.get("row_slices")
+    return {
+        "row_ids": list(rids) if (isinstance(rids, list) and len(rids) == n) else None,
+        "row_kl": np.asarray(rkl, dtype=np.float64),
+        "row_domains": [str(x) for x in rdom],
+        "row_tiers": [str(x) for x in rtier],
+        "row_tokens": np.asarray(rtok, dtype=np.float64),
+        "row_slices": [str(x) for x in rslices] if (isinstance(rslices, list) and len(rslices) == n) else None,
+    }
+
+
+def _rows_compatible_for_did(base: dict[str, Any], cand: dict[str, Any]) -> bool:
+    if len(base["row_kl"]) != len(cand["row_kl"]):
+        return False
+    if base["row_ids"] is not None and cand["row_ids"] is not None:
+        return base["row_ids"] == cand["row_ids"]
+    return (
+        base["row_domains"] == cand["row_domains"]
+        and base["row_tiers"] == cand["row_tiers"]
+        and base["row_slices"] == cand["row_slices"]
+    )
+
+
+def annotate_family_benchmax_did(
+    included_dirs: list[tuple[Path, dict[str, Any]]],
+    arm_records: list[dict[str, Any]],
+) -> dict[str, dict[str, str]]:
+    """Compute family-normalized Benchmax DiD across every model family.
+
+    Anchor selection rule (deterministic per model family):
+      1. Consider verified arms in the family that have row-level public + private_vault score JSONs.
+      2. Prefer primary-ranked exact full-vocab 10-domain arms (fallback: all row-backed arms).
+      3. Prefer standard unhealed quants (excluding QAT / healed / fine-tuned arms; fallback: step 2).
+      4. Prefer arms whose hardened single-arm Welch+Holm check (min_rows_per_tier=5) is OK
+         (fallback: non-ALARM, then step 3) so a benchmaxed arm cannot become the reference anchor.
+      5. Select the highest-fidelity (lowest macro_all_kl, preferring full_release over fast_core,
+         deterministic slug tie-break) arm as the family reference anchor.
+
+    For every non-anchor arm with matching row_ids, Benchmax status is computed via
+    `compare_kl.analyze_paired_benchmax(baseline=anchor, candidate=arm, min_rows_per_tier=5)` so
+    intrinsic private-vs-public document difficulty cancels out and only genuine calibration
+    overfitting triggers WATCH/ALARM. The anchor arm itself is cross-checked via paired DiD against
+    the next-best unhealed runner-up arm in its family (or hardened single-arm Welch+Holm fallback
+    when a family has only one arm). Raw `benchmax_ratio` and `benchmax_gap_pct` remain preserved.
+    """
+    dir_by_slug = {rec["slug"]: adir for adir, rec in included_dirs}
+    by_fam: dict[str, list[dict[str, Any]]] = {}
+    for rec in arm_records:
+        if rec["slug"] in dir_by_slug:
+            by_fam.setdefault(str(rec["family_key"]), []).append(rec)
+
+    single_cache: dict[tuple[str, str], dict[str, Any]] = {}
+
+    def _get_single(slug: str, sk: str, payload: dict[str, Any]) -> dict[str, Any]:
+        ck = (slug, sk)
+        if ck not in single_cache:
+            single_cache[ck] = ckl.analyze_single_quant_benchmax(
+                row_kl=payload["row_kl"],
+                row_domains=payload["row_domains"],
+                row_tiers=payload["row_tiers"],
+                row_tokens=payload["row_tokens"],
+                row_slices=payload["row_slices"],
+                n_boot=2000,
+                min_rows_per_tier=5,
+            )
+        return single_cache[ck]
+
+    def _pick_ordered_anchors(
+        candidates: list[dict[str, Any]],
+        sk: str,
+        rows_map: dict[str, dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        if not candidates:
+            return []
+        primary = [r for r in candidates if r.get("is_primary_ranked", True)]
+        pool = primary if primary else list(candidates)
+        unhealed = [r for r in pool if _is_unhealed_anchor_candidate(r)]
+        pool = unhealed if unhealed else pool
+
+        def _tier_rank(r: dict[str, Any]) -> tuple[int, float, str]:
+            sres = _get_single(r["slug"], sk, rows_map[r["slug"]])
+            st = str(sres.get("status") or "N/A").upper()
+            safety = 0 if st == "OK" else (1 if st != "ALARM" else 2)
+            return (safety, float(r[sk]["macro_all_kl"]), str(r["slug"]))
+
+        return sorted(pool, key=_tier_rank)
+
+    family_anchors: dict[str, dict[str, str]] = {}
+
+    for fk, fam_recs in sorted(by_fam.items()):
+        rows_by_slice: dict[str, dict[str, dict[str, Any]]] = {"full": {}, "fast": {}}
+        for sk in ("full", "fast"):
+            for r in fam_recs:
+                if r.get(sk) is None:
+                    continue
+                pl = _load_slice_row_payload(dir_by_slug[r["slug"]], sk)
+                if pl is not None:
+                    rows_by_slice[sk][r["slug"]] = pl
+
+        # Pick canonical family anchor (prefer full_release ordering so full & fast share the same anchor)
+        canonical_anchor_slug: str | None = None
+        for pref_sk in ("full", "fast"):
+            cands = [r for r in fam_recs if r["slug"] in rows_by_slice[pref_sk]]
+            ordered = _pick_ordered_anchors(cands, pref_sk, rows_by_slice[pref_sk])
+            if ordered:
+                canonical_anchor_slug = ordered[0]["slug"]
+                family_anchors[fk] = {
+                    "slug": ordered[0]["slug"],
+                    "display_label": str(ordered[0].get("display_label") or ordered[0]["arm"]),
+                }
+                break
+
+        for sk in ("full", "fast"):
+            rows_map = rows_by_slice[sk]
+            if not rows_map:
+                continue
+            cands = [r for r in fam_recs if r["slug"] in rows_map]
+            ordered = _pick_ordered_anchors(cands, sk, rows_map)
+            if not ordered:
+                continue
+            anchor_rec = next((r for r in ordered if r["slug"] == canonical_anchor_slug), ordered[0])
+            anchor_slug = anchor_rec["slug"]
+            anchor_rows = rows_map[anchor_slug]
+            # Runner-up for cross-checking the anchor itself (prefer another unhealed arm with compatible row_ids)
+            runner_up_rec = next(
+                (r for r in ordered if r["slug"] != anchor_slug and _rows_compatible_for_did(rows_map[r["slug"]], anchor_rows)),
+                None,
+            )
+            if runner_up_rec is None:
+                runner_up_rec = next(
+                    (r for r in cands if r["slug"] != anchor_slug and _rows_compatible_for_did(rows_map[r["slug"]], anchor_rows)),
+                    None,
+                )
+
+            for r in cands:
+                slug = r["slug"]
+                blk = r[sk]
+                cand_rows = rows_map[slug]
+                is_anchor = slug == anchor_slug
+
+                ref_rec: dict[str, Any] | None = runner_up_rec if is_anchor else anchor_rec
+                ref_rows = rows_map[ref_rec["slug"]] if ref_rec is not None else None
+                if ref_rec is not None and ref_rows is not None and _rows_compatible_for_did(ref_rows, cand_rows):
+                    did = ckl.analyze_paired_benchmax(
+                        baseline_row_kl=ref_rows["row_kl"],
+                        candidate_row_kl=cand_rows["row_kl"],
+                        row_domains=cand_rows["row_domains"],
+                        row_tiers=cand_rows["row_tiers"],
+                        row_tokens=cand_rows["row_tokens"],
+                        row_slices=cand_rows["row_slices"],
+                        min_rows_per_tier=5,
+                    )
+                    did_st = str(did.get("status") or "N/A").upper()
+                    if did_st in ("OK", "WATCH", "ALARM"):
+                        flagged = list(did.get("flagged_domains") or [])
+                        ci_raw = did.get("ci95_did_rel_pct")
+                        ci_clean = (
+                            [_r(ci_raw[0], 2), _r(ci_raw[1], 2)]
+                            if isinstance(ci_raw, list) and len(ci_raw) == 2
+                            else None
+                        )
+                        blk["benchmax_status"] = did_st
+                        blk["benchmax_mode"] = "paired_did_anchor_xcheck" if is_anchor else "paired_did"
+                        blk["benchmax_anchor"] = ref_rec["slug"]
+                        blk["benchmax_anchor_label"] = str(ref_rec.get("display_label") or ref_rec["arm"])
+                        blk["benchmax_is_anchor"] = is_anchor
+                        blk["benchmax_did_pct"] = _r(did.get("did_rel_pct"), 2)
+                        blk["benchmax_did_ci95_pct"] = ci_clean
+                        blk["benchmax_did_p"] = _r(did.get("p_ivw"), 6)
+                        blk["benchmax_flagged"] = flagged
+                        blk["benchmax_reason"] = rc.safe_text(str(did.get("reason") or ""))
+                        flagged_set = set(flagged)
+                        for dk, dinfo in (blk.get("by_domain") or {}).items():
+                            dinfo["flagged"] = dk in flagged_set
+                        continue
+
+                # Single-arm hardened Welch+Holm fallback (single-arm family or incompatible row_ids)
+                sbm = _get_single(slug, sk, cand_rows)
+                flagged = list(sbm.get("flagged_domains") or [])
+                blk["benchmax_status"] = str(sbm.get("status") or "N/A").upper()
+                blk["benchmax_mode"] = "single_arm_welch_holm"
+                blk["benchmax_anchor"] = None
+                blk["benchmax_anchor_label"] = None
+                blk["benchmax_is_anchor"] = is_anchor
+                blk["benchmax_did_pct"] = None
+                blk["benchmax_did_ci95_pct"] = None
+                blk["benchmax_did_p"] = _r(sbm.get("p_ivw"), 6)
+                if sbm.get("private_to_public_ratio") is not None:
+                    blk["benchmax_ratio"] = _r(sbm.get("private_to_public_ratio"), 4)
+                if sbm.get("gap_rel_pct") is not None:
+                    blk["benchmax_gap_pct"] = _r(sbm.get("gap_rel_pct"), 3)
+                blk["benchmax_flagged"] = flagged
+                blk["benchmax_reason"] = rc.safe_text(str(sbm.get("reason") or ""))
+                flagged_set = set(flagged)
+                for dk, dinfo in (blk.get("by_domain") or {}).items():
+                    dinfo["flagged"] = dk in flagged_set
+
+    return family_anchors
 
 
 def _extract_pareto_hull(points: list[tuple[float, float]]) -> list[tuple[float, float]]:
@@ -1389,9 +1644,17 @@ def load_community_submission(
         "rows": sum(v["rows"] for v in by_dom_clean.values()),
         "scored_tokens": total_tok,
         "benchmax_status": "COMMUNITY",
+        "benchmax_mode": "community",
+        "benchmax_anchor": None,
+        "benchmax_anchor_label": None,
+        "benchmax_is_anchor": False,
+        "benchmax_did_pct": None,
+        "benchmax_did_ci95_pct": None,
+        "benchmax_did_p": None,
         "benchmax_ratio": None,
         "benchmax_gap_pct": None,
         "benchmax_flagged": [],
+        "benchmax_reason": "",
         "by_domain": by_dom_clean,
         "by_pos_bucket": {},
         "is_pareto_optimal": False,
@@ -3009,7 +3272,7 @@ __PRIVATE_BANNER__
               <option value="cvar">Tail Risk (CVaR-5%)</option>
               <option value="long">Long-Context 32K KL</option>
               <option value="proc">Layer-2 Procedural KL</option>
-              <option value="bm">Benchmax Ratio</option>
+              <option value="bm">Benchmax DiD</option>
               <option value="name">Quant Name</option>
             </select>
             <button class="mobile-sort-dir" id="mobile-sort-dir" type="button" title="Toggle sort direction">ASC ▲</button>
@@ -3082,7 +3345,7 @@ __PRIVATE_BANNER__
                 <th class="sortable right" data-sort="cvar" aria-sort="none"><button class="th-btn" type="button" data-tip="cvar5">Tail Risk<span class="th-sub">CVaR-5% KL</span><span class="arrow"></span></button></th>
                 <th class="sortable right" data-sort="long" aria-sort="none"><button class="th-btn" type="button" data-tip="long_32k">Long Context<span class="th-sub">32K KL · position decay</span><span class="arrow"></span></button></th>
                 <th class="sortable right" data-sort="proc" aria-sort="none"><button class="th-btn" type="button" data-tip="l2_proc">L2 Procedural<span class="th-sub">fidelity · KL</span><span class="arrow"></span></button></th>
-                <th class="sortable center" data-sort="bm" aria-sort="none"><button class="th-btn" type="button" data-tip="benchmax">Benchmax<span class="th-sub">priv / pub KL</span><span class="arrow"></span></button></th>
+                <th class="sortable center" data-sort="bm" aria-sort="none"><button class="th-btn" type="button" data-tip="benchmax">Benchmax<span class="th-sub">DiD / priv:pub</span><span class="arrow"></span></button></th>
                 <th class="center"><span class="th-static">Actions</span></th>
               </tr>
             </thead>
@@ -3141,8 +3404,8 @@ __PRIVATE_BANNER__
         <article class="feat" id="m-benchmax">
           <div class="feat-k">05 · BENCHMAX</div>
           <h3>Overfitting verification</h3>
-          <p>Every quant is scored on public prompts and on an offline private vault. Benchmax tests the private-minus-public KL gap with bootstrap 95% confidence intervals; a significant gap (WATCH / ALARM) signals calibration overfitting to public data.</p>
-          <div class="feat-foot"><span class="feat-stat" data-stat="benchmax"></span><button class="link-btn" type="button" data-sort-goto="bm">Rank by Benchmax ratio</button></div>
+          <p>Every quant is scored on public prompts and on an offline private vault. Benchmax runs family-normalized paired Difference-in-Differences (IVW log-ratio DiD with Holm correction) against each model family's highest-fidelity clean unhealed reference anchor so intrinsic prompt difficulty cancels out and only genuine calibration overfitting triggers WATCH or ALARM.</p>
+          <div class="feat-foot"><span class="feat-stat" data-stat="benchmax"></span><button class="link-btn" type="button" data-sort-goto="bm">Rank by Benchmax DiD</button></div>
         </article>
         <article class="feat" id="m-proc">
           <div class="feat-k">06 · LAYER-2</div>
@@ -3465,19 +3728,19 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         h: "Higher Fidelity % / lower KL is better, and should closely track the primary 10-domain score."
       },
       benchmax: {
-        t: "Benchmax Overfitting Check",
-        b: "Compares KL on an offline private prompt vault against public prompts using bootstrap 95% confidence intervals to detect calibration overfitting.",
-        h: "OK (~1.00x) = generalizes honestly. WATCH or ALARM means public prompts look artificially better than unseen private text."
+        t: "Benchmax Overfitting Check (Family-Normalized DiD)",
+        b: "Runs slice-stratified IVW log-ratio Difference-in-Differences (DiD) with Holm correction on paired public vs offline private-vault prompts against each model family's highest-fidelity clean unhealed reference anchor (with Welch t + Holm fallback excluding n<5 strata when no family peer exists).",
+        h: "Cancels out intrinsic private-vs-public doc difficulty. OK (~0% DiD) = generalizes honestly; WATCH or ALARM = public prompts look artificially better than unseen private text."
       },
       benchmax_ratio: {
-        t: "Private / Public KL Ratio",
-        b: "Ratio of offline private-vault KL divided by public-prompt KL.",
-        h: "1.00x = identical fidelity on public and private data. Values well above 1.00x signal overfitting to public data."
+        t: "Raw Private / Public KL Ratio",
+        b: "Unadjusted ratio of offline private-vault KL divided by public-prompt KL. Can deviate from 1.00x when private and public docs differ in intrinsic difficulty; status is gated by family-normalized Benchmax DiD.",
+        h: "Shown for transparency alongside family-normalized DiD."
       },
       benchmax_gap: {
-        t: "Benchmax Relative Gap",
-        b: "Signed percentage gap: (private KL - public KL) / public KL.",
-        h: "Near 0% is ideal; positive values mean the quant degrades on unseen private text."
+        t: "Raw Private vs Public KL Gap",
+        b: "Unadjusted signed percentage gap: (private KL - public KL) / public KL before baseline anchor normalization.",
+        h: "Use Family DiD for apples-to-apples overfitting detection across intrinsic doc difficulty."
       },
       pareto: {
         t: "Pareto Frontier",
@@ -3816,7 +4079,11 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       if (key === "cvar") return s && isNum(s.cvar5_kl) ? Number(s.cvar5_kl) : null;
       if (key === "long") return s && isNum(s.long_32k_kl) ? Number(s.long_32k_kl) : null;
       if (key === "proc") return a.proc && isNum(a.proc.macro_all_kl) ? Number(a.proc.macro_all_kl) : null;
-      if (key === "bm") return s && isNum(s.benchmax_ratio) ? Number(s.benchmax_ratio) : null;
+      if (key === "bm") {
+        if (!s) return null;
+        if (isNum(s.benchmax_did_pct)) return Number(s.benchmax_did_pct);
+        return isNum(s.benchmax_ratio) ? (Number(s.benchmax_ratio) - 1.0) * 100.0 : null;
+      }
       return s && isNum(s.macro_all_kl) ? Number(s.macro_all_kl) : null;
     }
     function posDecayPct(s) {
@@ -4410,9 +4677,27 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
     }
     function bmCellHtml(s) {
       const st = s ? (s.benchmax_status || "N/A") : "N/A";
-      const ratio = s && isNum(s.benchmax_ratio) ? `<div class="cell-sub">${Number(s.benchmax_ratio).toFixed(2)}× priv/pub</div>` : "";
-      const tip = s && isNum(s.benchmax_gap_pct) ? ` title="Private-vault vs public KL gap ${fmtSignedPct(s.benchmax_gap_pct, 1)}"` : "";
-      return `<span class="bm-pill ${bmClass(st)}"${tip}>${esc(st)}</span>${ratio}`;
+      const hasDid = s && isNum(s.benchmax_did_pct);
+      const hasRatio = s && isNum(s.benchmax_ratio);
+      let sub = "";
+      if (hasDid && hasRatio) {
+        sub = `<div class="cell-sub">${fmtSignedPct(s.benchmax_did_pct, 1)} DiD · ${Number(s.benchmax_ratio).toFixed(2)}×</div>`;
+      } else if (hasDid) {
+        sub = `<div class="cell-sub">${fmtSignedPct(s.benchmax_did_pct, 1)} DiD</div>`;
+      } else if (hasRatio) {
+        sub = `<div class="cell-sub">${Number(s.benchmax_ratio).toFixed(2)}× priv/pub</div>`;
+      }
+      let tipTxt = "";
+      if (hasDid) {
+        const anc = s.benchmax_anchor_label || s.benchmax_anchor || "family anchor";
+        const kind = s.benchmax_is_anchor ? "Anchor cross-check DiD" : "Family-normalized DiD";
+        const rawPart = hasRatio ? ` (raw ${Number(s.benchmax_ratio).toFixed(2)}x priv/pub)` : "";
+        tipTxt = `${kind} ${fmtSignedPct(s.benchmax_did_pct, 2)} vs ${anc}${rawPart}`;
+      } else if (s && isNum(s.benchmax_gap_pct)) {
+        tipTxt = `Private-vault vs public KL gap ${fmtSignedPct(s.benchmax_gap_pct, 1)}`;
+      }
+      const tip = tipTxt ? ` title="${esc(tipTxt)}"` : "";
+      return `<span class="bm-pill ${bmClass(st)}"${tip}>${esc(st)}</span>${sub}`;
     }
     function renderTable() {
       updateSortIndicators();
@@ -4533,7 +4818,9 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         const scCls = s ? fmtScoreClass(s.macro_all_kl) : "";
         const topCls = idx === 0 ? "top-1" : (idx === 1 ? "top-2" : (idx === 2 ? "top-3" : ""));
         const st = s ? (s.benchmax_status || "N/A") : "N/A";
-        const bmTxt = s && isNum(s.benchmax_ratio) ? `${esc(st)} ${Number(s.benchmax_ratio).toFixed(2)}×` : esc(st);
+        const bmTxt = s && isNum(s.benchmax_did_pct)
+          ? `${esc(st)} ${fmtSignedPct(s.benchmax_did_pct, 1)} DiD`
+          : (s && isNum(s.benchmax_ratio) ? `${esc(st)} ${Number(s.benchmax_ratio).toFixed(2)}×` : esc(st));
         const mHead = (groupByTier && ri.start)
           ? `<div class="m-tier-head tier-${t.id}"><span>Tier ${esc(t.code)} · ${esc(t.name)}</span><span class="m-tier-rng">${esc(t.range)} fidelity · ${ri.span}</span></div>`
           : "";
@@ -5204,7 +5491,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         box("Tail CVaR-5%", s && isNum(s.cvar5_kl) ? fmtKl(s.cvar5_kl) : "-", "cvar5"),
         box("32K KL", s && isNum(s.long_32k_kl) ? fmtKl(s.long_32k_kl) : "-", "long_32k"),
         box("L2 Proc", arm.proc && isNum(arm.proc.fidelity_pct) ? fmtFid(arm.proc.fidelity_pct) : "-", "l2_proc"),
-        box("Benchmax", `<span class="${bmClass(st)}">${esc(st)}</span>${s && isNum(s.benchmax_ratio) ? ` ${Number(s.benchmax_ratio).toFixed(2)}×` : ""}`, "benchmax"),
+        box("Benchmax", `<span class="${bmClass(st)}">${esc(st)}</span>${s && isNum(s.benchmax_did_pct) ? ` ${fmtSignedPct(s.benchmax_did_pct, 1)}` : (s && isNum(s.benchmax_ratio) ? ` ${Number(s.benchmax_ratio).toFixed(2)}×` : "")}`, "benchmax", s && isNum(s.benchmax_did_pct) && isNum(s.benchmax_ratio) ? `DiD · raw ${Number(s.benchmax_ratio).toFixed(2)}×` : ""),
       ].join("");
 
       document.querySelectorAll(".dtab").forEach(b => {
@@ -5342,12 +5629,17 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       const flaggedTxt = flagged.length
         ? flagged.map(f => esc(typeof f === "string" ? (DOMAIN_LABELS[f] || f) : (f.label || f.domain || JSON.stringify(f)))).join(", ")
         : "None";
+      const hasDid = isNum(s.benchmax_did_pct);
+      const ancName = s.benchmax_anchor_label || s.benchmax_anchor || "";
+      const didSub = hasDid
+        ? `${s.benchmax_is_anchor ? "anchor cross-check vs " : "vs "}${ancName}${isNum(s.benchmax_did_p) ? ` (p=${Number(s.benchmax_did_p).toFixed(3)})` : ""}`
+        : "single-arm Welch + Holm fallback";
       const bm = `
         <div class="sub-h" data-tip="benchmax" tabindex="0">Benchmax Overfitting Check</div>
         <div class="kv-grid kv-3">
-          ${kv("Status", `<span class="bm-pill ${bmClass(st)}">${esc(st)}</span>`, null, "benchmax")}
-          ${kv("Private / public KL", isNum(s.benchmax_ratio) ? Number(s.benchmax_ratio).toFixed(4) + "×" : "-", "1.00× = no gap", "benchmax_ratio")}
-          ${kv("Gap", isNum(s.benchmax_gap_pct) ? fmtSignedPct(s.benchmax_gap_pct, 2) : "-", "private vs public, relative", "benchmax_gap")}
+          ${kv("Status", `<span class="bm-pill ${bmClass(st)}">${esc(st)}</span>`, hasDid ? "family-normalized paired DiD" : "single-arm Welch + Holm", "benchmax")}
+          ${kv("Family DiD", hasDid ? fmtSignedPct(s.benchmax_did_pct, 2) : "-", didSub, "benchmax_did")}
+          ${kv("Raw priv / pub KL", isNum(s.benchmax_ratio) ? Number(s.benchmax_ratio).toFixed(4) + "×" : "-", isNum(s.benchmax_gap_pct) ? `raw gap ${fmtSignedPct(s.benchmax_gap_pct, 2)}` : "unadjusted raw ratio", "benchmax_ratio")}
         </div>
         ${kv("Flagged domains", flaggedTxt, null, "priv_vs_pub")}`;
 
@@ -5502,7 +5794,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         ["Tail CVaR-5% KL", "cvar5", x => x.s && isNum(x.s.cvar5_kl) ? fmtKl(x.s.cvar5_kl) : "-"],
         ["32K long-context KL", "long_32k", x => x.s && isNum(x.s.long_32k_kl) ? fmtKl(x.s.long_32k_kl) : "-"],
         ["L2 procedural fidelity", "l2_proc", x => x.a.proc && isNum(x.a.proc.fidelity_pct) ? fmtFid(x.a.proc.fidelity_pct) : "-"],
-        ["Benchmax ratio", "benchmax_ratio", x => x.s && isNum(x.s.benchmax_ratio) ? `${Number(x.s.benchmax_ratio).toFixed(2)}× <span class="${bmClass(x.s.benchmax_status)}">${esc(x.s.benchmax_status || "")}</span>` : `<span class="bm-na">${esc((x.s && x.s.benchmax_status) || "N/A")}</span>`],
+        ["Benchmax DiD / raw", "benchmax", x => x.s && isNum(x.s.benchmax_did_pct) ? `${fmtSignedPct(x.s.benchmax_did_pct, 2)} <span class="${bmClass(x.s.benchmax_status)}">${esc(x.s.benchmax_status || "")}</span>${isNum(x.s.benchmax_ratio) ? ` (${Number(x.s.benchmax_ratio).toFixed(2)}×)` : ""}` : (x.s && isNum(x.s.benchmax_ratio) ? `${Number(x.s.benchmax_ratio).toFixed(2)}× <span class="${bmClass(x.s.benchmax_status)}">${esc(x.s.benchmax_status || "")}</span>` : `<span class="bm-na">${esc((x.s && x.s.benchmax_status) || "N/A")}</span>`)],
         ["Top-1 match", "top1_match", x => top1(x.a)],
       ];
       const A = { a: arm, s }, B = { a: peer, s: pp };
@@ -5642,7 +5934,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
           <div class="kv-item"><div class="kv-k" data-tip="flip_regret" tabindex="0">FlipRegret</div><div class="kv-v">${s && s.flip_regret != null ? fmtNum(s.flip_regret, 5) : "-"}</div></div>
           <div class="kv-item"><div class="kv-k" data-tip="nkl_control" tabindex="0">NKL / ControlKL</div><div class="kv-v">${s && s.nkl != null ? (Number(s.nkl) * 100).toFixed(2) + "%" : "-"} / ${s && s.control_kl != null ? fmtNum(s.control_kl, 5) : "-"}</div></div>
           <div class="kv-item"><div class="kv-k" data-tip="beta_ctx" tabindex="0">&beta;_ctx Drift</div><div class="kv-v">${betaCtxHtml}</div></div>
-          <div class="kv-item"><div class="kv-k" data-tip="benchmax" tabindex="0">Benchmax Verification</div><div class="kv-v"><span class="${bmClass(s ? s.benchmax_status : "N/A")}">${esc(s ? s.benchmax_status : "N/A")}</span>${s && s.benchmax_ratio != null ? " (ratio " + esc(s.benchmax_ratio) + "x)" : ""}</div></div>
+          <div class="kv-item"><div class="kv-k" data-tip="benchmax" tabindex="0">Benchmax Verification</div><div class="kv-v"><span class="${bmClass(s ? s.benchmax_status : "N/A")}">${esc(s ? s.benchmax_status : "N/A")}</span>${s && isNum(s.benchmax_did_pct) ? " (DiD " + esc(fmtSignedPct(s.benchmax_did_pct, 2)) + (s.benchmax_anchor_label ? " vs " + esc(s.benchmax_anchor_label) : "") + (s.benchmax_ratio != null ? ", raw " + esc(s.benchmax_ratio) + "x" : "") + ")" : (s && s.benchmax_ratio != null ? " (ratio " + esc(s.benchmax_ratio) + "x)" : "")}</div></div>
         </div>
 
         ${posHtml ? `<div class="sub-h" data-tip="pos_buckets" tabindex="0">Context Position Scaling</div><div class="kv-grid">${posHtml}</div>` : ""}
@@ -6030,7 +6322,7 @@ def build_index_html(public: bool = False) -> str:
         if public
         else """  <div class="priv-banner" role="alert">
     <div class="wrap priv-row">
-      <span class="priv-pill">PRIVATE INTERNAL PREVIEW</span>
+      <span class="priv-pill">LOCAL PREVIEW</span>
       <span>DO NOT PUBLISH - Preview build containing unverified / internal arms.</span>
     </div>
   </div>
@@ -6428,10 +6720,11 @@ __PRIVATE_BANNER__
           workflow so private prompts match the exact domain structure of the public pack without ever leaking online.
         </div>
         <div class="alarm-step">
-          <div class="alarm-step-k">02 · BOOTSTRAP GAP TEST</div>
-          <strong>Private vs. public KL with 95% CIs.</strong> Every verified quant is checked for a statistically
-          significant gap between public and held-out KL, flagging <code>WATCH</code> or <code>ALARM</code> plus the
-          exact affected domains.
+          <div class="alarm-step-k">02 · FAMILY-NORMALIZED DiD</div>
+          <strong>Anchor-normalized private vs. public check.</strong> Every verified quant is compared against its
+          model family's highest-fidelity clean unhealed reference anchor via slice-stratified IVW log-ratio DiD with
+          Holm correction so intrinsic doc difficulty cancels out and only genuine overfitting flags
+          <code>WATCH</code> or <code>ALARM</code>.
         </div>
         <div class="alarm-step">
           <div class="alarm-step-k">03 · DIFFERENCE-IN-DIFFERENCES</div>
@@ -6558,7 +6851,7 @@ def build_about_html(public: bool = False) -> str:
         if public
         else """  <div class="priv-banner" role="alert">
     <div class="wrap priv-row">
-      <span class="priv-pill">PRIVATE INTERNAL PREVIEW</span>
+      <span class="priv-pill">LOCAL PREVIEW</span>
       <span>DO NOT PUBLISH - Preview build containing unverified / internal arms.</span>
     </div>
   </div>
@@ -6695,6 +6988,8 @@ def build_leaderboard(
     for sk in ("full", "fast", "proc"):
         annotate_pareto_frontier(arm_records, slice_key=sk)
 
+    family_anchors = annotate_family_benchmax_did(included_dirs, arm_records)
+
     paired_diffs, included_compares = load_paired_diffs(results_dir, arm_records, public=public)
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -6711,12 +7006,14 @@ def build_leaderboard(
         diff_job_targets: list[tuple[dict[str, Any], Path]] = []
         for adir, rec in included_dirs:
             png_path = cards_dir / f"{adir.name}.png"
+            bm_ov = rec.get("full") or rec.get("fast")
             job, _, _ = rc.prepare_arm_job(
                 adir,
                 png_path,
                 prefer_slice="auto",
                 public=public,
                 strict_bpw=not allow_bpw_mismatch,
+                benchmax_override=bm_ov if isinstance(bm_ov, dict) else None,
             )
             jobs.append(job)
             arm_job_targets.append((rec, png_path))
@@ -6756,7 +7053,7 @@ def build_leaderboard(
         if stale.name not in rendered_pngs:
             stale.unlink()
 
-    models_index = build_models_index(arm_records)
+    models_index = build_models_index(arm_records, family_anchors=family_anchors)
     payload = {
         "schema_version": "quantmark-leaderboard-v1.0",
         "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
