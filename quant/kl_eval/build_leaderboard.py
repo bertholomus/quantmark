@@ -2811,6 +2811,9 @@ _INDEX_HTML_TEMPLATE = r"""<!doctype html>
     .fb-ctx { font-family: var(--font-mono); font-size: 11.5px; color: var(--muted); background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; margin-bottom: 14px; overflow-wrap: anywhere; }
     .fb-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: space-between; }
     .fb-actions-r { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .fb-hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; pointer-events: none; overflow: hidden; }
+    .fb-msg { font-size: 12px; color: var(--good); margin-bottom: 10px; display: none; }
+    .fb-msg.show { display: block; }
     .step-list { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
     .step-card { padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
     .step-title { font-weight: 600; color: var(--white-hot); margin-bottom: 6px; font-size: 13.5px; }
@@ -3299,7 +3302,12 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       <label for="fb-notes">Details</label>
       <textarea class="fb-textarea" id="fb-notes" placeholder="Share what worked, what felt confusing, or what you would like to see next..."></textarea>
     </div>
+    <div class="fb-hp" aria-hidden="true">
+      <label for="fb-website">Leave this blank</label>
+      <input id="fb-website" name="website" type="text" tabindex="-1" autocomplete="off" value="">
+    </div>
     <div class="fb-ctx" id="fb-ctx"></div>
+    <div class="fb-msg" id="fb-msg" role="status" aria-live="polite"></div>
     <div class="fb-actions">
       <a href="https://github.com/kindlingai/quantmark/issues" target="_blank" rel="noopener noreferrer" style="font-size:12.5px;color:var(--muted);">Browse open issues</a>
       <div class="fb-actions-r">
@@ -5090,13 +5098,23 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       const href = `https://github.com/kindlingai/quantmark/issues/new?labels=feedback&title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
       return { title, body, href };
     }
+    let fbOpenedAt = 0;
+    function fbIsBot() {
+      const hp = document.getElementById("fb-website");
+      return Boolean(hp && String(hp.value || "").trim().length > 0);
+    }
     function syncFeedbackUi() {
       const p = fbBuildPayload();
       document.getElementById("fb-ctx").textContent = `Context attached: ${fbContextUrl()}`;
-      document.getElementById("fb-submit").href = p.href;
+      document.getElementById("fb-submit").href = fbIsBot() ? "#feedback-received" : p.href;
     }
     function openFeedbackModal() {
       lastFocusedEl = document.activeElement;
+      fbOpenedAt = Date.now();
+      const hp = document.getElementById("fb-website");
+      if (hp) hp.value = "";
+      const msg = document.getElementById("fb-msg");
+      if (msg) { msg.textContent = ""; msg.classList.remove("show"); }
       syncFeedbackUi();
       const modal = document.getElementById("feedback-modal");
       document.getElementById("backdrop").classList.add("open");
@@ -5860,6 +5878,20 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       });
       document.getElementById("fb-summary").addEventListener("input", syncFeedbackUi);
       document.getElementById("fb-notes").addEventListener("input", syncFeedbackUi);
+      document.getElementById("fb-website").addEventListener("input", syncFeedbackUi);
+      document.getElementById("fb-submit").addEventListener("click", (e) => {
+        if (fbIsBot()) {
+          e.preventDefault();
+          const msg = document.getElementById("fb-msg");
+          if (msg) { msg.textContent = "Thanks! Feedback received."; msg.classList.add("show"); }
+          return;
+        }
+        if (Date.now() - fbOpenedAt < 1000) {
+          e.preventDefault();
+          const msg = document.getElementById("fb-msg");
+          if (msg) { msg.textContent = "Please take a second to review your note, then click Open GitHub Issue again."; msg.classList.add("show"); }
+        }
+      });
       document.getElementById("fb-copy").addEventListener("click", async () => {
         const p = fbBuildPayload();
         const txt = `${p.title}\n\n${p.body}`;
