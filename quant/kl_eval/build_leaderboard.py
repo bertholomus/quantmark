@@ -2662,6 +2662,31 @@ _INDEX_HTML_TEMPLATE = r"""<!doctype html>
       box-shadow: 0 32px 80px rgba(0, 0, 0, 0.80); z-index: 80; padding: 20px 22px; display: none;
     }
     .modal.open { display: block; }
+    .nav .nav-fb {
+      display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line-strong);
+      background: transparent; color: var(--muted); font-family: var(--font-display); font-size: 13.5px;
+      font-weight: 500; padding: 6px 11px; border-radius: 8px; cursor: pointer; white-space: nowrap;
+      transition: color 0.15s, border-color 0.15s, background 0.15s;
+    }
+    .nav .nav-fb svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+    .nav .nav-fb:hover, .nav .nav-fb:focus-visible { color: var(--paper); border-color: var(--line-ignited); background: rgba(255, 107, 26, 0.08); }
+    .footer-fb { background: transparent; border: 0; padding: 0; color: var(--muted); font: inherit; cursor: pointer; }
+    .footer-fb:hover { color: var(--amber); }
+    .fb-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 6px; }
+    .fb-head h2 { margin: 0; font-size: 18px; color: var(--white-hot); }
+    .fb-sub { margin: 0 0 14px; font-size: 13px; color: var(--muted); }
+    .fb-topics { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    .fb-topic { border: 1px solid var(--line-strong); background: var(--surface-2); color: var(--muted); border-radius: 999px; padding: 5px 11px; font-size: 12px; font-weight: 600; cursor: pointer; transition: all 0.14s; }
+    .fb-topic:hover { color: var(--paper); border-color: var(--line-ignited); }
+    .fb-topic.active { background: rgba(255, 107, 26, 0.16); color: var(--amber); border-color: var(--ember); }
+    .fb-field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 11px; }
+    .fb-field label { font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    .fb-input, .fb-textarea { width: 100%; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--surface-0); color: var(--paper); font-family: var(--font-display); font-size: 13.5px; padding: 9px 11px; }
+    .fb-textarea { min-height: 104px; resize: vertical; line-height: 1.5; }
+    .fb-input:focus, .fb-textarea:focus { outline: none; border-color: var(--ember); }
+    .fb-ctx { font-family: var(--font-mono); font-size: 11.5px; color: var(--muted); background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; margin-bottom: 14px; overflow-wrap: anywhere; }
+    .fb-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: space-between; }
+    .fb-actions-r { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     .step-list { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
     .step-card { padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
     .step-title { font-weight: 600; color: var(--white-hot); margin-bottom: 6px; font-size: 13.5px; }
@@ -2684,6 +2709,7 @@ _INDEX_HTML_TEMPLATE = r"""<!doctype html>
       .brand-sub { font-size: 11.5px; letter-spacing: 0.06em; }
       .nav { gap: 6px; }
       .nav a:not(.nav-cta), .nav .nav-btn { display: none; }
+      .nav .nav-fb { font-size: 12px; padding: 6px 9px; }
       .nav .nav-cta { font-size: 12px; padding: 6px 10px; }
 
       .hero { padding: 20px 0 14px; }
@@ -2755,6 +2781,7 @@ __PRIVATE_BANNER__
         <button class="nav-btn" type="button" id="submit-modal-btn">Submit a Quant</button>
         <a class="nav-ext" href="https://kindlingai.github.io/businessmark/" target="_blank" rel="noopener">BusinessMark</a>
         <a class="nav-ext" href="https://github.com/kindlingai/realmark" target="_blank" rel="noopener">RealMark</a>
+        <button class="nav-fb" type="button" id="feedback-btn" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Feedback</span></button>
         <a class="nav-cta" href="https://github.com/kindlingai/quantmark" target="_blank" rel="noopener">GitHub Repo</a>
       </nav>
     </div>
@@ -3051,6 +3078,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         <a href="https://github.com/kindlingai/businessmark" target="_blank" rel="noopener">kindlingai/businessmark</a>
         <a href="https://github.com/kindlingai/realmark" target="_blank" rel="noopener">kindlingai/realmark</a>
         <a href="https://huggingface.co/kindlingai" target="_blank" rel="noopener">Hugging Face</a>
+        <button class="footer-fb" type="button" id="footer-feedback-btn">Send Feedback</button>
         <a href="./data/leaderboard.json" target="_blank" rel="noopener">Raw JSON</a>
       </div>
     </div>
@@ -3109,6 +3137,38 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         <div style="margin-top:6px;font-size:12px;color:var(--muted);">
           CI verifies the schema, HuggingFace repo/commit provenance, corpus SHA256, and metric bounds automatically. See <code>CONTRIBUTING.md</code> for full format notes (GGUF, EXL3, NVFP4, FP8, AWQ, EXLR8).
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Feedback Modal -->
+  <div class="modal" id="feedback-modal" role="dialog" aria-modal="true" aria-labelledby="fb-title" aria-hidden="true" inert>
+    <div class="fb-head">
+      <h2 id="fb-title">Send Feedback on QuantMark</h2>
+      <button class="close-btn" type="button" id="fb-close" aria-label="Close feedback">&times;</button>
+    </div>
+    <p class="fb-sub">Spot a bug, want a model or quant scored, or have thoughts on metrics or the UI? Your note opens as a pre-filled GitHub issue on <code>kindlingai/quantmark</code>.</p>
+    <div class="fb-topics" id="fb-topics" role="group" aria-label="Feedback category">
+      <button class="fb-topic active" type="button" data-topic="Metric / Methodology" aria-pressed="true">Metric / Methodology</button>
+      <button class="fb-topic" type="button" data-topic="UX / Chart" aria-pressed="false">UX / Chart</button>
+      <button class="fb-topic" type="button" data-topic="Model / Quant Request" aria-pressed="false">Model / Quant Request</button>
+      <button class="fb-topic" type="button" data-topic="Bug Report" aria-pressed="false">Bug Report</button>
+      <button class="fb-topic" type="button" data-topic="General" aria-pressed="false">General</button>
+    </div>
+    <div class="fb-field">
+      <label for="fb-summary">Short summary</label>
+      <input class="fb-input" id="fb-summary" type="text" placeholder="e.g. Score a new quant repo or tweak the Pareto chart filter" maxlength="120">
+    </div>
+    <div class="fb-field">
+      <label for="fb-notes">Details</label>
+      <textarea class="fb-textarea" id="fb-notes" placeholder="Share what worked, what felt confusing, or what you would like to see next..."></textarea>
+    </div>
+    <div class="fb-ctx" id="fb-ctx"></div>
+    <div class="fb-actions">
+      <a href="https://github.com/kindlingai/quantmark/issues" target="_blank" rel="noopener noreferrer" style="font-size:12.5px;color:var(--muted);">Browse open issues</a>
+      <div class="fb-actions-r">
+        <button class="btn" type="button" id="fb-copy">Copy text</button>
+        <a class="btn btn-primary" id="fb-submit" href="https://github.com/kindlingai/quantmark/issues/new?labels=feedback" target="_blank" rel="noopener noreferrer">Open GitHub Issue</a>
       </div>
     </div>
   </div>
@@ -4553,9 +4613,44 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       modal.setAttribute("aria-hidden", "false");
       document.getElementById("submit-modal-close").focus();
     }
+    let fbTopic = "Metric / Methodology";
+    function fbContextUrl() {
+      const h = window.location.hash || (state.model ? `#model=${encodeURIComponent(state.model)}` : "");
+      return shareBaseUrl() + h;
+    }
+    function fbBuildPayload() {
+      const sum = (document.getElementById("fb-summary").value || "").trim();
+      const notes = (document.getElementById("fb-notes").value || "").trim();
+      const title = `[Feedback][${fbTopic}] ${sum || "QuantMark feedback"}`;
+      const body = [
+        `**Category:** ${fbTopic}`,
+        `**Page:** ${fbContextUrl()}`,
+        `**Viewport:** ${window.innerWidth}x${window.innerHeight}`,
+        "",
+        notes || "(Add your feedback details here)",
+      ].join("\n");
+      const href = `https://github.com/kindlingai/quantmark/issues/new?labels=feedback&title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
+      return { title, body, href };
+    }
+    function syncFeedbackUi() {
+      const p = fbBuildPayload();
+      document.getElementById("fb-ctx").textContent = `Context attached: ${fbContextUrl()}`;
+      document.getElementById("fb-submit").href = p.href;
+    }
+    function openFeedbackModal() {
+      lastFocusedEl = document.activeElement;
+      syncFeedbackUi();
+      const modal = document.getElementById("feedback-modal");
+      document.getElementById("backdrop").classList.add("open");
+      modal.classList.add("open");
+      modal.removeAttribute("inert");
+      modal.setAttribute("aria-hidden", "false");
+      document.getElementById("fb-summary").focus();
+    }
     function overlayOpen() {
       return document.getElementById("detail-drawer").classList.contains("open")
-        || document.getElementById("submit-modal").classList.contains("open");
+        || document.getElementById("submit-modal").classList.contains("open")
+        || document.getElementById("feedback-modal").classList.contains("open");
     }
     function closeOverlays() {
       document.getElementById("backdrop").classList.remove("open");
@@ -4563,10 +4658,13 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       drawer.classList.remove("open");
       drawer.setAttribute("aria-hidden", "true");
       drawer.setAttribute("inert", "");
-      const modal = document.getElementById("submit-modal");
-      modal.classList.remove("open");
-      modal.setAttribute("aria-hidden", "true");
-      modal.setAttribute("inert", "");
+      ["submit-modal", "feedback-modal"].forEach(id => {
+        const m = document.getElementById(id);
+        if (!m) return;
+        m.classList.remove("open");
+        m.setAttribute("aria-hidden", "true");
+        m.setAttribute("inert", "");
+      });
       state.activeSlug = null;
       if (window.location.hash && window.location.hash.startsWith("#quant=")) {
         const next = state.model ? `#model=${encodeURIComponent(state.model)}` : "";
@@ -5184,6 +5282,31 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       document.getElementById("backdrop").addEventListener("click", closeOverlays);
       document.getElementById("submit-modal-btn").addEventListener("click", openSubmitModal);
       document.getElementById("submit-modal-close").addEventListener("click", closeOverlays);
+      document.getElementById("feedback-btn").addEventListener("click", openFeedbackModal);
+      document.getElementById("footer-feedback-btn").addEventListener("click", openFeedbackModal);
+      document.getElementById("fb-close").addEventListener("click", closeOverlays);
+      document.getElementById("fb-topics").addEventListener("click", (e) => {
+        const b = e.target.closest(".fb-topic");
+        if (!b) return;
+        fbTopic = b.dataset.topic;
+        document.querySelectorAll("#fb-topics .fb-topic").forEach(x => {
+          const on = x === b;
+          x.classList.toggle("active", on);
+          x.setAttribute("aria-pressed", String(on));
+        });
+        syncFeedbackUi();
+      });
+      document.getElementById("fb-summary").addEventListener("input", syncFeedbackUi);
+      document.getElementById("fb-notes").addEventListener("input", syncFeedbackUi);
+      document.getElementById("fb-copy").addEventListener("click", async () => {
+        const p = fbBuildPayload();
+        const txt = `${p.title}\n\n${p.body}`;
+        const b = document.getElementById("fb-copy");
+        const orig = b.textContent;
+        try { await navigator.clipboard.writeText(txt); } catch (_) {}
+        b.textContent = "Copied";
+        setTimeout(() => { b.textContent = orig; }, 1400);
+      });
 
       document.addEventListener("click", (e) => {
         const sg = e.target.closest("[data-sort-goto]");
