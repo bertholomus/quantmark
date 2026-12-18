@@ -1598,8 +1598,115 @@ def selected_payload(headers, sizes, *, streamed=False):
     return active, disk
 
 
+def _exlr8_width_key(bit_val: float | int) -> str:
+    return "k" + format(float(bit_val), "g").replace(".", "p")
+
+
+def _exlr8_manifest_active_bytes(
+    headers: dict[str, tuple[int, dict[str, Any]]],
+    sizes: dict[str, int],
+    manifest_name: str,
+    layers: int,
+    files: dict[str, Any],
+) -> tuple[int, int] | None:
+    """Compute exact physical bytes for ONLY the experts & index slices selected by an EXLR8 manifest.
+
+    Returns ``(active_bytes, disk_bytes)`` when ``manifest_name`` embeds an EXLR8 ``layers`` routing map,
+    or ``None`` for synthetic/legacy manifests without routing metadata.
+    """
+    if manifest_name.endswith(".json"):
+        meta = read_json_entry(files[manifest_name])
+    elif manifest_name in headers:
+        raw_meta = headers[manifest_name][1].get("__metadata__", {}).get("manifest")
+        if not raw_meta:
+            return None
+        meta = json.loads(raw_meta)
+    else:
+        return None
+
+    layer_map = meta.get("layers") if isinstance(meta, dict) else None
+    if not isinstance(layer_map, dict) or not layer_map:
+        return None
+
+    # 1. Exact active + disk bytes of non-expert files (dense, vocab, manifest overlay)
+    non_expert_headers = {k: v for k, v in headers.items() if not k.startswith("experts/")}
+    non_expert_sizes = {k: sizes[k] for k in non_expert_headers}
+    active, disk = selected_payload(non_expert_headers, non_expert_sizes)
+    if manifest_name.endswith(".json"):
+        disk += files[manifest_name]["size"]
+
+    # 2. Exact manifest-selected routed expert tensors & matching per-width index tensors per layer
+    for layer in range(layers):
+        lcfg = layer_map.get(str(layer))
+        if not isinstance(lcfg, dict):
+            raise ValueError(f"Manifest {manifest_name} missing layer {layer} routing entry")
+        used_widths: set[str] = set()
+        layer_active = 0
+        for proj in ("gate", "up", "down"):
+            grid = lcfg.get(proj)
+            if grid is None:
+                continue
+            if isinstance(grid, (int, float)) and not isinstance(grid, bool):
+                w_counts = {_exlr8_width_key(grid): 1}
+                denom = 1
+            elif isinstance(grid, list) and grid:
+                flat = _flatten_manifest_bits(grid)
+                if not flat:
+                    continue
+                w_counts = {}
+                for b in flat:
+                    wk = _exlr8_width_key(b)
+                    w_counts[wk] = w_counts.get(wk, 0) + 1
+                denom = len(flat)
+            else:
+                continue
+
+            for wk, cnt in w_counts.items():
+                used_widths.add(wk)
+                fname = f"experts/exlr8-layer-{layer:03d}.{wk}.safetensors"
+                if fname not in headers:
+                    raise ValueError(f"Manifest {manifest_name} references missing expert file {fname}")
+                _, hdr = headers[fname]
+                proj_spans = [
+                    (int(info["data_offsets"][1]) - int(info["data_offsets"][0]))
+                    for k, info in hdr.items()
+                    if k != "__metadata__"
+                    and not k.startswith("__pad")
+                    and (k.startswith(f"trellis.{proj}.") or k == f"trellis.{proj}")
+                ]
+                if not proj_spans:
+                    raise ValueError(f"Missing trellis.{proj} tensor in {fname}")
+                proj_bytes = sum(proj_spans)
+                if denom == 1:
+                    layer_active += proj_bytes
+                else:
+                    if proj_bytes % denom != 0:
+                        layer_active += int(round(proj_bytes * cnt / denom))
+                    else:
+                        layer_active += (proj_bytes // denom) * cnt
+
+        idx_fname = f"experts/exlr8-layer-{layer:03d}.index.safetensors"
+        if idx_fname in headers:
+            _, ihdr = headers[idx_fname]
+            for k, info in ihdr.items():
+                if k == "__metadata__" or k.startswith("__pad"):
+                    continue
+                lo, hi = int(info["data_offsets"][0]), int(info["data_offsets"][1])
+                head_tok = k.split(".", 1)[0]
+                if head_tok.startswith("k") and len(head_tok) >= 2 and head_tok[1].isdigit():
+                    if head_tok in used_widths:
+                        layer_active += hi - lo
+                else:
+                    layer_active += hi - lo
+
+        active += layer_active
+        disk += layer_active
+
+    return active, disk
+
+
 def exlr8_inventory(root, manifest, dense, widths, layers, params):
-    """Qwen runner: count the selected physical weight files, never a BPW projection."""
+    """Qwen runner: count the manifest-selected physical weight payloads (never multi-width overcounting)."""
     from .loaders.base import footprint
     files = local_files(root)
     directory = "dense" if dense == "q8" else f"dense/{dense}"
@@ -1622,11 +1729,18 @@ def exlr8_inventory(root, manifest, dense, widths, layers, params):
             start = 8 + struct.unpack("<Q", f.read(8))[0]
         headers[name] = (start, read_st_header(entry))
         sizes[name] = entry["size"]
-    active, disk = selected_payload(headers, sizes)
-    if manifest.endswith(".json"):
-        disk += files[manifest]["size"]
-    return footprint(active, disk, params,
-                     "selected dense, manifest and complete selected expert width/index payloads; decoded logical weights")
+    # Always validate physical integrity of every selected shard first
+    active_all, disk_all = selected_payload(headers, sizes)
+    sliced = _exlr8_manifest_active_bytes(headers, sizes, manifest, layers, files)
+    if sliced is not None:
+        active, disk = sliced
+        scope = "selected dense, manifest and manifest-selected expert/index payloads; decoded logical weights"
+    else:
+        active, disk = active_all, disk_all
+        if manifest.endswith(".json"):
+            disk += files[manifest]["size"]
+        scope = "selected dense, manifest and complete selected expert width/index payloads; decoded logical weights"
+    return footprint(active, disk, params, scope)
 
 
 def _exlr8_report(files, manifests, variant, target, revision, total_params):
