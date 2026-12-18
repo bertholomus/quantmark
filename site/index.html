@@ -403,7 +403,7 @@
     .leg-item { display: inline-flex; align-items: center; gap: 6px; }
     .leg-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
     .leg-line { width: 16px; height: 2px; background: var(--ember); display: inline-block; border-radius: 2px; }
-    /* Pareto dwell tooltip: opens only after a 1500ms hover on one dot (see P_TIP_DWELL_MS) */
+    /* Pareto dwell tooltip: opens after a 250ms hover on one dot (see P_TIP_DWELL_MS) */
     .p-tip {
       position: fixed; left: 0; top: 0; z-index: 50; box-sizing: border-box;
       width: max-content; max-width: min(300px, calc(100vw - 16px));
@@ -1212,7 +1212,7 @@
         <div class="pareto-head">
           <div class="pareto-head-l">
             <h3 class="pareto-title" id="pareto-title">Pareto Frontier · Size vs Quality</h3>
-            <p class="pareto-sub" id="pareto-sub">Frontier quants: no other quant of this model is both smaller and closer to the teacher. Hover a dot for 1.5s to preview its numbers; click it to open the full teardown.</p>
+            <p class="pareto-sub" id="pareto-sub">Frontier quants: no other quant of this model is both smaller and closer to the teacher. Hover a dot for 0.25s to preview its numbers; click it to open the full teardown.</p>
           </div>
           <div class="pareto-controls">
             <div class="seg-group" role="group" aria-label="X axis metric">
@@ -2805,7 +2805,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
        pointerleave, so sweeping across dense clusters never flashes a popup. The tooltip stays open
        while the dot or the tooltip itself is hovered (a short grace lets the pointer cross the gap),
        is clamped/flipped inside the chart panel and viewport, and closes on click, leave, Esc, or scroll. */
-    const P_TIP_DWELL_MS = 1500;
+    const P_TIP_DWELL_MS = 250;
     const P_TIP_GRACE_MS = 90;
     let pTipTimer = null, pTipHideTimer = null, pTipSlug = null, pTipDot = null;
     let paretoTipData = new Map();
@@ -3146,7 +3146,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
 
       const nFront = hull.length;
       const axisName = state.xMetric === "vram" ? "GPU VRAM" : (state.xMetric === "total" ? "total GiB" : "eff. BPW");
-      sub.textContent = `${nFront} frontier quant${nFront === 1 ? "" : "s"} of ${pts.length} plotted on ${axisName}: no other quant of this model is both smaller and closer to the teacher. Hover a dot for 1.5s to preview its numbers; click it to open the full teardown.`;
+      sub.textContent = `${nFront} frontier quant${nFront === 1 ? "" : "s"} of ${pts.length} plotted on ${axisName}: no other quant of this model is both smaller and closer to the teacher. Hover a dot for 0.25s to preview its numbers; click it to open the full teardown.`;
       const provs = Array.from(new Set(rows.map(a => a.provider))).sort();
       leg.innerHTML = `<span class="leg-item"><span class="leg-line"></span>Frontier line</span>`
         + provs.map(p => `<span class="leg-item"><span class="leg-dot" style="background:${providerColor(p)}"></span>${esc(p)}</span>`).join("");
