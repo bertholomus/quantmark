@@ -559,7 +559,8 @@
       background: rgba(255, 194, 74, 0.14); color: var(--amber); border: 1px solid rgba(255, 194, 74, 0.34); white-space: nowrap;
     }
     .mode-badge {
-      display: inline-block; font-family: var(--font-mono); font-size: 10px; font-weight: 600;
+      display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: middle;
+      font-family: var(--font-mono); font-size: 10px; font-weight: 600;
       padding: 1px 6px; border-radius: 5px; margin-left: 4px;
       background: rgba(239, 106, 80, 0.14); color: var(--bad); border: 1px solid rgba(239, 106, 80, 0.34); white-space: nowrap;
     }
@@ -2325,9 +2326,13 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       return mode === "total" ? m.total : m.vram;
     }
     function offloadShort(note) {
-      const s = String(note || "");
+      const s = String(note || "").trim();
+      if (!s) return "offload";
+      if (/\bple\b|per-layer/i.test(s)) return "PLE";
+      if (/\bengram\b/i.test(s)) return "Engram";
       const i = s.indexOf(" in ");
-      return i > 0 ? s.slice(0, i) : (s || "offload");
+      const head = i > 0 ? s.slice(0, i) : s;
+      return head.length > 24 ? head.slice(0, 23).trimEnd() + "..." : head;
     }
     function memSummary(a, d = 1) {
       const m = memOf(a);
