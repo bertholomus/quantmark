@@ -68,6 +68,9 @@ def build_submission_payload(
     submitter: str,
     by_domain: dict[str, dict[str, Any]],
     top1_match_rate: float | None = None,
+    gpu_vram_gib: float | None = None,
+    ram_offload_gib: float | None = None,
+    offload_note: str | None = None,
 ) -> dict[str, Any]:
     """Assemble and cryptographically seal a Community PR submission JSON."""
     clean_doms: dict[str, dict[str, Any]] = {}
@@ -121,6 +124,12 @@ def build_submission_payload(
         "top1_match_rate": round(float(top1_match_rate), 6) if top1_match_rate is not None else None,
         "by_domain": clean_doms,
     }
+    if gpu_vram_gib is not None:
+        payload["gpu_vram_gib"] = float(gpu_vram_gib)
+    if ram_offload_gib is not None:
+        payload["ram_offload_gib"] = float(ram_offload_gib)
+    if offload_note is not None and str(offload_note).strip():
+        payload["offload_note"] = rc.safe_text(str(offload_note)).strip()[:80]
     payload["run_digest_sha256"] = vs.compute_run_digest(payload)
     return payload
 
@@ -394,6 +403,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--provider", default="", help="Provider label (auto-inferred if omitted)")
     ap.add_argument("--display-label", default="", help="Display label on leaderboard")
     ap.add_argument("--disk-size-gib", type=float, default=None, help="Quant weight size on disk (GiB)")
+    ap.add_argument("--gpu-vram-gib", type=float, default=None, help="GPU-resident weight footprint (GiB); pair with --ram-offload-gib")
+    ap.add_argument("--ram-offload-gib", type=float, default=None, help="Host System RAM offloaded weight footprint (GiB), e.g. PLE/Engram")
+    ap.add_argument("--offload-note", default="", help="Short note describing host-RAM offloaded table (e.g. 'PLE in System RAM')")
     ap.add_argument("--effective-bpw", type=float, default=None, help="Effective bits per weight")
     ap.add_argument("--routed-bpw", type=float, default=None, help="Routed expert bits per weight (MoE)")
     ap.add_argument("--hardware", default="local-gpu", help="GPU/system descriptor (e.g. rtx4090-24g)")
@@ -463,6 +475,9 @@ def main(argv: list[str] | None = None) -> int:
             quant_file=args.file,
             file_sha256=args.file_sha256,
             disk_size_gib=args.disk_size_gib,
+            gpu_vram_gib=args.gpu_vram_gib,
+            ram_offload_gib=args.ram_offload_gib,
+            offload_note=args.offload_note or None,
             effective_bpw=args.effective_bpw,
             routed_bpw=args.routed_bpw,
             corpus_version=vs.CORPUS_VERSION,

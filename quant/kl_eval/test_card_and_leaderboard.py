@@ -1339,7 +1339,7 @@ def test_t4_p1_07_scoring_mode_and_partial_domain_ranking_isolation(tmp_path: Pa
     assert by_slug["qwen4-topk-partial"]["suite_complete"] is False
     assert by_slug["qwen4-topk-partial"]["topk_k"] == 64
     assert by_slug["qwen4-topk-partial"]["teacher_revision"] == "c93e56b88723044caa5fb44d752795e41f7a0cc8"
-    assert by_slug["qwen4-topk-partial"]["tokenizer_hash"] == "d" * 64
+    assert by_slug["qwen4-topk-partial"]["tokenizer_fingerprint_sha256"] == "d" * 64
     assert "--quant-format gguf" in by_slug["qwen4-topk-partial"]["repro_cmd"]
     assert by_slug["qwen4-topk-partial"]["full"] is None
     assert by_slug["qwen4-topk-partial"]["fast"]["is_pareto_optimal"] is False

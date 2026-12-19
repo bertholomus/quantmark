@@ -138,10 +138,16 @@ def validate_submission_dict(
             errs.append(f"{where}: missing or empty required string field {k!r}")
 
     opt_str = {"quant_file", "commit_sha", "file_sha256", "generated_at_utc", "hardware", "submitter"}
-    allowed = set(req_str) | opt_str | {"schema_version", "top1_match_rate", "suite_complete", "topk_k", "effective_bpw",
-                                       "disk_size_gib", "routed_bpw", "macro_all_kl", "by_domain", "fidelity_pct"}
+    allowed = set(req_str) | opt_str | {
+        "schema_version", "top1_match_rate", "suite_complete", "topk_k", "effective_bpw",
+        "disk_size_gib", "routed_bpw", "macro_all_kl", "by_domain", "fidelity_pct",
+        "gpu_vram_gib", "ram_offload_gib", "offload_note",
+    }
     if data.keys() - allowed or any(not isinstance(data[k], str) for k in opt_str & data.keys()):
         errs.append(f"{where}: unsupported submission fields or types")
+    offload_note = data.get("offload_note")
+    if offload_note is not None and (not isinstance(offload_note, str) or len(offload_note.strip()) > 80):
+        errs.append(f"{where}: offload_note must be a string up to 80 characters")
     if data.get("trust_tier") != "community":
         errs.append(f"{where}: trust_tier must be community")
     fam_key = str(data.get("model_family"))
@@ -200,6 +206,27 @@ def validate_submission_dict(
             continue
         if not _number(data.get(key), low, high):
             errs.append(f"{where}: {key} outside [{low}, {high}]")
+
+    gpu_vram = data.get("gpu_vram_gib")
+    ram_offload = data.get("ram_offload_gib")
+    if gpu_vram is not None or ram_offload is not None:
+        if gpu_vram is None or ram_offload is None:
+            errs.append(f"{where}: gpu_vram_gib and ram_offload_gib must both be provided together")
+        else:
+            vram_ok = _number(gpu_vram, 0.0, 2000.0) and float(gpu_vram) > 0.0
+            ram_ok = _number(ram_offload, 0.0, 2000.0)
+            if not vram_ok:
+                errs.append(f"{where}: gpu_vram_gib must be a finite positive number in (0, 2000]")
+            if not ram_ok:
+                errs.append(f"{where}: ram_offload_gib must be a finite non-negative number in [0, 2000]")
+            if vram_ok and ram_ok and _number(data.get("disk_size_gib"), .1, 2000.):
+                if abs((float(gpu_vram) + float(ram_offload)) - float(data["disk_size_gib"])) > 0.1:
+                    errs.append(
+                        f"{where}: gpu_vram_gib ({gpu_vram}) + ram_offload_gib ({ram_offload}) "
+                        f"must equal disk_size_gib ({data['disk_size_gib']}) within 0.1 GiB"
+                    )
+    elif isinstance(offload_note, str) and offload_note.strip():
+        errs.append(f"{where}: offload_note requires gpu_vram_gib and ram_offload_gib")
     by_dom = data.get("by_domain")
     if not isinstance(by_dom, dict) or set(by_dom) != set(DOMAINS):
         errs.append(f"{where}: expected the canonical ten public domains")

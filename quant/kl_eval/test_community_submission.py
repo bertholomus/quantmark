@@ -489,3 +489,137 @@ def test_validate_check_hf_requires_commit_sha_and_provider_inference(monkeypatc
     assert bl.infer_provider("AcmeQuant/GLM-5.3-Flash-MLX-4bit-MTP", "mlx", hf_repo="AcmeQuant/GLM-5.3-Flash-MLX-4bit-MTP") == "AcmeQuant"
     assert bl.infer_provider("mlx-community/Qwen4-35B-A3B-4bit", "mlx", hf_repo="mlx-community/Qwen4-35B-A3B-4bit") == "MLX Community"
     assert bl.infer_provider("qwen4-generic-mlx-4bit", "mlx") == "MLX Community"
+
+
+def test_community_host_ram_offload_declaration_end_to_end(tmp_path: Path, monkeypatch) -> None:
+    """Option (a): community host-RAM offload declaration (gpu_vram_gib, ram_offload_gib, offload_note)."""
+    # 1. Valid Mia-AiLab host-RAM-PLE submissions (24GB at 57.63 GiB explicit BPW, 16GB at 52.11 GiB auto-BPW)
+    base = dict(
+        valid_submission(),
+        slug="qwen4-mia-ailab-exl3-24gb",
+        display_label="Qwen4 EXL3 Mia-AiLab 24GB",
+        provider="Mia-AiLab",
+        format="exl3",
+        hf_repo="Mia-AiLab/Qwen4-35B-A3B-EXL3-24GB",
+        disk_size_gib=57.63,
+        effective_bpw=4.776,
+    )
+    sub_24 = reseal({
+        **base,
+        "gpu_vram_gib": 19.48,
+        "ram_offload_gib": 38.15,
+        "offload_note": "PLE in System RAM",
+    })
+    assert vs.validate_submission_dict(sub_24) == []
+
+    sub_16 = reseal({
+        **base,
+        "slug": "qwen4-mia-ailab-exl3-16gb",
+        "display_label": "Qwen4 EXL3 Mia-AiLab 16GB",
+        "hf_repo": "Mia-AiLab/Qwen4-35B-A3B-EXL3-16GB",
+        "disk_size_gib": 52.11,
+        "effective_bpw": None,
+        "gpu_vram_gib": 13.96,
+        "ram_offload_gib": 38.15,
+        "offload_note": "PLE in System RAM",
+    })
+    assert vs.validate_submission_dict(sub_16) == []
+
+    p24 = tmp_path / "exl3-24gb.json"
+    p16 = tmp_path / "exl3-16gb.json"
+    p24.write_text(json.dumps(sub_24), encoding="utf-8")
+    p16.write_text(json.dumps(sub_16), encoding="utf-8")
+
+    rec_24 = bl.load_community_submission(p24, public=True)
+    rec_16 = bl.load_community_submission(p16, public=True)
+    assert rec_24 is not None and rec_16 is not None
+    assert rec_24["vram_split_recorded"] is True
+    assert rec_24["gpu_vram_gib"] == pytest.approx(19.48, abs=1e-3)
+    assert rec_24["ram_offload_gib"] == pytest.approx(38.15, abs=1e-3)
+    assert rec_24["total_footprint_gib"] == pytest.approx(57.63, abs=1e-3)
+    assert rec_24["offload_note"] == "PLE in System RAM"
+    assert "--gpu-vram-gib 19.48" in rec_24["repro_cmd"]
+    assert "--ram-offload-gib 38.15" in rec_24["repro_cmd"]
+
+    # Auto-computed canonical decoder-only effective_bpw when omitted
+    assert rec_16["vram_split_recorded"] is True
+    assert rec_16["effective_bpw"] == pytest.approx(13.96 * 8.0 * (1024**3) / 35_038_065_792, abs=1e-3)
+    assert bl.validate_leaderboard_invariants({"arms": [rec_24, rec_16]}) == []
+
+    # 2. Fail-closed rejections in validate_submission_dict
+    bad_sum = reseal({**sub_24, "gpu_vram_gib": 19.00, "ram_offload_gib": 38.15})
+    assert any("within 0.1 GiB" in e for e in vs.validate_submission_dict(bad_sum))
+
+    half_only = reseal({**base, "gpu_vram_gib": 19.48})
+    assert any("both be provided together" in e for e in vs.validate_submission_dict(half_only))
+
+    neg_ram = reseal({**base, "gpu_vram_gib": 58.63, "ram_offload_gib": -1.0})
+    assert any("ram_offload_gib" in e for e in vs.validate_submission_dict(neg_ram))
+
+    zero_vram = reseal({**base, "gpu_vram_gib": 0.0, "ram_offload_gib": 57.63})
+    assert any("gpu_vram_gib" in e for e in vs.validate_submission_dict(zero_vram))
+
+    inf_vram = dict(base, gpu_vram_gib=float("inf"), ram_offload_gib=38.15)
+    assert any("gpu_vram_gib" in e for e in vs.validate_submission_dict(inf_vram))
+
+    orphan_note = reseal({**base, "offload_note": "PLE in System RAM"})
+    assert any("offload_note requires" in e for e in vs.validate_submission_dict(orphan_note))
+
+    # 3. Fail-closed validate_leaderboard_invariants STILL blocks unsplit 57.63 GiB Qwen4 & out-of-bounds RAM
+    unsplit_p = tmp_path / "unsplit.json"
+    unsplit_p.write_text(json.dumps(reseal(base)), encoding="utf-8")
+    rec_unsplit = bl.load_community_submission(unsplit_p, public=True)
+    assert rec_unsplit is not None
+    unsplit_errs = bl.validate_leaderboard_invariants({"arms": [rec_unsplit]})
+    assert any("appears to bundle host table" in e for e in unsplit_errs)
+
+    oob_ram = reseal({**base, "disk_size_gib": 119.48, "gpu_vram_gib": 19.48, "ram_offload_gib": 100.0})
+    oob_p = tmp_path / "oob.json"
+    oob_p.write_text(json.dumps(oob_ram), encoding="utf-8")
+    rec_oob = bl.load_community_submission(oob_p, public=True)
+    assert rec_oob is not None
+    assert any("outside canonical bounds" in e for e in bl.validate_leaderboard_invariants({"arms": [rec_oob]}))
+
+    # 4. CLI flags (--gpu-vram-gib, --ram-offload-gib, --offload-note) round-trip
+    (tmp_path / "pack").mkdir()
+    pack_dir = _api_pack(tmp_path / "pack")
+    m = json.loads((pack_dir / "manifest.json").read_text(encoding="utf-8"))
+    fake_by_dom = {
+        d: {"mean_kl": 0.04, "rows": 7, "scored_tokens": 100, "is_canary": d in vs.CANARY_DOMAINS}
+        for d in vs.DOMAINS
+    }
+    monkeypatch.setattr(
+        ce,
+        "score_openai_compatible_server",
+        lambda **kw: (fake_by_dom, 0.91, {
+            **m,
+            "tokenizer_hash": m["tokenizer_hash"],
+            "kl_mode": "topk_api_k20",
+        }),
+    )
+    out_json = tmp_path / "cli_out.json"
+    rc_code = ce.main([
+        "--model", m["teacher_repo"],
+        "--quant", "Mia-AiLab/Qwen4-35B-A3B-EXL3-24GB",
+        "--quant-format", "exl3",
+        "--format", "openai-api",
+        "--api-base", "http://127.0.0.1:8080/v1",
+        "--teacher-pack", str(pack_dir),
+        "--file", "exl3-24gb",
+        "--commit-sha", "a" * 40,
+        "--disk-size-gib", "57.63",
+        "--gpu-vram-gib", "19.48",
+        "--ram-offload-gib", "38.15",
+        "--offload-note", "PLE in System RAM",
+        "--out", str(out_json),
+    ])
+    assert rc_code == 0
+    written = json.loads(out_json.read_text(encoding="utf-8"))
+    assert written["gpu_vram_gib"] == pytest.approx(19.48)
+    assert written["ram_offload_gib"] == pytest.approx(38.15)
+    assert written["offload_note"] == "PLE in System RAM"
+    assert vs.validate_submission_dict(written) == []
+    rec_cli = bl.load_community_submission(out_json, public=True)
+    assert rec_cli is not None and rec_cli["vram_split_recorded"] is True
+    assert bl.validate_leaderboard_invariants({"arms": [rec_cli]}) == []
+

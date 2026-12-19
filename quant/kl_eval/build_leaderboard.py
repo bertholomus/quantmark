@@ -1209,6 +1209,9 @@ def _build_repro_cmd(
     disk_size_gib: float | None = None,
     effective_bpw: float | None = None,
     slice_name: str = "full_release",
+    gpu_vram_gib: float | None = None,
+    ram_offload_gib: float | None = None,
+    offload_note: str | None = None,
 ) -> str:
     """Build an executable `quantmark eval` CLI command matching the T2 contract with `--out` and zero doubled revisions."""
     clean_repo, clean_rev = _normalize_repo_and_revision(model_id, revision, where=slug or model_id or "repro_cmd")
@@ -1238,6 +1241,11 @@ def _build_repro_cmd(
             parts.append(f"--file {manifest}")
         if clean_rev:
             parts.append(f"--commit-sha {clean_rev}")
+        if gpu_vram_gib is not None and ram_offload_gib is not None:
+            parts.append(f"--gpu-vram-gib {gpu_vram_gib:.2f}")
+            parts.append(f"--ram-offload-gib {ram_offload_gib:.2f}")
+            if offload_note:
+                parts.append(f"--offload-note {json.dumps(offload_note)}")
         if effective_bpw is not None:
             parts.append(f"--effective-bpw {effective_bpw:.3f}")
         parts.append(f"--out {out_path}")
@@ -1677,6 +1685,7 @@ def load_community_submission(
     eff_bpw = rc._opt_positive_strict(d.get("effective_bpw"), "effective_bpw", str(sub_path))
     routed_bpw = rc._opt_positive_strict(d.get("routed_bpw"), "routed_bpw", str(sub_path))
     disk_size_gib = rc._opt_positive_strict(d.get("disk_size_gib"), "disk_size_gib", str(sub_path))
+    mem_split = _memory_split(d, disk_size_gib, str(sub_path))
     awb = rc._opt_positive_strict(d.get("active_weight_bytes"), "active_weight_bytes", str(sub_path))
     tp = rc._opt_positive_strict(d.get("total_params"), "total_params", str(sub_path))
     bpw_status, bpw_computed, bpw_abs_diff = rc.validate_bpw_consistency(
@@ -1688,6 +1697,13 @@ def load_community_submission(
     )
     if eff_bpw is None and bpw_computed is not None:
         eff_bpw = bpw_computed
+    if eff_bpw is None and fam_key in FAMILY_FOOTPRINT_SPECS:
+        fspec = FAMILY_FOOTPRINT_SPECS[fam_key]
+        gib8 = 8.0 * float(1024**3)
+        if fspec["bpw_mode"] == "decoder_only" and mem_split["gpu_vram_gib"] is not None:
+            eff_bpw = round(float(mem_split["gpu_vram_gib"]) * gib8 / float(fspec["decoder_params"]), 4)
+        elif mem_split["total_footprint_gib"] is not None:
+            eff_bpw = round(float(mem_split["total_footprint_gib"]) * gib8 / float(fspec["total_params"]), 4)
 
     bpw_plot = eff_bpw if eff_bpw is not None else routed_bpw
     teacher_repo = str(d.get("teacher_repo") or MODEL_TEACHER_INFO.get(fam_key, {}).get("teacher_repo", ""))
@@ -1761,7 +1777,7 @@ def load_community_submission(
         "fast_pack_sha256": str(d.get("corpus_sha256") or d.get("pack_sha256") or ""),
         "procedural_pack_sha256": "",
         "teacher_revision": teacher_revision,
-        "tokenizer_hash": tokenizer_hash,
+        "tokenizer_fingerprint_sha256": tokenizer_hash,
         "repro_cmd": _build_repro_cmd(
             teacher_repo,
             hf_repo,
@@ -1775,6 +1791,9 @@ def load_community_submission(
             disk_size_gib=disk_size_gib,
             effective_bpw=eff_bpw,
             slice_name=sub_slice,
+            gpu_vram_gib=mem_split["gpu_vram_gib"] if mem_split["vram_split_recorded"] else None,
+            ram_offload_gib=mem_split["ram_offload_gib"] if mem_split["vram_split_recorded"] else None,
+            offload_note=mem_split["offload_note"] if mem_split["vram_split_recorded"] else None,
         ),
         "visibility": "public",
         "is_private": False,
@@ -1789,7 +1808,7 @@ def load_community_submission(
         "footprint_scope": "full",
         "footprint_scopes": {},
         "disk_size_gib": disk_size_gib,
-        **_memory_split(d, disk_size_gib, str(sub_path)),
+        **mem_split,
         "teacher_short": teacher_repo.split("/")[-1] if teacher_repo else fam_disp,
         "teacher_repo": teacher_repo,
         "teacher_dtype": str(d.get("teacher_dtype") or "bf16"),
@@ -7588,11 +7607,22 @@ def validate_leaderboard_invariants(payload: dict[str, Any]) -> list[str]:
                             f"outside canonical bounds [{lo_ram}, {hi_ram}] GiB"
                         )
                 else:
-                    # Community submission must not bundle the host table into gpu_vram_gib
+                    # Community submission must not bundle the host table into gpu_vram_gib;
+                    # if host-RAM offload is declared, enforce canonical bounds fail-closed.
                     if ram_f <= 0.01 and vram_f > (spec["decoder_params"] * 12.0 / gib8):
                         errs.append(
                             f"[{fam}:{arm}] Community gpu_vram_gib={vram_f:.2f} GiB appears to bundle host table"
                         )
+                    elif ram_f > 0.01:
+                        if split_rec is not True:
+                            errs.append(
+                                f"[{fam}:{arm}] Community host-offload arm requires vram_split_recorded=True (got {split_rec!r})"
+                            )
+                        if not (lo_ram <= ram_f <= hi_ram):
+                            errs.append(
+                                f"[{fam}:{arm}] Community host-offload {spec.get('host_table_name')} "
+                                f"ram_offload_gib={ram_f:.3f} outside canonical bounds [{lo_ram}, {hi_ram}] GiB"
+                            )
             else:
                 if ram_f > 0.01:
                     errs.append(
