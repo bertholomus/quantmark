@@ -1982,3 +1982,92 @@ def test_leaderboard_invariants_and_mobile_ui_layout_gate(tmp_path: Path) -> Non
 
 
 
+
+
+def test_mobile_model_picker_static_contract() -> None:
+    """Touch devices: no search autofocus (iOS keyboard), inputs >= 16px (no iOS auto-zoom), tap copy, sheet close."""
+    html_text = bl.build_index_html(public=True)
+    assert 'const IS_TOUCH = window.matchMedia("(pointer: coarse)").matches || window.innerWidth <= 768;' in html_text
+    assert "if (!IS_TOUCH) inp.focus();" in html_text
+    assert 'if (!IS_TOUCH) document.getElementById("fb-summary").focus();' in html_text
+    assert "\n      inp.focus();" not in html_text, "model search must never be focused unconditionally"
+    assert 'select, textarea { font-size: 16px !important; }' in html_text
+    assert 'IS_TOUCH ? "tap to switch" : "click to search"' in html_text
+    assert 'id="model-pop-close"' in html_text and 'id="model-backdrop"' in html_text
+    assert "—" not in html_text and "&mdash;" not in html_text
+    assert "—" not in bl.build_about_html(public=True)
+
+
+def _serve_dir(site_dir: Path):
+    import functools
+    import http.server
+    import socketserver
+    import threading
+
+    class _Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *args: Any) -> None:
+            pass
+
+    srv = socketserver.TCPServer(("127.0.0.1", 0), functools.partial(_Quiet, directory=str(site_dir)))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+def test_mobile_dropdown_open_state_overflow_and_input_font(tmp_path: Path) -> None:
+    """Playwright touch emulation at 375/390/430: open picker does not focus search, no horizontal overflow
+    in closed or open state, every text input/select is >= 16px, options are >= 44px tall."""
+    sync_api = pytest.importorskip("playwright.sync_api")
+    repo_data = Path(__file__).resolve().parents[2] / "site" / "data" / "leaderboard.json"
+    if not repo_data.is_file():
+        pytest.skip("site/data/leaderboard.json not present in this checkout")
+    site_dir = tmp_path / "site"
+    (site_dir / "data").mkdir(parents=True)
+    (site_dir / "data" / "leaderboard.json").write_text(repo_data.read_text(encoding="utf-8"), encoding="utf-8")
+    (site_dir / "index.html").write_text(bl.build_index_html(public=True), encoding="utf-8")
+    (site_dir / "about.html").write_text(bl.build_about_html(public=True), encoding="utf-8")
+    bl.copy_brand_assets(site_dir, public=True)
+    srv = _serve_dir(site_dir)
+    port = srv.server_address[1]
+    probe = """() => {
+      const bad = [];
+      document.querySelectorAll('input,select,textarea').forEach(e => {
+        if (['checkbox','radio','hidden'].includes(e.type)) return;
+        const f = parseFloat(getComputedStyle(e).fontSize);
+        if (f < 16) bad.push(e.id + ':' + f);
+      });
+      return {sw: document.documentElement.scrollWidth, iw: window.innerWidth,
+              active: document.activeElement ? document.activeElement.id : '', smallInputs: bad};
+    }"""
+    try:
+        with sync_api.sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True)
+            try:
+                for vw, vh in ((375, 667), (390, 844), (430, 932)):
+                    ctx = browser.new_context(viewport={"width": vw, "height": vh}, is_mobile=True, has_touch=True)
+                    page = ctx.new_page()
+                    for name in ("index.html", "about.html"):
+                        page.goto(f"http://127.0.0.1:{port}/{name}", wait_until="networkidle", timeout=20000)
+                        r = page.evaluate(probe)
+                        assert r["sw"] <= r["iw"], f"{name} {vw}px horizontal overflow: {r}"
+                        assert r["smallInputs"] == [], f"{name} {vw}px inputs < 16px (iOS auto-zoom): {r}"
+                    page.goto(f"http://127.0.0.1:{port}/index.html", wait_until="networkidle", timeout=20000)
+                    assert "tap to switch" in page.inner_text("#model-combo-sub")
+                    page.tap("#model-combo-btn")
+                    page.wait_for_timeout(150)
+                    r = page.evaluate(probe)
+                    assert r["active"] != "model-search", f"{vw}px: search input auto-focused on touch"
+                    assert r["sw"] <= r["iw"], f"{vw}px open dropdown overflow: {r}"
+                    box = page.locator("#model-pop").bounding_box()
+                    assert box and box["x"] >= 0 and box["x"] + box["width"] <= vw + 0.5, f"{vw}px sheet clipped: {box}"
+                    heights = page.eval_on_selector_all(".m-opt", "els => els.map(e => e.getBoundingClientRect().height)")
+                    assert heights and min(heights) >= 44, f"{vw}px option tap targets < 44px: {heights}"
+                    close = page.locator("#model-pop-close").bounding_box()
+                    assert close and close["height"] >= 44 and close["width"] >= 44
+                    page.tap("#model-pop-close")
+                    assert page.locator("#model-pop").is_hidden()
+                    ctx.close()
+            finally:
+                browser.close()
+    finally:
+        srv.shutdown()
+        srv.server_close()

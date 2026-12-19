@@ -1174,6 +1174,50 @@
       .vs-row { grid-template-columns: 104px minmax(0, 1fr) 58px; }
       .pos-chart { gap: 6px; padding: 8px; }
     }
+    /* Mobile / touch UX: iOS never auto-zooms (inputs >= 16px), the model picker is a full-width
+       bottom sheet with 44px+ rows, and every tap target is >= 44px on coarse pointers. */
+    .touch-only { display: none; }
+    .combo-sheet-head { display: none; }
+    .combo-backdrop { display: none; }
+    @media (max-width: 768px), (pointer: coarse) {
+      input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), select, textarea { font-size: 16px !important; }
+    }
+    @media (pointer: coarse), (max-width: 768px) {
+      .touch-only { display: inline; }
+      .mouse-only { display: none; }
+    }
+    @media (pointer: coarse) {
+      .chip, .seg-btn, .model-pill, .model-more, .mobile-sort-dir, .mobile-sort-select, .filter-select, .search-input,
+      .copy-btn, .close-btn, .dtab, .fb-topic, .fb-btn, .nav-fb, .nav-btn, .pareto-pin-clear { min-height: 44px; }
+      .m-opt { min-height: 52px; }
+      .combo-foot { display: none; }
+    }
+    @media (max-width: 768px) {
+      html.sheet-open, html.sheet-open body { overflow: hidden; }
+      .combo-backdrop:not([hidden]) {
+        display: block; position: fixed; inset: 0; z-index: 90; background: rgba(0, 0, 0, 0.62);
+      }
+      .combo-pop {
+        position: fixed; top: auto; left: 0; right: 0; bottom: 0; z-index: 91;
+        width: 100%; max-width: 100%; max-height: 82vh; max-height: 82dvh;
+        display: flex; flex-direction: column;
+        border-radius: 16px 16px 0 0; border-left: 0; border-right: 0; border-bottom: 0;
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+      }
+      .combo-pop[hidden] { display: none; }
+      .combo-sheet-head {
+        display: flex; align-items: center; justify-content: space-between; gap: 12px;
+        padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--line); background: var(--surface-2);
+      }
+      .combo-sheet-title { font-size: 15px; font-weight: 700; color: var(--white-hot); }
+      .combo-sheet-close {
+        min-width: 44px; min-height: 44px; border-radius: 10px; border: 1px solid var(--line-strong);
+        background: var(--surface-0); color: var(--paper); font-size: 20px; line-height: 1; cursor: pointer;
+      }
+      .combo-list { flex: 1 1 auto; max-height: none; min-height: 0; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+      .m-opt { padding: 10px 12px; }
+      .m-opt-name { font-size: 15px; }
+    }
     @media (prefers-reduced-motion: reduce) {
       html { scroll-behavior: auto; }
       *, *::before, *::after { transition: none !important; animation: none !important; }
@@ -1213,7 +1257,7 @@
           <p class="lede">
             Exact FP64 full-vocabulary KL divergence against unmodified native-precision teachers (BF16 or native FP8
             where released as FP8) across 10 domains (6 core + 4 held-out canary), 32K long-context, and deterministic
-            procedural splits. Click any quant to inspect all 10 domains, compare side-by-side, or download its QuantMark PNG card.
+            procedural splits. <span class="mouse-only">Click</span><span class="touch-only">Tap</span> any quant to inspect all 10 domains, compare side-by-side, or download its QuantMark PNG card.
           </p>
           <nav class="feat-chips" aria-label="What every quant is scored on">
             <a class="feat-chip" href="#m-domains">10 domains · 4 held-out</a>
@@ -1253,7 +1297,12 @@
               </span>
               <span class="combo-caret" aria-hidden="true">&#9662;</span>
             </button>
+            <div class="combo-backdrop" id="model-backdrop" hidden></div>
             <div class="combo-pop" id="model-pop" hidden>
+              <div class="combo-sheet-head">
+                <span class="combo-sheet-title">Choose a base model</span>
+                <button type="button" class="combo-sheet-close" id="model-pop-close" aria-label="Close model list">&times;</button>
+              </div>
               <div class="combo-search-wrap">
                 <input type="text" id="model-search" class="combo-search" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="model-listbox" aria-label="Search models" placeholder="Search models, teachers, providers..." autocomplete="off" spellcheck="false">
               </div>
@@ -1328,7 +1377,7 @@
         <div class="pareto-head">
           <div class="pareto-head-l">
             <h3 class="pareto-title" id="pareto-title">Pareto Frontier · Size vs Quality</h3>
-            <p class="pareto-sub" id="pareto-sub">Frontier quants: no other quant of this model is both smaller and closer to the teacher. Hover a dot for 0.25s to preview its numbers; click it to open the full teardown.</p>
+            <p class="pareto-sub" id="pareto-sub">Frontier quants: no other quant of this model is both smaller and closer to the teacher. <span class="mouse-only">Hover a dot for 0.25s to preview its numbers; click it to open the full teardown.</span><span class="touch-only">Tap a dot to open the full teardown.</span></p>
           </div>
           <div class="pareto-controls">
             <div class="pareto-pin-bar" id="pareto-pin-bar" hidden>
@@ -1938,6 +1987,8 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
     let RAW = null;
     let lastFocusedEl = null;
     let lastParetoW = 0;
+    /* Touch / small-screen devices: no keyboard-popping autofocus, tap wording instead of click/hover. */
+    const IS_TOUCH = window.matchMedia("(pointer: coarse)").matches || window.innerWidth <= 768;
     const state = {
       model: null, hwPreset: "any", customVram: null, customRam: null, unified: false, sizeMode: "vram",
       search: "", format: "ALL", provider: "ALL", tier: "ALL",
@@ -2520,7 +2571,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
 
       document.getElementById("model-combo-name").textContent = cur ? cur.display_name : "Select a model";
       document.getElementById("model-combo-sub").textContent = cur
-        ? `${cur.arms_count > 0 ? cur.arms_count + " quants" : "Queued"} · ${active.length} benchmarked${queued.length ? ` · ${queued.length} queued` : ""} · click to search`
+        ? `${cur.arms_count > 0 ? cur.arms_count + " quants" : "Queued"} · ${active.length} benchmarked${queued.length ? ` · ${queued.length} queued` : ""} · ${IS_TOUCH ? "tap to switch" : "click to search"}`
         : "Search all models";
       renderModelSummary(cur);
     }
@@ -2570,21 +2621,29 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         ${statsHtml}`;
     }
     function comboOpen() { return !document.getElementById("model-pop").hidden; }
+    function isSheetLayout() { return window.matchMedia("(max-width: 768px)").matches; }
     function openCombo() {
       const pop = document.getElementById("model-pop");
       pop.hidden = false;
+      document.getElementById("model-backdrop").hidden = false;
+      if (isSheetLayout()) document.documentElement.classList.add("sheet-open");
       document.getElementById("model-combo-btn").setAttribute("aria-expanded", "true");
       const inp = document.getElementById("model-search");
       inp.value = "";
       renderModelList("");
-      inp.focus();
+      /* Never auto-focus the search box on touch / small screens: it pops the iOS keyboard over the list. */
+      if (!IS_TOUCH) inp.focus();
     }
     function closeCombo(returnFocus) {
       const pop = document.getElementById("model-pop");
       if (pop.hidden) return;
       pop.hidden = true;
+      document.getElementById("model-backdrop").hidden = true;
+      document.documentElement.classList.remove("sheet-open");
+      const inp = document.getElementById("model-search");
+      if (document.activeElement === inp) inp.blur();
       document.getElementById("model-combo-btn").setAttribute("aria-expanded", "false");
-      if (returnFocus) document.getElementById("model-combo-btn").focus();
+      if (returnFocus && !IS_TOUCH) document.getElementById("model-combo-btn").focus();
     }
     function renderModelList(q) {
       const list = document.getElementById("model-listbox");
@@ -2647,6 +2706,9 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       document.addEventListener("mousedown", e => {
         if (comboOpen() && !document.getElementById("model-combo").contains(e.target)) closeCombo(false);
       });
+      document.getElementById("model-backdrop").addEventListener("click", () => closeCombo(false));
+      document.getElementById("model-pop-close").addEventListener("click", () => closeCombo(false));
+      document.addEventListener("keydown", e => { if (e.key === "Escape" && comboOpen()) closeCombo(true); });
     }
 
     /* ---------- Controls ---------- */
@@ -3082,7 +3144,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         ? `<button class="btn" type="button" id="see-all-btn">${state.showAll ? `Show top ${DEFAULT_TOP_N}` : `Show all ${rows.length} quants`}</button>`
         : "";
       foot.innerHTML = `
-        <span>Showing ${visible.length} of ${rows.length} matching quant(s)${esc(fitNote)} · Click any row for all 10 domains, reliability, compare &amp; PNG card.</span>
+        <span>Showing ${visible.length} of ${rows.length} matching quant(s)${esc(fitNote)} · ${IS_TOUCH ? "Tap" : "Click"} any row for all 10 domains, reliability, compare &amp; PNG card.</span>
         <div>${moreBtn}</div>`;
       const seeAll = document.getElementById("see-all-btn");
       if (seeAll) {
@@ -3570,10 +3632,10 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       const nFront = hull.length;
       const axisName = state.xMetric === "vram" ? "GPU VRAM" : (state.xMetric === "total" ? "total GiB" : "eff. BPW");
       sub.textContent = zoomed
-        ? `Zoomed ${paretoZoomFactor().toFixed(1)}x (${placedPts.filter(p => p.inStrict).length} of ${pts.length} quants in view on ${axisName}). Drag to pan, hold Cmd+scroll or use +/- to zoom, double-click or Reset to fit.`
+        ? `Zoomed ${paretoZoomFactor().toFixed(1)}x (${placedPts.filter(p => p.inStrict).length} of ${pts.length} quants in view on ${axisName}). Drag to pan, ${IS_TOUCH ? "pinch" : "hold Cmd+scroll"} or use +/- to zoom, ${IS_TOUCH ? "tap" : "double-click or"} Reset to fit.`
         : (hasPins
-          ? `Highlighting ${pinnedRaw.length} pinned quant${pinnedRaw.length === 1 ? "" : "s"} of ${pts.length} plotted on ${axisName}. Hold Cmd+scroll or use +/- to zoom; click Clear to reset pins.`
-          : `${nFront} frontier quant${nFront === 1 ? "" : "s"} of ${pts.length} plotted on ${axisName}: no other quant of this model is both smaller and closer to the teacher. Hold Cmd+scroll or use +/- to zoom, check rows below to pin, or click a dot to inspect.`);
+          ? `Highlighting ${pinnedRaw.length} pinned quant${pinnedRaw.length === 1 ? "" : "s"} of ${pts.length} plotted on ${axisName}. ${IS_TOUCH ? "Pinch" : "Hold Cmd+scroll"} or use +/- to zoom; ${IS_TOUCH ? "tap" : "click"} Clear to reset pins.`
+          : `${nFront} frontier quant${nFront === 1 ? "" : "s"} of ${pts.length} plotted on ${axisName}: no other quant of this model is both smaller and closer to the teacher. ${IS_TOUCH ? "Pinch" : "Hold Cmd+scroll"} or use +/- to zoom, check rows below to pin, or ${IS_TOUCH ? "tap" : "click"} a dot to inspect.`);
       const provs = Array.from(new Set(rows.map(a => a.provider))).sort();
       leg.innerHTML = `<span class="leg-item"><span class="leg-line"></span>Frontier line</span>`
         + (hasPins ? `<span class="leg-item"><span class="leg-pin-line"></span>Pinned (${pinnedRaw.length})</span>` : "")
@@ -3864,7 +3926,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       modal.classList.add("open");
       modal.removeAttribute("inert");
       modal.setAttribute("aria-hidden", "false");
-      document.getElementById("fb-summary").focus();
+      if (!IS_TOUCH) document.getElementById("fb-summary").focus();
     }
     function overlayOpen() {
       return document.getElementById("detail-drawer").classList.contains("open")
@@ -3986,7 +4048,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       return `<div class="dom-gap ${flagged ? "gap-flag" : ""}" data-tip="priv_vs_pub"${flagged ? ' data-tip-extra="Flagged: private-vault KL exceeded public KL beyond the Benchmax threshold on this domain."' : ""}>${isNum(g) ? fmtSignedPct(g, 1) : "-"}${flagged ? " &#9873;" : ""}</div>`;
     }
     function drawerTipBanner() {
-      return `<div class="drawer-tip-hint"><span class="q-pill" aria-hidden="true">?</span><span>Hover any term or <strong style="color:var(--paper)">?</strong> badge to see what it measures and how to read it.</span></div>`;
+      return `<div class="drawer-tip-hint"><span class="q-pill" aria-hidden="true">?</span><span>${IS_TOUCH ? "Tap" : "Hover"} any term or <strong style="color:var(--paper)">?</strong> badge to see what it measures and how to read it.</span></div>`;
     }
     function renderDrawerDomains(body, arm, s) {
       if (!s || !s.by_domain) {
