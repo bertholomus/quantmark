@@ -209,6 +209,17 @@ def _echo_probs(block, seq, mask, teacher_ids):
     return np.asarray(scores, dtype=np.float64), hits
 
 
+def _student_topk_logsumexp(s_lp: np.ndarray) -> np.ndarray:
+    """Compute log(sum(exp(s_lp))) accurately near 0 using log1p on non-max terms."""
+    max_idx = np.argmax(s_lp, axis=-1, keepdims=True)
+    m = np.take_along_axis(s_lp, max_idx, axis=-1)
+    diff = s_lp - m
+    mask_rest = np.ones_like(s_lp, dtype=bool)
+    np.put_along_axis(mask_rest, max_idx, False, axis=-1)
+    rest = np.sum(np.where(mask_rest, np.exp(diff), 0.0), axis=-1)
+    return m.squeeze(-1) + np.log1p(rest)
+
+
 def score_openai_compatible_server(
     *,
     teacher_pack_dir: Path,
@@ -253,13 +264,26 @@ def score_openai_compatible_server(
         s_lp, hits = _echo_probs(lp_blk, seq, m_row, tk_ids[i])
         top1_hits += hits
         top1_total += len(scored_pos)
-        if np.any((np.exp(s_lp).sum(1) >= 1) & (t_tail[i, scored_pos] > 0)):
+        row_t_tail = t_tail[i, scored_pos]
+        s_lse = _student_topk_logsumexp(s_lp)
+        s_tail = -np.expm1(s_lse)
+        # Allow float32/float64 rounding overshoot (within _echo_probs 1e-8 tolerance)
+        # only on near-certain tokens where teacher tail mass <= 1e-9.
+        near_certain_round = (s_tail <= 0.0) & (s_lse <= 1e-8) & (row_t_tail <= 1e-9)
+        if np.any((s_tail <= 0.0) & (row_t_tail > 0.0) & ~near_certain_round):
             raise ValueError("Divergent or unrepresentable student tail")
+        s_lp_eval = s_lp
+        if np.any(near_certain_round):
+            s_lp_eval = np.array(s_lp, dtype=np.float64, copy=True)
+            shift = np.maximum(0.0, s_lse[near_certain_round]) + 1e-12
+            s_lp_eval[near_certain_round] -= shift[:, None]
         kls = tp.compute_topk_kl_with_tail(
             tk_lp[i, scored_pos],
-            s_lp,
-            t_tail[i, scored_pos],
+            s_lp_eval,
+            row_t_tail,
         )
+        if not np.all(np.isfinite(kls)):
+            raise ValueError("Divergent or unrepresentable student tail")
         dom = str(r["domain"])
         dom_kl_sum[dom] = dom_kl_sum.get(dom, 0.0) + float(np.sum(kls))
         dom_tok_cnt[dom] = dom_tok_cnt.get(dom, 0) + int(len(scored_pos))
@@ -422,7 +446,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         fam_key = _family(manifest)
         label = args.display_label or f"{args.quant.split('/')[-1]} {args.file}".strip()
-        prov = args.provider or bl.infer_provider(f"{args.quant} {label}", args.quant_format)
+        prov = args.provider or bl.infer_provider(f"{args.quant} {label}", args.quant_format, hf_repo=args.quant)
         payload = build_submission_payload(
             model_family=fam_key,
             teacher_repo=manifest["teacher_repo"],

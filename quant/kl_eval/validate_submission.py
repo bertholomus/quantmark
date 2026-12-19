@@ -249,11 +249,14 @@ def validate_submission_dict(
     except ValueError:
         errs.append(f"{where}: public scrub violation")
 
-    # Optional live HuggingFace existence check
-    if check_hf and hf_repo and HF_REPO_RE.match(hf_repo):
-        ok, detail = check_hf_repo_live(hf_repo)
-        if not ok:
-            errs.append(f"{where}: HuggingFace repo {hf_repo!r} check failed ({detail})")
+    # Optional live HuggingFace existence check (requires pinned 40-hex commit_sha)
+    if check_hf:
+        if not re.fullmatch("[a-f0-9]{40}", str(data.get("commit_sha") or "")):
+            errs.append(f"{where}: --check-hf requires a non-empty 40-hex commit_sha")
+        if hf_repo and HF_REPO_RE.match(hf_repo):
+            ok, detail = check_hf_repo_live(hf_repo)
+            if not ok:
+                errs.append(f"{where}: HuggingFace repo {hf_repo!r} check failed ({detail})")
 
     return errs
 

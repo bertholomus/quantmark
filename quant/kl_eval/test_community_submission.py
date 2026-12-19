@@ -409,3 +409,83 @@ def test_eval_cli_help(capsys):
     assert "--from-summary" in text and "--slice" in text and "--quant-format" in text
     with pytest.raises(SystemExit):
         main(["eval","--from-summary","folder/summary.json","--out","never.json"])
+
+
+def test_openai_api_near_certain_float64_tail_and_true_divergence(tmp_path: Path) -> None:
+    """Near-certain student logprobs whose float64 exp().sum() rounds >= 1.0 must not false-reject."""
+    root = _api_pack(tmp_path)
+    # Replace teacher top-K with near-certain distribution (top1 lp ~ -2.3e-14, tail ~ 2.3e-14)
+    n = 70
+    t_lp = np.tile(np.array([-2.3e-14, -36.0, -37.0, -38.0], dtype=np.float64), (n, 2, 1))
+    t_tail = np.maximum(0.0, -np.expm1(ce._student_topk_logsumexp(t_lp)))
+    assert float(np.min(t_tail)) > 0.0 and float(np.max(t_tail)) < 1e-12
+    np.save(root / "teacher_topk_logprobs.npy", t_lp)
+    np.save(root / "teacher_tail_mass.npy", t_tail)
+    m = json.loads((root / "manifest.json").read_text())
+    _seal(root, m)
+
+    # Position 0: student top-1 lp -3.8e-12 with float64 sum == 1.0 (exact rounding boundary)
+    # Position 1: student top-1 lp 0.0 + tiny second token (float32 log_softmax overshoot ~1.4e-11)
+    s_map_round_1 = {"10": -3.8e-12, "11": math.log(3.8e-12), "12": -40.0, "13": -41.0}
+    s_map_f32_zero = {"10": 0.0, "11": -25.0, "12": -40.0, "13": -41.0}
+    assert sum(math.exp(v) for v in s_map_round_1.values()) >= 1.0
+    assert sum(math.exp(v) for v in s_map_f32_zero.values()) > 1.0
+
+    class MockNearCertainHandler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length", "0"))
+            req = json.loads(self.rfile.read(length).decode("utf-8"))
+            resp = {"choices": [{"logprobs": {
+                "token_ids": req["prompt"],
+                "top_logprobs": [None, s_map_round_1, s_map_f32_zero],
+            }}]}
+            raw = json.dumps(resp).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def log_message(self, *args):
+            pass
+
+    srv = socketserver.TCPServer(("127.0.0.1", 0), MockNearCertainHandler)
+    port = srv.server_address[1]
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    try:
+        by_dom, top1, _ = ce.score_openai_compatible_server(
+            teacher_pack_dir=root,
+            api_base=f"http://127.0.0.1:{port}/v1",
+            model_name="student-near-certain",
+        )
+        assert top1 == pytest.approx(1.0)
+        assert all(math.isfinite(d["mean_kl"]) and d["mean_kl"] < 1e-8 for d in by_dom.values())
+
+        # Genuine divergence (large teacher tail 0.10 against zero student tail) must still raise
+        (tmp_path / "div").mkdir()
+        div_root = _api_pack(tmp_path / "div")
+        with pytest.raises(ValueError, match="Divergent or unrepresentable student tail"):
+            ce.score_openai_compatible_server(
+                teacher_pack_dir=div_root,
+                api_base=f"http://127.0.0.1:{port}/v1",
+                model_name="student-divergent",
+            )
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_validate_check_hf_requires_commit_sha_and_provider_inference(monkeypatch) -> None:
+    monkeypatch.setattr(vs, "check_hf_repo_live", lambda repo, timeout=10.0: (True, "HTTP 200"))
+    good = valid_submission()
+    assert vs.validate_submission_dict(good, check_hf=True) == []
+    no_sha = reseal(dict(good, commit_sha=""))
+    assert vs.validate_submission_dict(no_sha, check_hf=False) == []
+    errs = vs.validate_submission_dict(no_sha, check_hf=True)
+    assert any("commit_sha" in e for e in errs)
+
+    # Provider inference preserves third-party HF org for MLX repos while keeping mlx-community intact
+    assert bl.infer_provider("AcmeQuant/GLM-5.3-Flash-MLX-4bit-MTP", "mlx", hf_repo="AcmeQuant/GLM-5.3-Flash-MLX-4bit-MTP") == "AcmeQuant"
+    assert bl.infer_provider("mlx-community/Qwen4-35B-A3B-4bit", "mlx", hf_repo="mlx-community/Qwen4-35B-A3B-4bit") == "MLX Community"
+    assert bl.infer_provider("qwen4-generic-mlx-4bit", "mlx") == "MLX Community"

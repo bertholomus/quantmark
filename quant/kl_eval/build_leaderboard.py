@@ -309,12 +309,25 @@ def infer_provider(arm_name: str, fmt: str = "", explicit: str = "", hf_repo: st
         return "mountains11"
     if "wrldsuksgo2mars" in low:
         return "wrldsuksgo2mars"
-    if "mlx" in low:
+    if "mlx-community" in low or "mlx_community" in low:
         return "MLX Community"
     if "vcruz305" in low or "rexl3" in low or "sage" in low:
         return "SAGE REXL3"
     if "exlr8" in low:
         return "EXLR8"
+    # Before falling back to generic format labels (e.g. MLX/EXL3/GGUF),
+    # preserve the HuggingFace repo owner when an owner/repo is provided.
+    repo_candidate = (hf_repo or "").strip()
+    if "/" not in repo_candidate:
+        first_tok = (arm_name or "").strip().split()[0] if (arm_name or "").strip() else ""
+        if "/" in first_tok and not first_tok.startswith("/"):
+            repo_candidate = first_tok
+    if "/" in repo_candidate:
+        owner = repo_candidate.split("/", 1)[0].strip()
+        if owner and owner.lower() not in ("mlx-community", "mlx_community"):
+            return owner
+    if "mlx" in low:
+        return "MLX Community"
     if "exl3" in low:
         return "EXL3"
     if "gguf" in low:
