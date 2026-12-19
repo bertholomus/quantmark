@@ -1,6 +1,6 @@
 # Contributing & Submitting QuantMark Evaluations
 
-QuantMark is an open, unbiased, token-level quantization benchmark. Anyone can evaluate a quantization locally against our precomputed **public teacher packs** (no 400B base teacher download required) and open a pull request to add results to the leaderboard.
+QuantMark is an open, reproducible, token-level quantization benchmark. Anyone can evaluate a quantization locally against our precomputed **public teacher packs** (no 400B base teacher download required) and open a pull request to add results to the leaderboard.
 
 ## Trust Badges
 

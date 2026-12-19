@@ -1,6 +1,6 @@
 # QuantMark
 
-**QuantMark** is an open, unbiased, token-level quantization benchmark measuring exact full-vocabulary KL divergence against unmodified native base-model teachers (BF16, or native FP8/FP4 checkpoint with BF16 compute where the official base release uses FP8/FP4, such as DeepSeek-V4.1-Flash).
+**QuantMark** is an open, reproducible, token-level quantization benchmark measuring exact full-vocabulary KL divergence against unmodified native base-model teachers (BF16, or native FP8/FP4 checkpoint with BF16 compute where the official base release uses FP8/FP4, such as DeepSeek-V4.1-Flash).
 
 - **Live Leaderboard:** https://kindlingai.github.io/quantmark/
 - **Methodology & Specification:** [SPEC.md](SPEC.md)

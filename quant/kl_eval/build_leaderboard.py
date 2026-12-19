@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""1-command QuantMark v1.0 unbiased leaderboard + Pareto frontier + @2x card builder.
+"""1-command QuantMark v1.0 open leaderboard + Pareto frontier + @2x card builder.
 
 Auto-discovers every completed `<arm>` directory containing `scores/summary.json`,
 optional community submission JSONs under `--submissions-dir`, and every paired diff
 `compare_*.json` under `--results-dir`. Computes per-model Effective BPW Pareto
 frontiers + `delta_bpw_eq`, renders `@2x` Retina summary PNG cards via `render_card.py`,
-writes normalized `data/leaderboard.json`, and generates a clean, minimal, unbiased
+writes normalized `data/leaderboard.json`, and generates a clean, minimal, open
 QuantMark leaderboard UI (simple front end, full 10-domain + compare + technical
 appendix details in the back).
 
@@ -6881,7 +6881,7 @@ _ABOUT_HTML_TEMPLATE = """<!doctype html>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>__ABOUT_TITLE__</title>
-  <meta name="description" content="Why we built QuantMark: an unbiased, apples-to-apples quantization benchmark with a turnkey held-out Benchmax alarm bell for the open-source community.">
+  <meta name="description" content="Why we built QuantMark: an open and reproducible, apples-to-apples quantization benchmark with a turnkey held-out Benchmax alarm bell for the open-source community.">
   <meta name="theme-color" content="#0A0908">
   <link rel="icon" type="image/svg+xml" href="./assets/kindling-favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -7190,7 +7190,7 @@ __PRIVATE_BANNER__
             each other that it is hard for anyone to know what is what.
           </p>
           <p>
-            So I built a completely unbiased, rigorous measurement suite to do true apples-to-apples comparisons against
+            So I built an open, reproducible, rigorous measurement suite to do true apples-to-apples comparisons against
             the exact same unmodified teacher. Somewhere along the way, I found it was genuinely fun to study all the
             quants being built across the community, measure them side by side, and see where each method shines or
             breaks.

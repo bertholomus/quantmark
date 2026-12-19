@@ -5,7 +5,7 @@ Subcommands:
   eval                 Convert --from-summary --slice or score --format openai-api against --teacher-pack
   validate             Validate community PR submission JSONs (schema, digest, hygiene, optional HF check)
   export-teacher-pack  Export a strictly public-only teacher pack (zero private_vault rows)
-  leaderboard          Build the unbiased QuantMark leaderboard HTML + JSON + @2x cards
+  leaderboard          Build the open QuantMark leaderboard HTML + JSON + @2x cards
   init-private         Build your own 50% private vault from local docs/code/chats
   pack                 Pack raw JSONL corpus into tokenizer-native `.npy` arrays
   procedural           Generate a deterministic zero-network Layer 2 procedural suite (`--seed <N>`)

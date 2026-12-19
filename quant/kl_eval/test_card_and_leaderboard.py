@@ -585,7 +585,7 @@ def test_pareto_frontier_and_delta_bpw_eq(tmp_path: Path) -> None:
     assert (out_dir / "assets" / "kindling-lockup-on-dark.svg").is_file()
 
 
-def test_leaderboard_html_unbiased_minimal_ui_and_hygiene(tmp_path: Path) -> None:
+def test_leaderboard_html_open_minimal_ui_and_hygiene(tmp_path: Path) -> None:
     html_text = bl.build_index_html(public=True)
     # Kindling AI branding matching BusinessMark's dark editorial design system
     assert "<title>QuantMark Leaderboard · Kindling AI</title>" in html_text
@@ -630,6 +630,9 @@ def test_leaderboard_html_unbiased_minimal_ui_and_hygiene(tmp_path: Path) -> Non
     assert "Public " + "Only" not in html_text
     assert ">" + "INTERNAL<" not in html_text
     assert "0%" + "-overlap" not in html_text
+    assert ("un" + "biased") not in html_text.lower()
+    about_text = bl.build_about_html(public=True)
+    assert ("un" + "biased") not in about_text.lower()
     rc.assert_clean(html_text, public=True, where="index.html")
     for banned in ("q" + "heal", "d" + "spine", "l" + "dlq", "cal" + "2x", "0%" + "-overlap"):
         with pytest.raises(ValueError):
