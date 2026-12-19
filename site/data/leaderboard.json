@@ -1,8 +1,8 @@
 {
   "schema_version": "quantmark-leaderboard-v1.0",
-  "generated_at_utc": "2026-12-19T07:40:28Z",
+  "generated_at_utc": "2026-12-19T08:15:14Z",
   "public_mode": true,
-  "arms_count": 129,
+  "arms_count": 130,
   "paired_diffs_count": 1,
   "models": [
     {
@@ -135,6 +135,46 @@
       "benchmax_anchor_label": "Gemma-4-26B-A4B ggml-org (Q8_0)"
     },
     {
+      "key": "mistral5-nano",
+      "display_name": "Mistral-5-Nano-95B",
+      "short_name": "Mistral-5-Nano",
+      "teacher_repo": "mistralai/NemoChonk-Nano-95B-A7B-Preview",
+      "teacher_precision": "Native BF16",
+      "teacher_source_checkpoint_dtype": "",
+      "teacher_compute_dtype": "bf16",
+      "coverage_note": "",
+      "fast_core_rows": null,
+      "fast_core_expected_rows": null,
+      "suite_complete": true,
+      "arch_summary": "95B-A7B hybrid GDP + DSA sparse MoE",
+      "explainer": "Scored token-for-token against Native BF16 mistralai/NemoChonk-Nano-95B-A7B-Preview teacher logits across full_release (1,146,163 scored tokens incl. 32K) and fast_core (144,944 scored tokens, 10-domain prefix of full_standard). Lower Macro KL (higher Fidelity %) means closer teacher agreement.",
+      "status": "active",
+      "arms_count": 12,
+      "providers": [
+        "EXLR8",
+        "Kindling",
+        "LookAtMyQuant",
+        "danil-van",
+        "mrfakename",
+        "mudler",
+        "peasantsmith"
+      ],
+      "formats": [
+        "EXLR8",
+        "GGUF",
+        "LAMQ"
+      ],
+      "full_scored_tokens": 1146163,
+      "fast_scored_tokens": 144944,
+      "proc_scored_tokens": 13022,
+      "best_macro_kl": 0.009044685404185435,
+      "best_fidelity_pct": 99.1,
+      "best_arm": "mistral5-nano-apex-i-balanced",
+      "best_scoring_mode": "exact_full_vocab",
+      "benchmax_anchor": "mistral5-nano-apex-i-balanced",
+      "benchmax_anchor_label": "Mistral 5 Nano mudler (APEX-I-Balanced)"
+    },
+    {
       "key": "glm53",
       "display_name": "GLM-5.3-Flash",
       "short_name": "GLM-5.3-Flash",
@@ -169,46 +209,6 @@
       "best_scoring_mode": "exact_full_vocab",
       "benchmax_anchor": "glm53-unsloth-ud-q4-k-xl",
       "benchmax_anchor_label": "Unsloth UD-Q4_K_XL"
-    },
-    {
-      "key": "mistral5-nano",
-      "display_name": "Mistral-5-Nano-95B",
-      "short_name": "Mistral-5-Nano",
-      "teacher_repo": "mistralai/NemoChonk-Nano-95B-A7B-Preview",
-      "teacher_precision": "Native BF16",
-      "teacher_source_checkpoint_dtype": "",
-      "teacher_compute_dtype": "bf16",
-      "coverage_note": "",
-      "fast_core_rows": null,
-      "fast_core_expected_rows": null,
-      "suite_complete": true,
-      "arch_summary": "95B-A7B hybrid GDP + DSA sparse MoE",
-      "explainer": "Scored token-for-token against Native BF16 mistralai/NemoChonk-Nano-95B-A7B-Preview teacher logits across full_release (1,146,163 scored tokens incl. 32K) and fast_core (144,944 scored tokens, 10-domain prefix of full_standard). Lower Macro KL (higher Fidelity %) means closer teacher agreement.",
-      "status": "active",
-      "arms_count": 11,
-      "providers": [
-        "EXLR8",
-        "Kindling",
-        "LookAtMyQuant",
-        "danil-van",
-        "mrfakename",
-        "mudler",
-        "peasantsmith"
-      ],
-      "formats": [
-        "EXLR8",
-        "GGUF",
-        "LAMQ"
-      ],
-      "full_scored_tokens": 1146163,
-      "fast_scored_tokens": 144944,
-      "proc_scored_tokens": 13022,
-      "best_macro_kl": 0.009044685404185435,
-      "best_fidelity_pct": 99.1,
-      "best_arm": "mistral5-nano-apex-i-balanced",
-      "best_scoring_mode": "exact_full_vocab",
-      "benchmax_anchor": "mistral5-nano-apex-i-balanced",
-      "benchmax_anchor_label": "Mistral 5 Nano mudler (APEX-I-Balanced)"
     },
     {
       "key": "gemma4-31b",
@@ -24011,8 +24011,8 @@
           }
         },
         "is_pareto_optimal": false,
-        "delta_bpw_eq": -1.805,
-        "ref_bpw_at_kl": 3.165
+        "delta_bpw_eq": -1.806,
+        "ref_bpw_at_kl": 3.164
       },
       "card_path": "./cards/mistral5-nano-mrfakename-q4-k-m.png"
     },
@@ -33764,8 +33764,8 @@
           }
         },
         "is_pareto_optimal": true,
-        "delta_bpw_eq": -0.014,
-        "ref_bpw_at_kl": 3.164
+        "delta_bpw_eq": -0.006,
+        "ref_bpw_at_kl": 3.172
       },
       "card_path": "./cards/mistral5-nano-exlr8-bit250.png"
     },
@@ -43509,8 +43509,8 @@
           }
         },
         "is_pareto_optimal": false,
-        "delta_bpw_eq": -0.677,
-        "ref_bpw_at_kl": 2.928
+        "delta_bpw_eq": -0.678,
+        "ref_bpw_at_kl": 2.927
       },
       "card_path": "./cards/mistral5-nano-danilvan-mc-q2-k-light.png"
     },
@@ -47299,8 +47299,8 @@
           }
         },
         "is_pareto_optimal": true,
-        "delta_bpw_eq": 0.049,
-        "ref_bpw_at_kl": 2.913
+        "delta_bpw_eq": 0.261,
+        "ref_bpw_at_kl": 3.125
       },
       "fast": {
         "macro_all_kl": 0.06834137857970564,
@@ -47516,8 +47516,8 @@
           }
         },
         "is_pareto_optimal": true,
-        "delta_bpw_eq": 0.04,
-        "ref_bpw_at_kl": 2.903
+        "delta_bpw_eq": 0.26,
+        "ref_bpw_at_kl": 3.124
       },
       "proc": {
         "macro_all_kl": 0.023377503036834998,
@@ -47686,10 +47686,707 @@
           }
         },
         "is_pareto_optimal": true,
-        "delta_bpw_eq": 0.045,
-        "ref_bpw_at_kl": 2.908
+        "delta_bpw_eq": 0.037,
+        "ref_bpw_at_kl": 2.901
       },
       "card_path": "./cards/mistral5-nano-lamq-32gb.png"
+    },
+    {
+      "slug": "mistral5-nano-maya-s",
+      "arm": "mistral5-nano-maya-s",
+      "display_label": "Mistral 5 Nano Maya (S IQ2_M)",
+      "provider": "peasantsmith",
+      "family_key": "mistral5-nano",
+      "family_short": "Mistral-5-Nano-95B",
+      "family_display": "Mistral-5-Nano-95B",
+      "format": "gguf",
+      "format_label": "GGUF",
+      "ple_mode": "",
+      "ple_container": "",
+      "ple_precision": "",
+      "hardware": "RTX 5090 32GB",
+      "eval_backend": "dequant_ref_only",
+      "kl_mode": "exact_full_vocab",
+      "scoring_mode": "exact_full_vocab",
+      "domains_count": 10,
+      "is_full_10_domain": true,
+      "is_primary_ranked": true,
+      "suite_complete": true,
+      "coverage_note": "",
+      "fast_core_rows": null,
+      "fast_core_expected_rows": null,
+      "trust_tier": "verified",
+      "submitter": "",
+      "hf_repo": "peasantsmith/NemoChonk-Nano-95B-A7B-Preview-Maya-GGUF",
+      "revision": "89cb2ae0efe74029f0112f2d41bcd91a1a1f5025",
+      "is_pinned": true,
+      "manifest": "Maya-S/NemoChonk-Nano-95B-A7B-Preview-Maya-S-IQ2_M.gguf",
+      "file_sha256": "",
+      "file_sha256_scope": "single GGUF file",
+      "pack_sha256": "f78c093b54b58c3a6dba562109102b731361af683ca46a916a78ffb1a3826f61",
+      "fast_pack_sha256": "f78c093b54b58c3a6dba562109102b731361af683ca46a916a78ffb1a3826f61",
+      "procedural_pack_sha256": "a5284986a85e30a6046db61ed9b1b97024d376cfb7ac02bb3a459fda247274c4",
+      "full_scorecard_sha256": "34645858da730a92307d305cff8274a87adfd56464cd444f734be334ca97be21",
+      "fast_scorecard_sha256": "7bced324f60cb52c23ed4d63ddc745b315a951fddb9c3d46cfebfa3e3e978d44",
+      "repro_cmd": "quantmark eval --model mistralai/NemoChonk-Nano-95B-A7B-Preview --quant peasantsmith/NemoChonk-Nano-95B-A7B-Preview-Maya-GGUF --format gguf --file Maya-S/NemoChonk-Nano-95B-A7B-Preview-Maya-S-IQ2_M.gguf --commit-sha 89cb2ae0efe74029f0112f2d41bcd91a1a1f5025 --from-summary public_receipts/mistral5-nano-maya-s/scores/summary.json --slice fast_core --out submissions/mistral5-nano/peasantsmith/mistral5-nano-maya-s.json",
+      "visibility": "public",
+      "is_private": false,
+      "effective_bpw": 3.1229,
+      "effective_bpw_weights_only": null,
+      "routed_bpw": 2.8125,
+      "bpw_for_plot": 3.1229,
+      "bpw_kind": "effective",
+      "bpw_consistency": "consistent",
+      "bpw_computed": 3.1229,
+      "bpw_abs_diff": 0.0,
+      "footprint_scope": "full",
+      "footprint_scopes": {},
+      "disk_size_gib": 35.975,
+      "gpu_vram_gib": 35.808,
+      "ram_offload_gib": 0.0,
+      "total_footprint_gib": 35.808,
+      "offload_note": null,
+      "vram_split_recorded": true,
+      "teacher_short": "NemoChonk-Nano-95B-A7B-Preview BF16 @734979ee",
+      "teacher_repo": "mistralai/NemoChonk-Nano-95B-A7B-Preview",
+      "teacher_dtype": "bf16",
+      "teacher_source_checkpoint_dtype": "",
+      "teacher_compute_dtype": "bf16",
+      "top1_pct": {
+        "calib_trap": 89.44,
+        "fast_core": 88.99,
+        "full_extension": 88.94,
+        "full_release": 90.47,
+        "full_standard": 88.96,
+        "long_32k": 91.31,
+        "proc_fast": 97.29,
+        "proc_long": 95.63,
+        "procedural": 97.17
+      },
+      "has_full": true,
+      "has_fast": true,
+      "has_proc": true,
+      "full": {
+        "macro_all_kl": 0.0694677053458648,
+        "macro_core_kl": 0.07274428324184676,
+        "macro_canary_kl": 0.06455283850189185,
+        "weighted_mean_kl": 0.06116252880700312,
+        "fidelity_pct": 93.29,
+        "worst_domain_floor": {
+          "domain": "realmark_sessions",
+          "label": "RealMark Sess.",
+          "mean_kl": 0.1596963013661875,
+          "fidelity_pct": 85.24,
+          "floor_ratio": 2.299,
+          "spread_vs_macro": 0.090229
+        },
+        "use_case_pills": [
+          {
+            "key": "CODE",
+            "mean_kl": 0.050412,
+            "fidelity_pct": 95.08,
+            "tier": "AMBER"
+          },
+          {
+            "key": "AGENT",
+            "mean_kl": 0.159696,
+            "fidelity_pct": 85.24,
+            "tier": "WARNING"
+          },
+          {
+            "key": "LONG",
+            "mean_kl": 0.054804,
+            "fidelity_pct": 94.67,
+            "tier": "AMBER"
+          },
+          {
+            "key": "REASON",
+            "mean_kl": 0.024657,
+            "fidelity_pct": 97.56,
+            "tier": "GOOD"
+          },
+          {
+            "key": "PROSE",
+            "mean_kl": 0.062814,
+            "fidelity_pct": 93.91,
+            "tier": "AMBER"
+          }
+        ],
+        "cliff_rate_1": 0.005518,
+        "cliff_rate_2": 0.00144,
+        "tail_kl_1": 0.004492,
+        "cvar5_kl": 0.571935,
+        "cvar5_method": "",
+        "expected_clean_run": 181.2,
+        "expected_clean_run_2": 694.6,
+        "control_kl": 0.06301,
+        "beta_ctx": -0.287405,
+        "beta_ctx_status": null,
+        "nkl": 0.045527,
+        "teacher_entropy": 1.46996,
+        "top1_match_rate": 0.9047055261773412,
+        "flip_regret": 0.010372,
+        "hard_flip_05": 0.003999,
+        "kl_irrev": 0.061156,
+        "beta_star": 0.9978,
+        "calib_trap_kl": null,
+        "calib_trap_ratio": null,
+        "fast_core_kl": 0.07183871698991617,
+        "full_extension_kl": 0.07312672664394378,
+        "long_32k_kl": 0.0548041353351891,
+        "rows": 444,
+        "scored_tokens": 1146163,
+        "benchmax_status": "OK",
+        "benchmax_mode": "paired_did",
+        "benchmax_anchor": "mistral5-nano-apex-i-balanced",
+        "benchmax_anchor_label": "Mistral 5 Nano mudler (APEX-I-Balanced)",
+        "benchmax_is_anchor": false,
+        "benchmax_did_pct": -1.59,
+        "benchmax_did_ci95_pct": [
+          -6.43,
+          3.5
+        ],
+        "benchmax_did_p": 0.734206,
+        "benchmax_ratio": 0.89,
+        "benchmax_gap_pct": -10.996,
+        "benchmax_flagged": [],
+        "benchmax_reason": "Public (+684.42%) and private vault (+653.14%) deltas track cleanly (IVW DiD -1.59%, p=0.734, 95% CI [-6.43, +3.50]%).",
+        "by_domain": {
+          "agentic": {
+            "label": "Agentic",
+            "is_canary": false,
+            "mean_kl": 0.021963319657977168,
+            "fidelity_pct": 97.83,
+            "public_mean": 0.022786,
+            "private_mean": 0.020786,
+            "gap_rel_pct": -8.776,
+            "flagged": false,
+            "rows": 42,
+            "scored_tokens": 15965
+          },
+          "code": {
+            "label": "Code",
+            "is_canary": false,
+            "mean_kl": 0.05041153943595438,
+            "fidelity_pct": 95.08,
+            "public_mean": 0.058871,
+            "private_mean": 0.040124,
+            "gap_rel_pct": -31.843,
+            "flagged": false,
+            "rows": 42,
+            "scored_tokens": 11659
+          },
+          "multilingual": {
+            "label": "Multilingual",
+            "is_canary": false,
+            "mean_kl": 0.11692424394900593,
+            "fidelity_pct": 88.97,
+            "public_mean": 0.117163,
+            "private_mean": 0.116684,
+            "gap_rel_pct": -0.409,
+            "flagged": false,
+            "rows": 42,
+            "scored_tokens": 27502
+          },
+          "prose": {
+            "label": "Prose",
+            "is_canary": false,
+            "mean_kl": 0.06281360485197142,
+            "fidelity_pct": 93.91,
+            "public_mean": 0.07407,
+            "private_mean": 0.055008,
+            "gap_rel_pct": -25.735,
+            "flagged": false,
+            "rows": 42,
+            "scored_tokens": 33279
+          },
+          "realmark_sessions": {
+            "label": "RealMark Sess.",
+            "is_canary": false,
+            "mean_kl": 0.1596963013661875,
+            "fidelity_pct": 85.24,
+            "public_mean": 0.173367,
+            "private_mean": 0.146077,
+            "gap_rel_pct": -15.741,
+            "flagged": false,
+            "rows": 42,
+            "scored_tokens": 30343
+          },
+          "reasoning": {
+            "label": "Reasoning",
+            "is_canary": false,
+            "mean_kl": 0.02465669018998419,
+            "fidelity_pct": 97.56,
+            "public_mean": 0.03251,
+            "private_mean": 0.015477,
+            "gap_rel_pct": -52.393,
+            "flagged": false,
+            "rows": 42,
+            "scored_tokens": 16429
+          },
+          "canary_legal": {
+            "label": "Legal",
+            "is_canary": true,
+            "mean_kl": 0.0725736937300329,
+            "fidelity_pct": 93.0,
+            "public_mean": 0.074604,
+            "private_mean": 0.069944,
+            "gap_rel_pct": -6.246,
+            "flagged": false,
+            "rows": 42,
+            "scored_tokens": 67438
+          },
+          "canary_literary": {
+            "label": "Literary",
+            "is_canary": true,
+            "mean_kl": 0.07979643622032132,
+            "fidelity_pct": 92.33,
+            "public_mean": 0.073322,
+            "private_mean": 0.086259,
+            "gap_rel_pct": 17.644,
+            "flagged": false,
+            "rows": 42,
+            "scored_tokens": 80783
+          },
+          "canary_scientific": {
+            "label": "Scientific",
+            "is_canary": true,
+            "mean_kl": 0.05933442519305311,
+            "fidelity_pct": 94.24,
+            "public_mean": 0.059195,
+            "private_mean": 0.05947,
+            "gap_rel_pct": 0.463,
+            "flagged": false,
+            "rows": 42,
+            "scored_tokens": 79273
+          },
+          "canary_syslogs": {
+            "label": "Syslogs",
+            "is_canary": true,
+            "mean_kl": 0.04650679886416002,
+            "fidelity_pct": 95.46,
+            "public_mean": 0.048976,
+            "private_mean": 0.044228,
+            "gap_rel_pct": -9.696,
+            "flagged": false,
+            "rows": 42,
+            "scored_tokens": 45265
+          }
+        },
+        "by_pos_bucket": {
+          "0_512": {
+            "mean_kl": 0.07973619036714313,
+            "rows": 388,
+            "scored_tokens": 151066
+          },
+          "512_2048": {
+            "mean_kl": 0.07137372919956399,
+            "rows": 320,
+            "scored_tokens": 300951
+          },
+          "2048_8192": {
+            "mean_kl": 0.05982582351421016,
+            "rows": 24,
+            "scored_tokens": 139409
+          },
+          "8192_plus": {
+            "mean_kl": 0.05090078138719385,
+            "rows": 24,
+            "scored_tokens": 554737
+          }
+        },
+        "is_pareto_optimal": false,
+        "delta_bpw_eq": -0.267,
+        "ref_bpw_at_kl": 2.856
+      },
+      "fast": {
+        "macro_all_kl": 0.06875774880982674,
+        "macro_core_kl": 0.07139932181408969,
+        "macro_canary_kl": 0.06479538930343233,
+        "weighted_mean_kl": 0.07183871698991617,
+        "fidelity_pct": 93.36,
+        "worst_domain_floor": {
+          "domain": "realmark_sessions",
+          "label": "RealMark Sess.",
+          "mean_kl": 0.15770444917508272,
+          "fidelity_pct": 85.41,
+          "floor_ratio": 2.294,
+          "spread_vs_macro": 0.088947
+        },
+        "use_case_pills": [
+          {
+            "key": "CODE",
+            "mean_kl": 0.046086,
+            "fidelity_pct": 95.5,
+            "tier": "GOOD"
+          },
+          {
+            "key": "AGENT",
+            "mean_kl": 0.157704,
+            "fidelity_pct": 85.41,
+            "tier": "WARNING"
+          },
+          {
+            "key": "REASON",
+            "mean_kl": 0.038783,
+            "fidelity_pct": 96.2,
+            "tier": "GOOD"
+          },
+          {
+            "key": "PROSE",
+            "mean_kl": 0.055218,
+            "fidelity_pct": 94.63,
+            "tier": "AMBER"
+          }
+        ],
+        "cliff_rate_1": 0.006361,
+        "cliff_rate_2": 0.001532,
+        "tail_kl_1": 0.004785,
+        "cvar5_kl": 0.613262,
+        "cvar5_method": "",
+        "expected_clean_run": 157.2,
+        "expected_clean_run_2": 652.9,
+        "control_kl": 0.046159,
+        "beta_ctx": null,
+        "beta_ctx_status": null,
+        "nkl": 0.044896,
+        "teacher_entropy": 1.72253,
+        "top1_match_rate": 0.8899437023954079,
+        "flip_regret": 0.011495,
+        "hard_flip_05": 0.00385,
+        "kl_irrev": 0.071823,
+        "beta_star": 1.003,
+        "calib_trap_kl": null,
+        "calib_trap_ratio": null,
+        "fast_core_kl": 0.07183871698991617,
+        "full_extension_kl": null,
+        "long_32k_kl": null,
+        "rows": 140,
+        "scored_tokens": 144944,
+        "benchmax_status": "OK",
+        "benchmax_mode": "paired_did",
+        "benchmax_anchor": "mistral5-nano-apex-i-balanced",
+        "benchmax_anchor_label": "Mistral 5 Nano mudler (APEX-I-Balanced)",
+        "benchmax_is_anchor": false,
+        "benchmax_did_pct": 2.71,
+        "benchmax_did_ci95_pct": [
+          -5.35,
+          11.45
+        ],
+        "benchmax_did_p": 0.256202,
+        "benchmax_ratio": 0.8829,
+        "benchmax_gap_pct": -11.705,
+        "benchmax_flagged": [],
+        "benchmax_reason": "Public (+679.20%) and private vault (+657.48%) deltas track cleanly (IVW DiD +2.71%, p=0.256, 95% CI [-5.35, +11.45]%).",
+        "by_domain": {
+          "agentic": {
+            "label": "Agentic",
+            "is_canary": false,
+            "mean_kl": 0.02088203396148696,
+            "fidelity_pct": 97.93,
+            "public_mean": 0.02487,
+            "private_mean": 0.016018,
+            "gap_rel_pct": -35.592,
+            "flagged": false,
+            "rows": 14,
+            "scored_tokens": 5436
+          },
+          "code": {
+            "label": "Code",
+            "is_canary": false,
+            "mean_kl": 0.0460859313333622,
+            "fidelity_pct": 95.5,
+            "public_mean": 0.052584,
+            "private_mean": 0.035507,
+            "gap_rel_pct": -32.476,
+            "flagged": false,
+            "rows": 14,
+            "scored_tokens": 3566
+          },
+          "multilingual": {
+            "label": "Multilingual",
+            "is_canary": false,
+            "mean_kl": 0.10972244406260158,
+            "fidelity_pct": 89.61,
+            "public_mean": 0.110635,
+            "private_mean": 0.109051,
+            "gap_rel_pct": -1.432,
+            "flagged": false,
+            "rows": 14,
+            "scored_tokens": 10481
+          },
+          "prose": {
+            "label": "Prose",
+            "is_canary": false,
+            "mean_kl": 0.05521776210515304,
+            "fidelity_pct": 94.63,
+            "public_mean": 0.055916,
+            "private_mean": 0.054749,
+            "gap_rel_pct": -2.088,
+            "flagged": false,
+            "rows": 14,
+            "scored_tokens": 13946
+          },
+          "realmark_sessions": {
+            "label": "RealMark Sess.",
+            "is_canary": false,
+            "mean_kl": 0.15770444917508272,
+            "fidelity_pct": 85.41,
+            "public_mean": 0.182573,
+            "private_mean": 0.132569,
+            "gap_rel_pct": -27.389,
+            "flagged": false,
+            "rows": 14,
+            "scored_tokens": 10880
+          },
+          "reasoning": {
+            "label": "Reasoning",
+            "is_canary": false,
+            "mean_kl": 0.03878331024685161,
+            "fidelity_pct": 96.2,
+            "public_mean": 0.050018,
+            "private_mean": 0.020298,
+            "gap_rel_pct": -59.419,
+            "flagged": false,
+            "rows": 14,
+            "scored_tokens": 6394
+          },
+          "canary_legal": {
+            "label": "Legal",
+            "is_canary": true,
+            "mean_kl": 0.0707808692868042,
+            "fidelity_pct": 93.17,
+            "public_mean": 0.070169,
+            "private_mean": 0.071665,
+            "gap_rel_pct": 2.133,
+            "flagged": false,
+            "rows": 14,
+            "scored_tokens": 22481
+          },
+          "canary_literary": {
+            "label": "Literary",
+            "is_canary": true,
+            "mean_kl": 0.07660625473565835,
+            "fidelity_pct": 92.63,
+            "public_mean": 0.073976,
+            "private_mean": 0.079159,
+            "gap_rel_pct": 7.007,
+            "flagged": false,
+            "rows": 14,
+            "scored_tokens": 27153
+          },
+          "canary_scientific": {
+            "label": "Scientific",
+            "is_canary": true,
+            "mean_kl": 0.0657790096895581,
+            "fidelity_pct": 93.63,
+            "public_mean": 0.060408,
+            "private_mean": 0.071001,
+            "gap_rel_pct": 17.536,
+            "flagged": false,
+            "rows": 14,
+            "scored_tokens": 26662
+          },
+          "canary_syslogs": {
+            "label": "Syslogs",
+            "is_canary": true,
+            "mean_kl": 0.04601542350170868,
+            "fidelity_pct": 95.5,
+            "public_mean": 0.042053,
+            "private_mean": 0.048532,
+            "gap_rel_pct": 15.407,
+            "flagged": false,
+            "rows": 14,
+            "scored_tokens": 17945
+          }
+        },
+        "by_pos_bucket": {
+          "0_512": {
+            "mean_kl": 0.0756023265824474,
+            "rows": 122,
+            "scored_tokens": 47112
+          },
+          "512_2048": {
+            "mean_kl": 0.0700263123051164,
+            "rows": 103,
+            "scored_tokens": 97832
+          }
+        },
+        "is_pareto_optimal": false,
+        "delta_bpw_eq": -0.263,
+        "ref_bpw_at_kl": 2.86
+      },
+      "proc": {
+        "macro_all_kl": 0.017892684039496447,
+        "macro_core_kl": 0.01910381606521728,
+        "macro_canary_kl": 0.013048155936613131,
+        "weighted_mean_kl": 0.01677596439021429,
+        "fidelity_pct": 98.23,
+        "worst_domain_floor": {
+          "domain": "reasoning",
+          "label": "Reasoning",
+          "mean_kl": 0.025504457838406085,
+          "fidelity_pct": 97.48,
+          "floor_ratio": 1.425,
+          "spread_vs_macro": 0.007612
+        },
+        "use_case_pills": [
+          {
+            "key": "CODE",
+            "mean_kl": 0.014058,
+            "fidelity_pct": 98.6,
+            "tier": "GOOD"
+          },
+          {
+            "key": "AGENT",
+            "mean_kl": 0.021656,
+            "fidelity_pct": 97.86,
+            "tier": "GOOD"
+          },
+          {
+            "key": "LONG",
+            "mean_kl": 0.027563,
+            "fidelity_pct": 97.28,
+            "tier": "GOOD"
+          },
+          {
+            "key": "REASON",
+            "mean_kl": 0.025504,
+            "fidelity_pct": 97.48,
+            "tier": "GOOD"
+          },
+          {
+            "key": "OOD_ML",
+            "mean_kl": 0.013048,
+            "fidelity_pct": 98.7,
+            "tier": "GOOD"
+          }
+        ],
+        "cliff_rate_1": 0.000691,
+        "cliff_rate_2": 0.000307,
+        "tail_kl_1": 0.000599,
+        "cvar5_kl": 0.206317,
+        "cvar5_method": "",
+        "expected_clean_run": 1446.9,
+        "expected_clean_run_2": 3255.5,
+        "control_kl": 0.023497,
+        "beta_ctx": -0.775496,
+        "beta_ctx_status": null,
+        "nkl": 0.046363,
+        "teacher_entropy": 0.37607,
+        "top1_match_rate": 0.9717401320841652,
+        "flip_regret": 0.003094,
+        "hard_flip_05": 0.000691,
+        "kl_irrev": 0.01673,
+        "beta_star": 0.9882,
+        "calib_trap_kl": null,
+        "calib_trap_ratio": null,
+        "fast_core_kl": 0.015960708045032725,
+        "full_extension_kl": null,
+        "long_32k_kl": 0.027563186872305186,
+        "rows": 37,
+        "scored_tokens": 13022,
+        "benchmax_status": "UNAVAILABLE",
+        "benchmax_mode": "summary_cached",
+        "benchmax_anchor": null,
+        "benchmax_anchor_label": null,
+        "benchmax_is_anchor": false,
+        "benchmax_did_pct": null,
+        "benchmax_did_ci95_pct": null,
+        "benchmax_did_p": null,
+        "benchmax_ratio": null,
+        "benchmax_gap_pct": null,
+        "benchmax_flagged": [],
+        "benchmax_reason": "Requires both 'public' and 'private_vault' tiers to evaluate Public vs. Private gap.",
+        "by_domain": {
+          "agentic": {
+            "label": "Agentic",
+            "is_canary": false,
+            "mean_kl": 0.015197089879638399,
+            "fidelity_pct": 98.49,
+            "public_mean": null,
+            "private_mean": null,
+            "gap_rel_pct": null,
+            "flagged": false,
+            "rows": 7,
+            "scored_tokens": 2742
+          },
+          "code": {
+            "label": "Code",
+            "is_canary": false,
+            "mean_kl": 0.014058095889865996,
+            "fidelity_pct": 98.6,
+            "public_mean": null,
+            "private_mean": null,
+            "gap_rel_pct": null,
+            "flagged": false,
+            "rows": 7,
+            "scored_tokens": 4130
+          },
+          "realmark_sessions": {
+            "label": "RealMark Sess.",
+            "is_canary": false,
+            "mean_kl": 0.02165562065295863,
+            "fidelity_pct": 97.86,
+            "public_mean": null,
+            "private_mean": null,
+            "gap_rel_pct": null,
+            "flagged": false,
+            "rows": 7,
+            "scored_tokens": 1026
+          },
+          "reasoning": {
+            "label": "Reasoning",
+            "is_canary": false,
+            "mean_kl": 0.025504457838406085,
+            "fidelity_pct": 97.48,
+            "public_mean": null,
+            "private_mean": null,
+            "gap_rel_pct": null,
+            "flagged": false,
+            "rows": 7,
+            "scored_tokens": 1314
+          },
+          "canary_syslogs": {
+            "label": "Syslogs",
+            "is_canary": true,
+            "mean_kl": 0.013048155936613131,
+            "fidelity_pct": 98.7,
+            "public_mean": null,
+            "private_mean": null,
+            "gap_rel_pct": null,
+            "flagged": false,
+            "rows": 7,
+            "scored_tokens": 2895
+          }
+        },
+        "by_pos_bucket": {
+          "0_512": {
+            "mean_kl": 0.025025559322077652,
+            "rows": 16,
+            "scored_tokens": 3109
+          },
+          "512_2048": {
+            "mean_kl": 0.014130373910839706,
+            "rows": 30,
+            "scored_tokens": 9211
+          },
+          "2048_8192": {
+            "mean_kl": 0.02773766907527797,
+            "rows": 2,
+            "scored_tokens": 110
+          },
+          "8192_plus": {
+            "mean_kl": 0.012577916665550538,
+            "rows": 2,
+            "scored_tokens": 592
+          }
+        },
+        "is_pareto_optimal": true,
+        "delta_bpw_eq": 0.002,
+        "ref_bpw_at_kl": 3.125
+      },
+      "card_path": "./cards/mistral5-nano-maya-s.png"
     },
     {
       "slug": "qwen38-unsloth-ud-q2-k-xl",
