@@ -1905,4 +1905,80 @@ def test_r4_c02_c03_c04_baseline_endpoint_fast_detail_and_slice_inference(tmp_pa
     assert rc.load_arm_metrics(k4, prefer_slice="fast_core", compare_path=cp, public=True)["paired_note"] is None
 
 
+def test_leaderboard_invariants_and_mobile_ui_layout_gate(tmp_path: Path) -> None:
+    """Fail-closed Footprint / VRAM-Split / Single-Denominator BPW + 390x844 mobile UI overlap gate."""
+    # 1. Valid DS-V4.1 pair (EXLR8 + GGUF both splitting Engram into System RAM, decoder-only BPW)
+    good_payload = {
+        "arms": [
+            {
+                "arm": "ds41-exlr8-k4",
+                "family_key": "ds41",
+                "gpu_vram_gib": 262.602,
+                "ram_offload_gib": 188.833,
+                "total_footprint_gib": 451.435,
+                "effective_bpw": 4.087,
+                "vram_split_recorded": True,
+            },
+            {
+                "arm": "ds41-unsloth-ud-q4-k-xl",
+                "family_key": "ds41",
+                "gpu_vram_gib": 277.170,
+                "ram_offload_gib": 194.867,
+                "total_footprint_gib": 472.037,
+                "effective_bpw": 4.314,
+                "vram_split_recorded": True,
+            },
+        ]
+    }
+    assert bl.validate_leaderboard_invariants(good_payload) == []
+
+    # 2. Unsplit GGUF bundling Engram into GPU VRAM & total-with-Engram BPW must hard-fail
+    bad_ds41 = {
+        "arms": [
+            good_payload["arms"][0],
+            {
+                "arm": "ds41-unsloth-ud-q4-k-xl",
+                "family_key": "ds41",
+                "gpu_vram_gib": 472.042,
+                "ram_offload_gib": 0.0,
+                "total_footprint_gib": 472.042,
+                "effective_bpw": 5.417,
+                "vram_split_recorded": False,
+            },
+        ]
+    }
+    errs = bl.validate_leaderboard_invariants(bad_ds41)
+    assert any("Mixed host-RAM offload" in e for e in errs)
+    assert any("vram_split_recorded=True" in e for e in errs)
+    assert any("Single-denominator BPW mismatch" in e for e in errs)
+    assert any("Q4/k4 physical sanity violation" in e for e in errs)
+
+    # 3. gpu + ram != total (>0.1 GiB) must hard-fail
+    bad_sum = {
+        "arms": [
+            {
+                **good_payload["arms"][0],
+                "total_footprint_gib": 460.0,
+            }
+        ]
+    }
+    assert any("Footprint sum mismatch" in e for e in bl.validate_leaderboard_invariants(bad_sum))
+
+    # 4. Mobile 390x844 + Desktop 1440x900 headless UI header overlap & clipping gate
+    playwright = pytest.importorskip("playwright.sync_api")
+    assert playwright is not None
+    site_dir = tmp_path / "ui_site"
+    site_dir.mkdir(parents=True, exist_ok=True)
+    (site_dir / "data").mkdir(exist_ok=True)
+    (site_dir / "data" / "leaderboard.json").write_text(
+        json.dumps({"schema_version": "quantmark-leaderboard-v1.0", "models": [], "arms": [], "paired_diffs": []}),
+        encoding="utf-8",
+    )
+    (site_dir / "index.html").write_text(bl.build_index_html(public=True), encoding="utf-8")
+    bl.copy_brand_assets(site_dir, public=True)
+    ui_errs = bl.verify_site_ui_layout(site_dir, viewports=((390, 844), (1440, 900)))
+    assert ui_errs == [], f"UI layout gate failed: {ui_errs}"
+
+
+
 

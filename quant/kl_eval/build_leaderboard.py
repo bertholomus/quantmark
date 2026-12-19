@@ -2224,7 +2224,7 @@ _INDEX_HTML_TEMPLATE = r"""<!doctype html>
       border-bottom: 1px solid var(--line);
     }
     .header-row { display: flex; align-items: center; justify-content: space-between; height: 64px; gap: 16px; }
-    .brand { display: flex; align-items: center; gap: 14px; text-decoration: none; color: var(--paper); min-width: 0; }
+    .brand { display: flex; align-items: center; gap: 14px; text-decoration: none; color: var(--paper); min-width: 0; overflow: hidden; }
     .brand img { height: 28px; width: auto; display: block; flex-shrink: 0; }
     .brand-sep { width: 1px; height: 20px; background: var(--line-strong); flex-shrink: 0; }
     .brand-sub {
@@ -3206,6 +3206,26 @@ _INDEX_HTML_TEMPLATE = r"""<!doctype html>
       .nav a:not(.nav-cta), .nav .nav-btn { display: none; }
       .nav .nav-fb { font-size: 12px; padding: 6px 9px; }
       .nav .nav-cta { font-size: 12px; padding: 6px 10px; }
+    }
+    @media (max-width: 540px) {
+      .wrap { padding: 0 12px; }
+      .header-row { gap: 8px; }
+      .brand { gap: 7px; }
+      .brand img { height: 19px; }
+      .brand-sep { height: 14px; }
+      .brand-sub { font-size: 10.5px; letter-spacing: 0.04em; }
+      .nav { gap: 5px; }
+      .nav .nav-fb { font-size: 11.5px; padding: 5px 8px; gap: 4px; }
+      .nav .nav-fb svg { width: 12px; height: 12px; }
+      .nav .nav-cta { font-size: 11.5px; padding: 5px 9px; }
+      .nav .nav-cta .nav-cta-extra { display: none; }
+    }
+    @media (max-width: 375px) {
+      .brand img { height: 17px; }
+      .brand-sub { font-size: 10px; letter-spacing: 0.03em; }
+      .nav .nav-fb svg { display: none; }
+    }
+    @media (max-width: 720px) {
 
       .hero { padding: 20px 0 14px; }
       .kicker { font-size: 11px; padding: 4px 10px; margin-bottom: 10px; }
@@ -3281,7 +3301,7 @@ __PRIVATE_BANNER__
         <a class="nav-ext" href="https://kindlingai.github.io/businessmark/" target="_blank" rel="noopener">BusinessMark</a>
         <a class="nav-ext" href="https://github.com/kindlingai/realmark" target="_blank" rel="noopener">RealMark</a>
         <button class="nav-fb" type="button" id="feedback-btn" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Feedback</span></button>
-        <a class="nav-cta" href="https://github.com/kindlingai/quantmark" target="_blank" rel="noopener">GitHub Repo</a>
+        <a class="nav-cta" href="https://github.com/kindlingai/quantmark" target="_blank" rel="noopener">GitHub<span class="nav-cta-extra"> Repo</span></a>
       </nav>
     </div>
   </header>
@@ -7169,7 +7189,7 @@ __PRIVATE_BANNER__
         <a href="./about.html" class="active" aria-current="page">About</a>
         <a class="nav-ext" href="https://kindlingai.github.io/businessmark/" target="_blank" rel="noopener">BusinessMark</a>
         <a class="nav-ext" href="https://github.com/kindlingai/realmark" target="_blank" rel="noopener">RealMark</a>
-        <a class="nav-cta" href="https://github.com/kindlingai/quantmark" target="_blank" rel="noopener">GitHub Repo</a>
+        <a class="nav-cta" href="https://github.com/kindlingai/quantmark" target="_blank" rel="noopener">GitHub<span class="nav-cta-extra"> Repo</span></a>
       </nav>
     </div>
   </header>
@@ -7437,6 +7457,301 @@ def copy_brand_assets(out_dir: Path, assets_src: Path = DEFAULT_ASSETS_SRC, *, p
         shutil.copyfile(og_src, dst / "og-quantmark.png")
 
 
+# Canonical per-family footprint / VRAM-split / BPW denominator registry.
+# Enforced fail-closed by `validate_leaderboard_invariants()` so no family can mix
+# GPU-only vs host-offload-bundled VRAM or inconsistent BPW denominators.
+FAMILY_FOOTPRINT_SPECS: dict[str, dict[str, Any]] = {
+    "ds41": {
+        "has_host_offload_table": True,
+        "host_table_name": "Engram",
+        "decoder_params": 551_915_293_840,
+        "total_params": 748_494_643_824,
+        "host_table_gib_bounds": (40.0, 420.0),
+        "bpw_mode": "decoder_only",
+    },
+    "qwen4": {
+        "has_host_offload_table": True,
+        "host_table_name": "PLE",
+        "decoder_params": 35_038_065_792,
+        "total_params": 56_823_261_843,
+        "host_table_gib_bounds": (5.0, 42.0),
+        "bpw_mode": "decoder_only",
+    },
+    "gemma4-26b": {
+        "has_host_offload_table": False,
+        "decoder_params": 25_232_100_000,
+        "total_params": 25_232_100_000,
+        "host_table_gib_bounds": (0.0, 0.0),
+        "bpw_mode": "total",
+    },
+    "gemma4-31b": {
+        "has_host_offload_table": False,
+        "decoder_params": 30_695_500_000,
+        "total_params": 30_695_500_000,
+        "host_table_gib_bounds": (0.0, 0.0),
+        "bpw_mode": "total",
+    },
+    "mistral5-nano": {
+        "has_host_offload_table": False,
+        "decoder_params": 95_192_439_007,
+        "total_params": 95_192_439_007,
+        "host_table_gib_bounds": (0.0, 0.0),
+        "bpw_mode": "total",
+    },
+    "glm53": {
+        "has_host_offload_table": False,
+        "decoder_params": 320_759_404_382,
+        "total_params": 320_759_404_382,
+        "host_table_gib_bounds": (0.0, 0.0),
+        "bpw_mode": "total",
+    },
+    "qwen38": {
+        "has_host_offload_table": False,
+        "decoder_params": 27_432_406_528,
+        "total_params": 27_432_406_528,
+        "host_table_gib_bounds": (0.0, 0.0),
+        "bpw_mode": "total",
+    },
+}
+
+_TIER_Q4_RE = re.compile(r"(?:^|[-_.\s])(?:ud-)?(?:i?q4|mxfp4|nvfp4|k4)(?:[-_.\s]|$)", re.I)
+_TIER_Q3_RE = re.compile(r"(?:^|[-_.\s])(?:ud-)?(?:i?q3|k3)(?:[-_.\s]|$)", re.I)
+_TIER_Q2_RE = re.compile(r"(?:^|[-_.\s])(?:ud-)?(?:i?q2|k2)(?:[-_.\s]|$)", re.I)
+_TIER_Q1_RE = re.compile(r"(?:^|[-_.\s])(?:ud-)?(?:i?q1|k1p5)(?:[-_.\s]|$)", re.I)
+
+
+def validate_leaderboard_invariants(payload: dict[str, Any]) -> list[str]:
+    """Fail-closed Footprint / VRAM-Split / Single-Denominator BPW invariant validator.
+
+    Returns a list of violation strings (empty list = PASS).
+    """
+    errs: list[str] = []
+    arms = payload.get("arms") or []
+    by_fam: dict[str, list[dict[str, Any]]] = {}
+    for a in arms:
+        if not isinstance(a, dict):
+            continue
+        fam = str(a.get("family_key") or "").strip().lower()
+        by_fam.setdefault(fam, []).append(a)
+
+    gib8 = 8.0 * float(1024**3)
+    for fam, fam_arms in sorted(by_fam.items()):
+        spec = FAMILY_FOOTPRINT_SPECS.get(fam)
+        # Check cross-arm split agreement even for families not yet in spec
+        has_pos_ram = [a.get("arm") for a in fam_arms if float(a.get("ram_offload_gib") or 0.0) > 0.01]
+        has_zero_ram = [a.get("arm") for a in fam_arms if float(a.get("ram_offload_gib") or 0.0) <= 0.01]
+        if has_pos_ram and has_zero_ram:
+            # Allow community decoder-only submissions only if they do not bundle host table
+            non_comm_zero = [
+                a.get("arm") for a in fam_arms
+                if float(a.get("ram_offload_gib") or 0.0) <= 0.01 and a.get("trust_tier") != "community"
+            ]
+            if non_comm_zero:
+                errs.append(
+                    f"[{fam}] Mixed host-RAM offload split across arms: "
+                    f"{len(has_pos_ram)} arm(s) split ram_offload_gib>0 while {non_comm_zero[:5]} report 0.0"
+                )
+
+        for a in fam_arms:
+            arm = str(a.get("arm") or a.get("slug") or "?")
+            vram = a.get("gpu_vram_gib")
+            ram = a.get("ram_offload_gib")
+            tot = a.get("total_footprint_gib")
+            bpw = a.get("effective_bpw")
+            split_rec = a.get("vram_split_recorded")
+            is_comm = a.get("trust_tier") == "community"
+
+            if vram is None or ram is None or tot is None:
+                errs.append(f"[{fam}:{arm}] Missing structured footprint fields (gpu={vram}, ram={ram}, tot={tot})")
+                continue
+            vram_f, ram_f, tot_f = float(vram), float(ram), float(tot)
+            if abs((vram_f + ram_f) - tot_f) > 0.1:
+                errs.append(
+                    f"[{fam}:{arm}] Footprint sum mismatch: gpu({vram_f:.3f}) + ram({ram_f:.3f}) "
+                    f"= {vram_f + ram_f:.3f} != total({tot_f:.3f}) (>0.1 GiB)"
+                )
+
+            if spec is None:
+                continue
+
+            if spec["has_host_offload_table"]:
+                lo_ram, hi_ram = spec["host_table_gib_bounds"]
+                if not is_comm:
+                    if split_rec is not True:
+                        errs.append(
+                            f"[{fam}:{arm}] Host-offload family ({spec.get('host_table_name')}) requires "
+                            f"vram_split_recorded=True (got {split_rec!r})"
+                        )
+                    if not (lo_ram <= ram_f <= hi_ram):
+                        errs.append(
+                            f"[{fam}:{arm}] Host-offload {spec.get('host_table_name')} ram_offload_gib={ram_f:.3f} "
+                            f"outside canonical bounds [{lo_ram}, {hi_ram}] GiB"
+                        )
+                else:
+                    # Community submission must not bundle the host table into gpu_vram_gib
+                    if ram_f <= 0.01 and vram_f > (spec["decoder_params"] * 12.0 / gib8):
+                        errs.append(
+                            f"[{fam}:{arm}] Community gpu_vram_gib={vram_f:.2f} GiB appears to bundle host table"
+                        )
+            else:
+                if ram_f > 0.01:
+                    errs.append(
+                        f"[{fam}:{arm}] Non-offload family unexpectedly has ram_offload_gib={ram_f:.3f} GiB"
+                    )
+
+            if bpw is not None:
+                bpw_f = float(bpw)
+                if spec["bpw_mode"] == "decoder_only":
+                    exp_bpw = vram_f * gib8 / float(spec["decoder_params"])
+                else:
+                    exp_bpw = tot_f * gib8 / float(spec["total_params"])
+                if abs(bpw_f - exp_bpw) > 0.05:
+                    errs.append(
+                        f"[{fam}:{arm}] Single-denominator BPW mismatch: effective_bpw={bpw_f:.3f} "
+                        f"vs canonical {spec['bpw_mode']} formula={exp_bpw:.3f} (diff={bpw_f - exp_bpw:+.3f} > 0.05)"
+                    )
+
+                # Quant-tier physical sanity check (unless explicitly audited override)
+                if not a.get("bpw_sanity_override_reason"):
+                    large_model = float(spec["decoder_params"]) >= 100_000_000_000
+                    # Strip '-k4d' dense suffix so bit272-k4d isn't misclassified as a K4 tier
+                    arm_clean = re.sub(r"-k\d+d\b", "", arm, flags=re.I)
+                    if _TIER_Q4_RE.search(arm_clean) and "k4p5" not in arm_clean.lower() and "q4-k-routed" not in arm_clean.lower():
+                        hi_q4 = 5.2 if large_model else 6.2
+                        if not (3.0 <= bpw_f <= hi_q4):
+                            errs.append(
+                                f"[{fam}:{arm}] Q4/k4 physical sanity violation: effective_bpw={bpw_f:.3f} "
+                                f"outside [3.0, {hi_q4}]"
+                            )
+                    elif _TIER_Q3_RE.search(arm_clean):
+                        hi_q3 = 4.4 if large_model else 4.9
+                        if not (2.0 <= bpw_f <= hi_q3):
+                            errs.append(
+                                f"[{fam}:{arm}] Q3/k3 physical sanity violation: effective_bpw={bpw_f:.3f} "
+                                f"outside [2.0, {hi_q3}]"
+                            )
+                    elif _TIER_Q2_RE.search(arm_clean):
+                        hi_q2 = 3.5 if large_model else 4.0
+                        if not (1.5 <= bpw_f <= hi_q2):
+                            errs.append(
+                                f"[{fam}:{arm}] Q2/k2 physical sanity violation: effective_bpw={bpw_f:.3f} "
+                                f"outside [1.5, {hi_q2}]"
+                            )
+                    elif _TIER_Q1_RE.search(arm_clean):
+                        hi_q1 = 2.5 if large_model else 2.8
+                        if not (1.0 <= bpw_f <= hi_q1):
+                            errs.append(
+                                f"[{fam}:{arm}] Q1/k1.5 physical sanity violation: effective_bpw={bpw_f:.3f} "
+                                f"outside [1.0, {hi_q1}]"
+                            )
+
+    return errs
+
+
+def assert_leaderboard_invariants(payload: dict[str, Any]) -> None:
+    """Raise ValueError if any footprint / VRAM-split / BPW invariant fails."""
+    errs = validate_leaderboard_invariants(payload)
+    if errs:
+        raise ValueError(
+            f"LEADERBOARD INVARIANT VALIDATION FAILED ({len(errs)} violation(s)):\n"
+            + "\n".join(f"  - {e}" for e in errs[:40])
+        )
+
+
+def verify_site_ui_layout(
+    site_dir: Path,
+    *,
+    viewports: tuple[tuple[int, int], ...] = ((390, 844), (1440, 900)),
+) -> list[str]:
+    """Headless Chromium / Playwright check for horizontal overflow & top-bar header overlap."""
+    import functools
+    import http.server
+    import socketserver
+    import threading
+    from playwright.sync_api import sync_playwright
+
+    site_dir = Path(site_dir).resolve()
+    if not (site_dir / "index.html").is_file():
+        return [f"Missing {site_dir / 'index.html'}"]
+
+    class _QuietHandler(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *args: Any) -> None:
+            pass
+
+    errs: list[str] = []
+    srv = socketserver.TCPServer(("127.0.0.1", 0), functools.partial(_QuietHandler, directory=str(site_dir)))
+    port = srv.server_address[1]
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    try:
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True)
+            try:
+                for vw, vh in viewports:
+                    page = browser.new_page(viewport={"width": vw, "height": vh})
+                    try:
+                        page.goto(f"http://127.0.0.1:{port}/index.html", wait_until="networkidle", timeout=20000)
+                        res = page.evaluate("""() => {
+                            const vw = window.innerWidth;
+                            const sw = document.documentElement.scrollWidth;
+                            const header = document.querySelector('.site-header .header-row');
+                            const items = [];
+                            if (header) {
+                                const sels = ['.brand img', '.brand-sub', '.nav a', '.nav button'];
+                                for (const s of sels) {
+                                    for (const el of header.querySelectorAll(s)) {
+                                        const cs = getComputedStyle(el);
+                                        if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0) continue;
+                                        const r = el.getBoundingClientRect();
+                                        if (r.width <= 0 || r.height <= 0) continue;
+                                        const label = el.id || el.className || el.tagName;
+                                        items.push({
+                                            label: `${s}(${label})`,
+                                            left: +r.left.toFixed(1),
+                                            right: +r.right.toFixed(1),
+                                            top: +r.top.toFixed(1),
+                                            bottom: +r.bottom.toFixed(1),
+                                            w: +r.width.toFixed(1),
+                                            h: +r.height.toFixed(1),
+                                        });
+                                    }
+                                }
+                            }
+                            return { vw, sw, items };
+                        }""")
+                        if res["sw"] > res["vw"]:
+                            errs.append(
+                                f"UI[{vw}x{vh}]: horizontal overflow scrollWidth={res['sw']} > innerWidth={res['vw']}"
+                            )
+                        items = res["items"]
+                        if len(items) < 4:
+                            errs.append(f"UI[{vw}x{vh}]: expected >=4 visible header elements, found {len(items)}")
+                        for it in items:
+                            if it["left"] < -0.5 or it["right"] > res["vw"] + 0.5:
+                                errs.append(
+                                    f"UI[{vw}x{vh}]: header element clipped outside viewport: {it['label']} "
+                                    f"[{it['left']}, {it['right']}] vs [0, {res['vw']}]"
+                                )
+                        for i in range(len(items)):
+                            for j in range(i + 1, len(items)):
+                                a, b = items[i], items[j]
+                                ox = min(a["right"], b["right"]) - max(a["left"], b["left"])
+                                oy = min(a["bottom"], b["bottom"]) - max(a["top"], b["top"])
+                                if ox > 0.5 and oy > 0.5:
+                                    errs.append(
+                                        f"UI[{vw}x{vh}]: header overlap ({ox:.1f}x{oy:.1f}px) between "
+                                        f"{a['label']}[{a['left']}..{a['right']}] and {b['label']}[{b['left']}..{b['right']}]"
+                                    )
+                    finally:
+                        page.close()
+            finally:
+                browser.close()
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    return errs
+
+
 def build_leaderboard(
     results_dir: Path,
     out_dir: Path,
@@ -7446,6 +7761,7 @@ def build_leaderboard(
     exclude_pattern: str | None = None,
     submissions_dir: Path | None = None,
     allow_bpw_mismatch: bool = False,
+    validate_invariants: bool = False,
 ) -> dict[str, Any]:
     """Auto-discover arms + community submissions + diffs, compute Pareto frontier, render cards, build JSON + HTML."""
     extra_excl = re.compile(exclude_pattern, re.IGNORECASE) if exclude_pattern else None
@@ -7605,6 +7921,8 @@ def build_leaderboard(
         "arms": arm_records,
         "paired_diffs": paired_diffs,
     }
+    if validate_invariants:
+        assert_leaderboard_invariants(payload)
     json_text = json.dumps(payload, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
     has_allowed_public_fitq = any(rc.is_allowed_public_fitq_repo(a.get("hf_repo")) for a in arm_records)
     rc.assert_clean(
@@ -7647,6 +7965,11 @@ def main() -> None:
         action="store_true",
         help="Allow >0.01 bpw mismatch between supplied effective_bpw and 8*active_weight_bytes/total_params (flag instead of fail-closed)",
     )
+    ap.add_argument(
+        "--no-validate-invariants",
+        action="store_true",
+        help="Disable fail-closed footprint/VRAM-split/BPW invariant validator (only for synthetic test fixtures)",
+    )
     args = ap.parse_args()
 
     build_leaderboard(
@@ -7658,6 +7981,7 @@ def main() -> None:
         exclude_pattern=args.exclude_pattern,
         submissions_dir=args.submissions_dir,
         allow_bpw_mismatch=args.allow_bpw_mismatch,
+        validate_invariants=(args.public and not args.no_validate_invariants),
     )
 
 
