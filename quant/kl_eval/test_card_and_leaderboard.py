@@ -2071,3 +2071,123 @@ def test_mobile_dropdown_open_state_overflow_and_input_font(tmp_path: Path) -> N
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_kindling_recipe_urls_are_schema_v2_only() -> None:
+    """Block legacy v1 4-segment kindlingai/recipes URLs and verify all emitted v2 recipe links/commands."""
+    valid_v2_models = {
+        "mistral-5-nano",
+        "qwen4-35b-a3b",
+        "glm-5.3-flash",
+        "qwen3.8-27b",
+        "deepseek-v4.1-flash-1214",
+    }
+    prefix = "https://github.com/kindlingai/recipes/tree/main/"
+    cases = [
+        ("qwen4", "exlr8-v2", "kindlingai/Qwen4-35B-A3B-exlr8-k2-k3-k4", 15.0, 19.1),
+        ("qwen4", "exlr8-v2", "kindlingai/Qwen4-35B-A3B-exlr8-k2-k3-k4", 20.0, 38.2),
+        ("qwen4", "exlr8-v2", "kindlingai/Qwen4-35B-A3B-exlr8-k2-k3-k4", 26.0, 38.2),
+        ("qwen4", "fp8", "Qwen/Qwen4-35B-A3B-FP8", 36.9, 19.1),
+        ("qwen4", "nvfp4", "nvidia/Qwen4-35B-A3B-NVFP4", 24.5, 19.1),
+        ("qwen4", "exl3", "turboderp/Qwen4-35B-A3B-exl3", 18.0, 38.2),
+        ("qwen4", "fitq", "aktor-lab/Qwen4-35B-A3B-FITQ", 17.8, 19.4),
+        ("qwen4", "gguf", "unsloth/Qwen4-35B-A3B-GGUF", 18.0, 10.8),
+        ("mistral5-nano", "exlr8", "kindlingai/mistral-5-nano-exlr8", 34.0, 0.0),
+        ("mistral5-nano", "oxil_fitq", "oxil-engine/NemoChonk-Nano-95B-A7B-OXIL-Q2.5-FITQ-MTP", 33.3, 0.0),
+        ("mistral5-nano", "lamq", "LookAtMyQuant/mistral-5-nano-lamq", 32.0, 0.0),
+        ("mistral5-nano", "gguf", "unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF", 35.0, 0.0),
+        ("glm53", "exlr8", "kindlingai/glm-5.3-flash-exlr8-k2-k3-k4", 163.3, 0.0),
+        ("glm53", "gguf", "unsloth/GLM-5.3-Flash-GGUF", 140.0, 0.0),
+        ("qwen38", "exlr8", "kindlingai/qwen3.8-27b-exlr8-bit235", 10.4, 0.0),
+        ("qwen38", "gguf", "unsloth/Qwen3.8-27B-GGUF", 15.0, 0.0),
+        ("ds41", "exlr8", "kindlingai/deepseek-v4.1-flash-1214-exlr8", 250.0, 188.8),
+        ("ds41", "exl3", "vcruz305/DSV4.1-Flash-1214-SAGE-REXL3-2.84bpw", 200.0, 188.8),
+        ("ds41", "gguf", "unsloth/DeepSeek-V4.1-Flash-1214-GGUF", 250.0, 188.8),
+        ("gemma4-26b", "gguf", "unsloth/gemma-4-26B-A4B-it-GGUF", 15.0, 0.0),
+        ("gemma4-31b", "gguf", "unsloth/gemma-4-31B-it-GGUF", 18.0, 0.0),
+    ]
+    seen_recipe_models: set[str] = set()
+    for fam, fmt, repo, vram, ram in cases:
+        recs = bl._build_serving_recipes(
+            {
+                "family_key": fam,
+                "format": fmt,
+                "hf_repo": repo,
+                "gpu_vram_gib": vram,
+                "ram_offload_gib": ram,
+                "arm": f"{fam}-{fmt}",
+                "provider": "Kindling AI",
+            }
+        )
+        assert recs, f"Expected recipes for {fam}/{fmt}"
+        for r in recs:
+            url = str(r.get("url") or "")
+            cmd = str(r.get("cmd") or "")
+            if url.startswith(prefix):
+                tail = url[len(prefix):].strip("/")
+                assert "/" not in tail, f"Legacy v1 multi-segment recipe URL emitted: {url}"
+                assert tail in valid_v2_models, f"Unverified v2 recipe slug {tail!r} in {url}"
+                seen_recipe_models.add(tail)
+            assert not bl._LEGACY_V1_RECIPE_CMD_RE.search(cmd), f"Legacy v1 CLI alias emitted: {cmd}"
+    assert seen_recipe_models == valid_v2_models
+
+    # Fail-closed invariant check must reject legacy v1 4-segment URLs and unknown v2 slugs
+    bad_v1_payload = {
+        "arms": [
+            {
+                "arm": "mistral5-nano-exlr8-test",
+                "family_key": "mistral5-nano",
+                "gpu_vram_gib": 35.0,
+                "ram_offload_gib": 0.0,
+                "total_footprint_gib": 35.0,
+                "effective_bpw": 3.158,
+                "recipes": [
+                    {
+                        "id": "bad",
+                        "url": "https://github.com/kindlingai/recipes/tree/main/mistral-5-nano/dgx-spark/1x/exlr8-tessera",
+                        "cmd": "npx @kindlingai/recipe mistral-5-nano-exlr8-tessera-1x-spark",
+                    }
+                ],
+            }
+        ]
+    }
+    errs = bl.validate_leaderboard_invariants(bad_v1_payload)
+    assert any("Legacy v1 multi-segment" in e for e in errs), f"Expected v1 URL error, got {errs}"
+    assert any("Legacy v1 @kindlingai/recipe" in e for e in errs), f"Expected v1 CLI error, got {errs}"
+
+    bad_slug_payload = {
+        "arms": [
+            {
+                "arm": "ds41-exlr8-test",
+                "family_key": "ds41",
+                "gpu_vram_gib": 240.0,
+                "ram_offload_gib": 188.83,
+                "total_footprint_gib": 428.83,
+                "vram_split_recorded": True,
+                "effective_bpw": 3.735,
+                "recipes": [
+                    {
+                        "id": "bad-slug",
+                        "url": "https://github.com/kindlingai/recipes/tree/main/deepseek-v4.1-flash",
+                        "cmd": "tesserax --recipe kindling:deepseek-v4.1-flash-1214 serve",
+                    }
+                ],
+            }
+        ]
+    }
+    errs2 = bl.validate_leaderboard_invariants(bad_slug_payload)
+    assert any("Unknown Schema v2" in e for e in errs2), f"Expected unknown slug error, got {errs2}"
+
+    # Verify checked-in site/data/leaderboard.json has zero legacy recipe URLs
+    repo_data = Path(__file__).resolve().parents[2] / "site" / "data" / "leaderboard.json"
+    if repo_data.is_file():
+        live_lb = json.loads(repo_data.read_text(encoding="utf-8"))
+        for arm in live_lb.get("arms", []):
+            for r in arm.get("recipes") or []:
+                url = str(r.get("url") or "")
+                cmd = str(r.get("cmd") or "")
+                if url.startswith(prefix):
+                    tail = url[len(prefix):].strip("/")
+                    assert "/" not in tail, f"Legacy v1 recipe URL in live leaderboard.json: {url}"
+                    assert tail in valid_v2_models, f"Unknown v2 recipe slug in live leaderboard.json: {url}"
+                assert not bl._LEGACY_V1_RECIPE_CMD_RE.search(cmd), f"Legacy v1 CLI in live leaderboard.json: {cmd}"

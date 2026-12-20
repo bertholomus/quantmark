@@ -1380,6 +1380,25 @@ def _recipe(
     }
 
 
+_KINDLING_RECIPE_MODELS_V2: dict[str, str] = {
+    "qwen4": "qwen4-35b-a3b",
+    "mistral5-nano": "mistral-5-nano",
+    "glm53": "glm-5.3-flash",
+    "qwen38": "qwen3.8-27b",
+    "ds41": "deepseek-v4.1-flash-1214",
+}
+
+_KINDLING_RECIPE_URL_PREFIX = "https://github.com/kindlingai/recipes/tree/main/"
+_LEGACY_V1_RECIPE_CMD_RE = re.compile(
+    r"npx\s+@kindlingai/recipe\s+\S*(?:-tessera-|-gr8\b|-1x-|-2x-|-4x-)",
+    re.I,
+)
+
+
+def _kindling_recipe_url(model_id: str) -> str:
+    return f"{_KINDLING_RECIPE_URL_PREFIX}{model_id}"
+
+
 def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
     """Build top 3-5 verified serving recipes for an arm (Tessera first wherever supported)."""
     fam = str(rec.get("family_key") or "").strip().lower()
@@ -1395,15 +1414,11 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
     # 1. Qwen4-35B-A3B EXLR8 v2 -> Tessera recipes FIRST, matched by GPU VRAM and PLE tier
     if fam == "qwen4" and "exlr8" in fmt:
         small_ple = 0.1 < ram < 25.0
+        qwen4_url = _kindling_recipe_url("qwen4-35b-a3b")
         rtx5090_id = (
             "qwen4-35b-a3b-exlr8-small-tessera-1x-rtx5090"
             if small_ple
             else "qwen4-35b-a3b-exlr8-tessera-1x-rtx5090"
-        )
-        rtx5090_path = (
-            "qwen4-35b-a3b/rtx-5090/1x/exlr8-small-tessera"
-            if small_ple
-            else "qwen4-35b-a3b/rtx-5090/1x/exlr8-tessera"
         )
         pool = {
             "rtx4080": _recipe(
@@ -1412,8 +1427,8 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
                 engine="Tessera",
                 hardware="1x RTX 4080 (16 GB)",
                 summary="Pinned Kindling Tessera EXLR8 v2 recipe sized for 16 GB consumer GPUs with host-RAM PLE offload and FP8 KV.",
-                url="https://github.com/kindlingai/recipes/tree/main/qwen4-35b-a3b/rtx-4080/1x/exlr8-tessera",
-                cmd="npx @kindlingai/recipe qwen4-35b-a3b-exlr8-tessera-1x-rtx4080",
+                url=qwen4_url,
+                cmd="tesserax --recipe kindling:qwen4-35b-a3b serve",
                 is_tessera=True,
             ),
             "mac16": _recipe(
@@ -1422,8 +1437,8 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
                 engine="Tessera",
                 hardware="Apple Silicon Mac (16 GB)",
                 summary="Native Metal recipe with compact 10.56 GB nf4_row host PLE table for 16 GB unified-memory Macs.",
-                url="https://github.com/kindlingai/recipes/tree/main/qwen4-35b-a3b/mac-16gb/1x/exlr8-tessera",
-                cmd="npx @kindlingai/recipe qwen4-35b-a3b-exlr8-tessera-1x-mac-16gb",
+                url=qwen4_url,
+                cmd="tesserax --recipe kindling:qwen4-35b-a3b:metal serve",
                 is_tessera=True,
             ),
             "rtx3090": _recipe(
@@ -1432,8 +1447,8 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
                 engine="Tessera",
                 hardware="1x RTX 3090 (24 GB)",
                 summary="24 GB VRAM recipe with automatic host-RAM PLE tier selection and 256K FP8 KV cache.",
-                url="https://github.com/kindlingai/recipes/tree/main/qwen4-35b-a3b/rtx-3090/1x/exlr8-tessera",
-                cmd="npx @kindlingai/recipe qwen4-35b-a3b-exlr8-tessera-1x-rtx3090",
+                url=qwen4_url,
+                cmd="tesserax --recipe kindling:qwen4-35b-a3b serve",
                 is_tessera=True,
             ),
             "rtx5090": _recipe(
@@ -1442,8 +1457,8 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
                 engine="Tessera",
                 hardware="1x RTX 5090 (32 GB)",
                 summary="Official Blackwell Tessera recipe (205 tok/s code C=1, built-in MTP-3, 256K FP8 KV, prefix reuse).",
-                url=f"https://github.com/kindlingai/recipes/tree/main/{rtx5090_path}",
-                cmd=f"npx @kindlingai/recipe {rtx5090_id}",
+                url=qwen4_url,
+                cmd="tesserax --recipe kindling:qwen4-35b-a3b serve",
                 is_tessera=True,
             ),
             "spark": _recipe(
@@ -1452,8 +1467,8 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
                 engine="Tessera",
                 hardware="1x DGX Spark (GB10)",
                 summary="Unified-memory GB10 Tessera recipe (69.9 tok/s code C=1, Vision, long-context FP8 KV).",
-                url="https://github.com/kindlingai/recipes/tree/main/qwen4-35b-a3b/dgx-spark/1x/exlr8-tessera",
-                cmd="npx @kindlingai/recipe qwen4-35b-a3b-exlr8-tessera-1x-spark",
+                url=qwen4_url,
+                cmd="tesserax --recipe kindling:qwen4-35b-a3b serve",
                 is_tessera=True,
             ),
             "macstudio": _recipe(
@@ -1462,8 +1477,8 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
                 engine="Tessera",
                 hardware="Mac Studio (Apple Silicon)",
                 summary="Native Apple Silicon Metal Tessera recipe with FP8 Vision and native 1M context support.",
-                url="https://github.com/kindlingai/recipes/tree/main/qwen4-35b-a3b/mac-studio/1x/exlr8-tessera",
-                cmd="npx @kindlingai/recipe qwen4-35b-a3b-exlr8-tessera-1x-mac-studio",
+                url=qwen4_url,
+                cmd="tesserax --recipe kindling:qwen4-35b-a3b:metal serve",
                 is_tessera=True,
             ),
             "pro6000": _recipe(
@@ -1472,8 +1487,8 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
                 engine="Tessera",
                 hardware="1x RTX PRO 6000 Blackwell",
                 summary="Workstation Blackwell 96 GB recipe with MXFP8 dense/head kernels, Vision, and pooled FP8 KV.",
-                url="https://github.com/kindlingai/recipes/tree/main/qwen4-35b-a3b/rtx-pro-6000/1x/exlr8-tessera",
-                cmd="npx @kindlingai/recipe qwen4-35b-a3b-exlr8-tessera-1x-rtx-pro-6000",
+                url=qwen4_url,
+                cmd="tesserax --recipe kindling:qwen4-35b-a3b serve",
                 is_tessera=True,
             ),
             "strix": _recipe(
@@ -1482,8 +1497,8 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
                 engine="Tessera",
                 hardware="AMD Strix Halo (gfx1151)",
                 summary="Native ROCm/Vulkan Strix Halo recipe with built-in MTP-3 and 256K FP8 KV.",
-                url="https://github.com/kindlingai/recipes/tree/main/qwen4-35b-a3b/strix-halo/1x/exlr8-tessera",
-                cmd="npx @kindlingai/recipe qwen4-35b-a3b-exlr8-tessera-1x-strix-halo",
+                url=qwen4_url,
+                cmd="tesserax --recipe kindling:qwen4-35b-a3b:rocm serve",
                 is_tessera=True,
             ),
         }
@@ -1497,6 +1512,7 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
 
     # 2. Mistral-5-Nano EXLR8 -> Tessera recipes FIRST
     if fam == "mistral5-nano" and "exlr8" in fmt:
+        m5_url = _kindling_recipe_url("mistral-5-nano")
         return [
             _recipe(
                 rid="mistral-5-nano-exlr8-tessera-1x-spark",
@@ -1504,8 +1520,8 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
                 engine="Tessera",
                 hardware="1x DGX Spark (GB10)",
                 summary="Official Tessera EXLR8 dense-overlay recipe with INT4_G32 head, built-in MTP-3, and 4M pooled FP8 KV.",
-                url="https://github.com/kindlingai/recipes/tree/main/mistral-5-nano/dgx-spark/1x/exlr8-tessera",
-                cmd="npx @kindlingai/recipe mistral-5-nano-exlr8-tessera-1x-spark",
+                url=m5_url,
+                cmd="tesserax --recipe kindling:mistral-5-nano serve",
                 is_tessera=True,
             ),
             _recipe(
@@ -1514,8 +1530,8 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
                 engine="Tessera",
                 hardware="2x DGX Spark (GB10, TP=2)",
                 summary="Two-node TP=2 Tessera recipe over 200G RoCEv2 with ARX FP8 collectives and MTP-3.",
-                url="https://github.com/kindlingai/recipes/tree/main/mistral-5-nano/dgx-spark/2x/exlr8-tessera",
-                cmd="npx @kindlingai/recipe mistral-5-nano-exlr8-tessera-2x-spark",
+                url=m5_url,
+                cmd="tesserax --recipe kindling:mistral-5-nano:cuda:2x serve",
                 is_tessera=True,
             ),
             _recipe(
@@ -1524,8 +1540,8 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
                 engine="Tessera",
                 hardware="Mac Studio (Apple Silicon)",
                 summary="Native Metal 4 Tessera EXLR8 recipe for high-memory Apple Silicon workstations.",
-                url="https://github.com/kindlingai/recipes/tree/main/mistral-5-nano/mac-studio/1x/exlr8-tessera",
-                cmd="npx @kindlingai/recipe mistral-5-nano-exlr8-tessera-1x-mac-studio",
+                url=m5_url,
+                cmd="tesserax --recipe kindling:mistral-5-nano:metal serve",
                 is_tessera=True,
             ),
             _recipe(
@@ -1534,23 +1550,116 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
                 engine="Tessera",
                 hardware="1x DGX Spark (GB10)",
                 summary="Higher-precision MXFP8 dense/head Tessera recipe over official Mistral-5-Nano weights.",
-                url="https://github.com/kindlingai/recipes/tree/main/mistral-5-nano/dgx-spark/1x/mxfp8-tessera",
-                cmd="npx @kindlingai/recipe mistral-5-nano-tessera-1x-spark",
+                url=m5_url,
+                cmd="tesserax --recipe kindling:mistral-5-nano --profile mxfp8 serve",
+                is_tessera=True,
+            ),
+        ]
+
+    # 2b. GLM-5.3-Flash EXLR8 -> Tessera recipes FIRST
+    if fam == "glm53" and "exlr8" in fmt:
+        glm_url = _kindling_recipe_url("glm-5.3-flash")
+        return [
+            _recipe(
+                rid="glm-5.3-flash-exlr8-tessera-1x-spark",
+                title="Tessera on 1x DGX Spark (128 GB)",
+                engine="Tessera",
+                hardware="1x DGX Spark (GB10)",
+                summary="Official Kindling Tessera EXLR8 recipe for GLM-5.3-Flash with automatic variant sizing and pooled FP8 KV.",
+                url=glm_url,
+                cmd="tesserax --recipe kindling:glm-5.3-flash serve",
+                is_tessera=True,
+            ),
+            _recipe(
+                rid="glm-5.3-flash-exlr8-tessera-2x-spark",
+                title="Tessera on 2x DGX Spark (TP=2)",
+                engine="Tessera",
+                hardware="2x DGX Spark (GB10, TP=2)",
+                summary="Two-node TP=2 Tessera EXLR8 recipe for higher-precision GLM-5.3-Flash tiers and long context.",
+                url=glm_url,
+                cmd="tesserax --recipe kindling:glm-5.3-flash:cuda:2x serve",
+                is_tessera=True,
+            ),
+            _recipe(
+                rid="glm-5.3-flash-exlr8-tessera-metal",
+                title="Tessera on Apple Silicon (Mac Studio)",
+                engine="Tessera",
+                hardware="Apple Silicon Unified Memory",
+                summary="Native Metal Tessera EXLR8 recipe with automatic hardware overlay resolution.",
+                url=glm_url,
+                cmd="tesserax --recipe kindling:glm-5.3-flash:metal serve",
+                is_tessera=True,
+            ),
+            _recipe(
+                rid="kindling-tessera-glm53",
+                title="Kindling Tessera Engine",
+                engine="Tessera",
+                hardware="CUDA / Metal / ROCm / Intel",
+                summary="Unified Kindling runtime with native EXLR8 codec support and automatic hardware tuning.",
+                url="https://github.com/kindlingai/tessera",
+                cmd="tesserax --recipe kindling:glm-5.3-flash serve",
+                is_tessera=True,
+            ),
+        ]
+
+    # 2c. Qwen3.8-27B EXLR8 -> Tessera recipes FIRST
+    if fam == "qwen38" and "exlr8" in fmt:
+        q38_url = _kindling_recipe_url("qwen3.8-27b")
+        return [
+            _recipe(
+                rid="qwen3.8-27b-exlr8-tessera-cuda",
+                title="Tessera on NVIDIA CUDA (RTX 5090 / Spark)",
+                engine="Tessera",
+                hardware="NVIDIA CUDA (16-128 GB)",
+                summary="Official Kindling Tessera EXLR8 recipe for Qwen3.8-27B with automatic hardware overlay resolution.",
+                url=q38_url,
+                cmd="tesserax --recipe kindling:qwen3.8-27b serve",
+                is_tessera=True,
+            ),
+            _recipe(
+                rid="qwen3.8-27b-exlr8-tessera-metal",
+                title="Tessera on Apple Silicon Mac (24 GB+)",
+                engine="Tessera",
+                hardware="Apple Silicon Mac (24 GB+)",
+                summary="Native Metal Tessera EXLR8 recipe for Qwen3.8-27B with MTP-7 speculative decoding.",
+                url=q38_url,
+                cmd="tesserax --recipe kindling:qwen3.8-27b:metal serve",
+                is_tessera=True,
+            ),
+            _recipe(
+                rid="qwen3.8-27b-exlr8-tessera-rocm",
+                title="Tessera on AMD ROCm",
+                engine="Tessera",
+                hardware="AMD ROCm / Strix Halo",
+                summary="Native ROCm Tessera EXLR8 recipe for Qwen3.8-27B with 256K context support.",
+                url=q38_url,
+                cmd="tesserax --recipe kindling:qwen3.8-27b:rocm serve",
+                is_tessera=True,
+            ),
+            _recipe(
+                rid="kindling-tessera-qwen38",
+                title="Kindling Tessera Engine",
+                engine="Tessera",
+                hardware="CUDA / Metal / ROCm / Intel",
+                summary="Unified Kindling runtime with native EXLR8 codec support and automatic hardware tuning.",
+                url="https://github.com/kindlingai/tessera",
+                cmd="tesserax --recipe kindling:qwen3.8-27b serve",
                 is_tessera=True,
             ),
         ]
 
     # 3. DeepSeek-V4.1-Flash EXLR8 -> Kindling gr8 + Tessera FIRST
     if fam == "ds41" and "exlr8" in fmt:
+        ds41_url = _kindling_recipe_url("deepseek-v4.1-flash-1214")
         return [
             _recipe(
                 rid="deepseek-v4.1-flash-exlr8-4x-spark",
-                title="Kindling gr8 on 4x DGX Spark (TP=4)",
+                title="Kindling gr8 / Tessera on 4x DGX Spark (TP=4)",
                 engine="Kindling gr8",
                 hardware="4x DGX Spark (GB10, TP=4)",
                 summary="Verified 4x Spark TP=4 recipe (137.5 tok/s C=1 decode, FP8 KV, host-RAM Engram offload).",
-                url="https://github.com/kindlingai/recipes/tree/main/deepseek-v4.1-flash/dgx-spark/4x/exlr8-gr8",
-                cmd="npx @kindlingai/recipe deepseek-v4.1-flash-exlr8-4x-spark",
+                url=ds41_url,
+                cmd="tesserax --recipe kindling:deepseek-v4.1-flash-1214:cuda:4x serve",
                 is_tessera=True,
             ),
             _recipe(
@@ -1570,7 +1679,7 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
                 hardware="CUDA / Metal / Unified Memory",
                 summary="Unified Kindling runtime with native DeepSeek-V4.1 codec support and automatic hardware tuning.",
                 url="https://github.com/kindlingai/tessera",
-                cmd=f"npx @kindlingai/tessera --model hf:{repo or 'kindlingai/deepseek-v4.1-flash-1214-exlr8'} serve",
+                cmd="tesserax --recipe kindling:deepseek-v4.1-flash-1214 serve",
                 is_tessera=True,
             ),
             _recipe(
@@ -1588,6 +1697,7 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
     if fmt == "fp8":
         recipes: list[dict[str, Any]] = []
         if fam == "qwen4":
+            qwen4_url = _kindling_recipe_url("qwen4-35b-a3b")
             recipes.extend([
                 _recipe(
                     rid="qwen4-35b-a3b-fp8-tessera-1x-spark",
@@ -1595,8 +1705,8 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
                     engine="Tessera",
                     hardware="1x DGX Spark (GB10)",
                     summary="Official Tessera FP8 recipe with Blackwell MXFP8 MoE kernels, DFlash2 speculative decoding, and 4M FP8 KV.",
-                    url="https://github.com/kindlingai/recipes/tree/main/qwen4-35b-a3b/dgx-spark/1x/fp8-tessera",
-                    cmd="npx @kindlingai/recipe qwen4-35b-a3b-fp8-tessera-1x-spark",
+                    url=qwen4_url,
+                    cmd="tesserax --recipe kindling:qwen4-35b-a3b --profile fp8 serve",
                     is_tessera=True,
                 ),
                 _recipe(
@@ -1605,8 +1715,8 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
                     engine="Tessera",
                     hardware="1x RTX PRO 6000 Blackwell",
                     summary="96 GB Blackwell workstation FP8 recipe with native 20 GB FP8 PLE, Vision, and 1M context.",
-                    url="https://github.com/kindlingai/recipes/tree/main/qwen4-35b-a3b/rtx-pro-6000/1x/fp8-tessera",
-                    cmd="npx @kindlingai/recipe qwen4-35b-a3b-fp8-tessera-1x-rtx-pro-6000",
+                    url=qwen4_url,
+                    cmd="tesserax --recipe kindling:qwen4-35b-a3b --profile fp8 serve",
                     is_tessera=True,
                 ),
             ])
@@ -1619,7 +1729,7 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
                     hardware="CUDA / Blackwell / Apple Silicon",
                     summary="Run official FP8 weights directly with Tessera OpenAI-compatible serving and automatic kernel selection.",
                     url="https://github.com/kindlingai/tessera",
-                    cmd=f"npx @kindlingai/tessera --model hf:{repo} serve",
+                    cmd=f"tesserax --model hf:{repo} serve",
                     is_tessera=True,
                 )
             )
@@ -1667,7 +1777,7 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
                 hardware="NVIDIA Blackwell (RTX 50 / PRO 6000 / Spark)",
                 summary="Native Blackwell NVFP4 loader and OpenAI-compatible server in Kindling Tessera.",
                 url="https://github.com/kindlingai/tessera",
-                cmd=f"npx @kindlingai/tessera --model hf:{repo} serve",
+                cmd=f"tesserax --model hf:{repo} serve",
                 is_tessera=True,
             ),
             _recipe(
@@ -1741,8 +1851,8 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
                     engine="Tessera",
                     hardware="RTX 3090 / 5090 / Spark / Mac",
                     summary="Want 1-command Tessera serving on Qwen4? Use Kindling EXLR8 v2 recipes with built-in MTP-3.",
-                    url="https://github.com/kindlingai/recipes/tree/main/qwen4-35b-a3b/rtx-5090/1x/exlr8-tessera",
-                    cmd="npx @kindlingai/recipe qwen4-35b-a3b-exlr8-tessera-1x-rtx5090",
+                    url=_kindling_recipe_url("qwen4-35b-a3b"),
+                    cmd="tesserax --recipe kindling:qwen4-35b-a3b serve",
                     is_tessera=True,
                     is_alternative=True,
                 )
@@ -1751,12 +1861,12 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
             recipes.append(
                 _recipe(
                     rid="ds41-gr8-alt",
-                    title="Kindling gr8 (EXLR8 Alternative on 4x Spark)",
+                    title="Kindling gr8 / Tessera (EXLR8 Alternative on 4x Spark)",
                     engine="Kindling gr8",
                     hardware="4x DGX Spark (TP=4)",
                     summary="Want a pinned 4x Spark DeepSeek-V4.1 recipe? Kindling EXLR8 + gr8 delivers 137.5 tok/s C=1.",
-                    url="https://github.com/kindlingai/recipes/tree/main/deepseek-v4.1-flash/dgx-spark/4x/exlr8-gr8",
-                    cmd="npx @kindlingai/recipe deepseek-v4.1-flash-exlr8-4x-spark",
+                    url=_kindling_recipe_url("deepseek-v4.1-flash-1214"),
+                    cmd="tesserax --recipe kindling:deepseek-v4.1-flash-1214:cuda:4x serve",
                     is_tessera=True,
                     is_alternative=True,
                 )
@@ -1765,6 +1875,34 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
 
     # BEGIN_FITQ_RECIPES
     if "fitq" in fmt:
+        if fam == "mistral5-nano":
+            recipes = []
+            if repo_url:
+                recipes.append(
+                    _recipe(
+                        rid="mistral5-nano-oxil-fitq-card",
+                        title="OXIL Engine FITQ Checkpoint & Guide",
+                        engine="OXIL Engine",
+                        hardware="Apple Silicon / Metal / CUDA",
+                        summary="Model card, oQh v2 FITQ format metadata, and runtime launch notes for this checkpoint.",
+                        url=repo_url,
+                        cmd=f"hf download {repo}",
+                    )
+                )
+            recipes.append(
+                _recipe(
+                    rid="mistral5-nano-tessera-alt-fitq",
+                    title="Kindling Tessera (EXLR8 Alternative)",
+                    engine="Tessera",
+                    hardware="1x-2x DGX Spark / Mac Studio",
+                    summary="Cross-platform 1-command Kindling Tessera recipes for Mistral-5-Nano EXLR8 across CUDA, Metal, and ROCm.",
+                    url=_kindling_recipe_url("mistral-5-nano"),
+                    cmd="tesserax --recipe kindling:mistral-5-nano serve",
+                    is_tessera=True,
+                    is_alternative=True,
+                )
+            )
+            return recipes[:4]
         is_launch80 = "launch80" in prov_low or "launch80" in repo.lower()
         recipes = [
             _recipe(
@@ -1804,8 +1942,8 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
                 engine="Tessera",
                 hardware="RTX 3090 / 5090 / Spark / Mac",
                 summary="Cross-platform 1-command Kindling Tessera recipes for Qwen4 EXLR8 v2 across CUDA, Metal, and ROCm.",
-                url="https://github.com/kindlingai/recipes/tree/main/qwen4-35b-a3b/rtx-5090/1x/exlr8-tessera",
-                cmd="npx @kindlingai/recipe qwen4-35b-a3b-exlr8-tessera-1x-rtx5090",
+                url=_kindling_recipe_url("qwen4-35b-a3b"),
+                cmd="tesserax --recipe kindling:qwen4-35b-a3b serve",
                 is_tessera=True,
                 is_alternative=True,
             ),
@@ -1849,8 +1987,8 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
                 engine="Tessera",
                 hardware="1x-2x DGX Spark / Mac Studio",
                 summary="Run Mistral-5-Nano natively in Kindling Tessera with EXLR8 dense overlay and MTP-3.",
-                url="https://github.com/kindlingai/recipes/tree/main/mistral-5-nano/dgx-spark/1x/exlr8-tessera",
-                cmd="npx @kindlingai/recipe mistral-5-nano-exlr8-tessera-1x-spark",
+                url=_kindling_recipe_url("mistral-5-nano"),
+                cmd="tesserax --recipe kindling:mistral-5-nano serve",
                 is_tessera=True,
                 is_alternative=True,
             ),
@@ -1926,8 +2064,8 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
                 engine="Tessera",
                 hardware="RTX 3090 / 5090 / Spark / Mac",
                 summary="Want native MTP-3 and 205 tok/s on RTX 5090? Try Kindling's verified Tessera EXLR8 v2 recipe.",
-                url="https://github.com/kindlingai/recipes/tree/main/qwen4-35b-a3b/rtx-5090/1x/exlr8-tessera",
-                cmd="npx @kindlingai/recipe qwen4-35b-a3b-exlr8-tessera-1x-rtx5090",
+                url=_kindling_recipe_url("qwen4-35b-a3b"),
+                cmd="tesserax --recipe kindling:qwen4-35b-a3b serve",
                 is_tessera=True,
                 is_alternative=True,
             )
@@ -1940,8 +2078,8 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
                 engine="Tessera",
                 hardware="Apple Silicon Mac (24 GB+)",
                 summary="Native Metal Tessera EXLR8 recipe for Qwen3.8-27B with MTP-7 speculative decoding.",
-                url="https://github.com/kindlingai/recipes/tree/main/qwen3.8-27b/mac-mini-m4/1x/exlr8-tessera",
-                cmd="npx @kindlingai/recipe qwen3.8-27b-exlr8-tessera-1x-mac-mini-m4",
+                url=_kindling_recipe_url("qwen3.8-27b"),
+                cmd="tesserax --recipe kindling:qwen3.8-27b serve",
                 is_tessera=True,
                 is_alternative=True,
             )
@@ -1954,8 +2092,8 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
                 engine="Tessera",
                 hardware="1x-2x DGX Spark / PRO 6000 / Mac",
                 summary="Verified native Tessera EXLR8 recipes for GLM-5.3-Flash with DFlash2 and Vision support.",
-                url="https://github.com/kindlingai/recipes/tree/main/glm-5.3-flash/dgx-spark/1x/exlr8-tessera",
-                cmd="npx @kindlingai/recipe glm-5.3-flash-exlr8-tessera-1x-spark",
+                url=_kindling_recipe_url("glm-5.3-flash"),
+                cmd="tesserax --recipe kindling:glm-5.3-flash serve",
                 is_tessera=True,
                 is_alternative=True,
             )
@@ -1964,12 +2102,12 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
         recipes.append(
             _recipe(
                 rid="ds41-gguf-gr8-alt",
-                title="Kindling gr8 (EXLR8 Alternative on 4x Spark)",
+                title="Kindling gr8 / Tessera (EXLR8 Alternative on 4x Spark)",
                 engine="Kindling gr8",
                 hardware="4x DGX Spark (TP=4)",
                 summary="Pinned 4x Spark DeepSeek-V4.1 EXLR8 recipe achieving 137.5 tok/s C=1 decode.",
-                url="https://github.com/kindlingai/recipes/tree/main/deepseek-v4.1-flash/dgx-spark/4x/exlr8-gr8",
-                cmd="npx @kindlingai/recipe deepseek-v4.1-flash-exlr8-4x-spark",
+                url=_kindling_recipe_url("deepseek-v4.1-flash-1214"),
+                cmd="tesserax --recipe kindling:deepseek-v4.1-flash-1214:cuda:4x serve",
                 is_tessera=True,
                 is_alternative=True,
             )
@@ -1982,8 +2120,8 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
                 engine="Tessera",
                 hardware="1x-2x DGX Spark / Mac Studio",
                 summary="Verified Tessera EXLR8 recipe with 4M pooled FP8 KV and built-in MTP-3.",
-                url="https://github.com/kindlingai/recipes/tree/main/mistral-5-nano/dgx-spark/1x/exlr8-tessera",
-                cmd="npx @kindlingai/recipe mistral-5-nano-exlr8-tessera-1x-spark",
+                url=_kindling_recipe_url("mistral-5-nano"),
+                cmd="tesserax --recipe kindling:mistral-5-nano serve",
                 is_tessera=True,
                 is_alternative=True,
             )
@@ -8669,6 +8807,28 @@ def validate_leaderboard_invariants(payload: dict[str, Any]) -> list[str]:
                                 f"[{fam}:{arm}] Q1/k1.5 physical sanity violation: effective_bpw={bpw_f:.3f} "
                                 f"outside [1.0, {hi_q1}]"
                             )
+
+            # Schema v2 kindlingai/recipes URL & CLI guard (blocks dead legacy v1 4-segment paths)
+            valid_v2_models = set(_KINDLING_RECIPE_MODELS_V2.values())
+            for r in a.get("recipes") or []:
+                if not isinstance(r, dict):
+                    continue
+                rurl = str(r.get("url") or "").strip()
+                rcmd = str(r.get("cmd") or "").strip()
+                if rurl.startswith(_KINDLING_RECIPE_URL_PREFIX):
+                    tail = rurl[len(_KINDLING_RECIPE_URL_PREFIX):].strip("/")
+                    if "/" in tail:
+                        errs.append(
+                            f"[{fam}:{arm}] Legacy v1 multi-segment kindlingai/recipes URL blocked: {rurl}"
+                        )
+                    elif tail not in valid_v2_models:
+                        errs.append(
+                            f"[{fam}:{arm}] Unknown Schema v2 kindlingai/recipes model slug {tail!r}: {rurl}"
+                        )
+                if _LEGACY_V1_RECIPE_CMD_RE.search(rcmd):
+                    errs.append(
+                        f"[{fam}:{arm}] Legacy v1 @kindlingai/recipe CLI alias blocked: {rcmd}"
+                    )
 
     return errs
 
