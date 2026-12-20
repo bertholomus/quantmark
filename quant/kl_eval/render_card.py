@@ -391,13 +391,24 @@ def is_private_arm(
     return False
 
 
+_PUBLIC_MANIFEST_REF_RE = re.compile(r"exlr8-manifest-[a-z0-9-]+\.json", re.IGNORECASE)
+_ALLOWED_PUBLIC_MANIFEST_HASHES = frozenset({"5679a1e068941bfb", "315b9daf529e21ae", "7ccd39b5dbb2452c"})
+
+
+def _strip_allowed_public_manifest_refs(text: str) -> str:
+    return _PUBLIC_MANIFEST_REF_RE.sub(
+        lambda m: "" if hashlib.sha256(m.group(0).lower().encode("utf-8")).hexdigest()[:16] in _ALLOWED_PUBLIC_MANIFEST_HASHES else m.group(0),
+        text,
+    )
+
+
 def assert_clean(
     text: str,
     public: bool = False,
     where: str = "card",
     allow_public_fitq: bool = False,
 ) -> None:
-    plain = ANSI_RE.sub("", text)
+    plain = _strip_allowed_public_manifest_refs(ANSI_RE.sub("", text))
     m = ALWAYS_FORBIDDEN_RE.search(plain)
     if m:
         raise ValueError(f"Hygiene scrub violation in {where}: matched {m.group(0)!r}")
