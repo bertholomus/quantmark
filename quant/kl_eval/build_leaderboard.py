@@ -3000,6 +3000,15 @@ _INDEX_HTML_TEMPLATE = r"""<!doctype html>
       font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
       color: var(--amber); white-space: nowrap;
     }
+    .brand-beta {
+      display: inline-flex; align-items: center;
+      font-family: var(--font-mono); font-size: 10px; font-weight: 700;
+      letter-spacing: 0.09em; text-transform: uppercase; line-height: 1;
+      color: var(--amber); background: rgba(255, 107, 26, 0.16);
+      border: 1px solid rgba(255, 155, 66, 0.45);
+      padding: 3px 6px; border-radius: 999px;
+      flex-shrink: 0; white-space: nowrap;
+    }
     .nav { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
     .nav a, .nav .nav-btn {
       text-decoration: none; color: var(--muted); font-size: 14px; font-weight: 500;
@@ -4019,6 +4028,7 @@ _INDEX_HTML_TEMPLATE = r"""<!doctype html>
       .brand img { height: 22px; }
       .brand-sep { height: 16px; }
       .brand-sub { font-size: 11.5px; letter-spacing: 0.06em; }
+      .brand-beta { font-size: 9px; padding: 2px 5px; letter-spacing: 0.06em; }
       .nav { gap: 6px; }
       .nav a:not(.nav-cta), .nav .nav-btn { display: none; }
       .nav .nav-fb { font-size: 12px; padding: 6px 9px; }
@@ -4031,6 +4041,7 @@ _INDEX_HTML_TEMPLATE = r"""<!doctype html>
       .brand img { height: 19px; }
       .brand-sep { height: 14px; }
       .brand-sub { font-size: 10.5px; letter-spacing: 0.04em; }
+      .brand-beta { font-size: 8.5px; padding: 2px 4px; letter-spacing: 0.05em; }
       .nav { gap: 5px; }
       .nav .nav-fb { font-size: 11.5px; padding: 5px 8px; gap: 4px; }
       .nav .nav-fb svg { width: 12px; height: 12px; }
@@ -4040,6 +4051,7 @@ _INDEX_HTML_TEMPLATE = r"""<!doctype html>
     @media (max-width: 375px) {
       .brand img { height: 17px; }
       .brand-sub { font-size: 10px; letter-spacing: 0.03em; }
+      .brand-beta { font-size: 8px; padding: 1.5px 4px; }
       .nav .nav-fb svg { display: none; }
     }
     @media (max-width: 720px) {
@@ -4152,6 +4164,7 @@ __PRIVATE_BANNER__
         <img src="./assets/kindling-lockup-on-dark.svg" alt="Kindling AI" height="28">
         <span class="brand-sep"></span>
         <span class="brand-sub">QuantMark</span>
+        <span class="brand-beta" title="QuantMark is in beta; metrics and UI are actively evolving">BETA</span>
       </a>
       <nav class="nav" aria-label="Primary">
         <a href="#leaderboard">Leaderboard</a>
@@ -7976,6 +7989,15 @@ _ABOUT_HTML_TEMPLATE = """<!doctype html>
     .brand img { height: 28px; width: auto; display: block; }
     .brand-sep { width: 1px; height: 20px; background: var(--line-strong); }
     .brand-sub { font-size: 15px; font-weight: 600; color: var(--paper); letter-spacing: -0.01em; }
+    .brand-beta {
+      display: inline-flex; align-items: center;
+      font-family: var(--font-mono); font-size: 10px; font-weight: 700;
+      letter-spacing: 0.09em; text-transform: uppercase; line-height: 1;
+      color: var(--amber); background: rgba(255, 107, 26, 0.16);
+      border: 1px solid rgba(255, 155, 66, 0.45);
+      padding: 3px 6px; border-radius: 999px;
+      flex-shrink: 0; white-space: nowrap;
+    }
     .nav { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; font-size: 13.5px; }
     .nav a { color: var(--muted); font-weight: 500; text-decoration: none; }
     .nav a:hover, .nav a.active { color: var(--white-hot); text-decoration: none; }
@@ -8152,6 +8174,7 @@ __PRIVATE_BANNER__
         <img src="./assets/kindling-lockup-on-dark.svg" alt="Kindling AI" height="28">
         <span class="brand-sep"></span>
         <span class="brand-sub">QuantMark</span>
+        <span class="brand-beta" title="QuantMark is in beta; metrics and UI are actively evolving">BETA</span>
       </a>
       <nav class="nav" aria-label="Primary">
         <a href="./index.html#leaderboard">Leaderboard</a>
