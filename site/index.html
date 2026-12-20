@@ -775,15 +775,60 @@
     .bm-pill.bm-watch { background: var(--warn-bg); border-color: rgba(255, 194, 74, 0.4); }
     .bm-pill.bm-flag { background: var(--bad-bg); border-color: rgba(239, 106, 80, 0.45); }
 
-    .row-actions { display: inline-flex; gap: 6px; }
-    .card-btn, .act-btn {
+    .row-actions { display: inline-flex; gap: 5px; align-items: center; }
+    .card-btn, .act-btn, .get-btn {
       font-family: var(--font-mono); font-size: 11.5px; font-weight: 600; border-radius: 6px;
-      padding: 4px 9px; cursor: pointer; transition: all 0.14s; white-space: nowrap;
+      padding: 4px 8px; cursor: pointer; transition: all 0.14s; white-space: nowrap;
     }
     .card-btn { color: var(--gold); background: rgba(234, 181, 49, 0.10); border: 1px solid rgba(234, 181, 49, 0.32); }
     .card-btn:hover { background: var(--gold); color: var(--ink); border-color: var(--gold); }
     .act-btn { color: var(--paper); background: var(--surface-3); border: 1px solid var(--line-strong); }
     .act-btn:hover { border-color: var(--ember); color: var(--amber); }
+    .get-btn { color: var(--amber); background: rgba(255, 107, 26, 0.12); border: 1px solid rgba(255, 107, 26, 0.38); }
+    .get-btn:hover { background: var(--ember); color: var(--ink); border-color: var(--ember); }
+    .repo-pill {
+      display: inline-flex; align-items: center; gap: 3px; font-family: var(--font-mono); font-size: 10.5px; font-weight: 600;
+      padding: 1px 6px; border-radius: 5px; text-decoration: none; white-space: nowrap;
+      color: var(--amber); background: rgba(255, 107, 26, 0.10); border: 1px solid rgba(255, 107, 26, 0.30);
+      transition: all 0.14s;
+    }
+    .repo-pill:hover { background: var(--ember); color: var(--ink); border-color: var(--ember); text-decoration: none; }
+    .drawer-hf-link {
+      display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 10px; border-radius: 7px;
+      border: 1px solid rgba(255, 107, 26, 0.42); background: rgba(255, 107, 26, 0.12); color: var(--amber);
+      font-family: var(--font-mono); font-size: 11.5px; font-weight: 600; line-height: 1;
+      text-decoration: none; white-space: nowrap; flex-shrink: 0; transition: all 0.14s;
+    }
+    .drawer-hf-link:hover { background: var(--ember); color: var(--ink); border-color: var(--ember); text-decoration: none; }
+    .download-card {
+      background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px;
+    }
+    .download-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+    .download-repo-name { font-family: var(--font-mono); font-size: 13px; font-weight: 600; color: var(--white-hot); word-break: break-all; }
+    .download-links { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+    .recipe-list { display: flex; flex-direction: column; gap: 10px; }
+    .recipe-card {
+      background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px;
+    }
+    .recipe-card.is-tessera {
+      border-color: rgba(255, 107, 26, 0.48); background: linear-gradient(180deg, rgba(255, 107, 26, 0.07) 0%, var(--surface-2) 100%);
+    }
+    .recipe-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+    .recipe-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+    .recipe-title { font-size: 13.5px; font-weight: 700; color: var(--white-hot); }
+    .recipe-badge {
+      font-family: var(--font-mono); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+      padding: 2px 6px; border-radius: 5px; background: var(--surface-3); color: var(--paper); border: 1px solid var(--line-strong);
+    }
+    .recipe-badge.tessera { color: var(--ink); background: var(--amber); border-color: var(--amber); }
+    .recipe-badge.alt { color: var(--muted); background: transparent; border-color: var(--line); }
+    .recipe-hw { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+    .recipe-summary { font-size: 12.5px; color: var(--paper); line-height: 1.45; margin: 0 0 8px; }
+    .recipe-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+    .recipe-ext {
+      font-family: var(--font-mono); font-size: 11.5px; font-weight: 600; color: var(--amber); text-decoration: none;
+    }
+    .recipe-ext:hover { text-decoration: underline; color: var(--white-hot); }
 
     .btn {
       display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 8px;
@@ -958,6 +1003,8 @@
     @media (max-width: 560px) {
       .drawer-head-actions .x-share .x-lbl { display: none; }
       .drawer-head-actions .x-share { width: 32px; padding: 0; justify-content: center; }
+      .drawer-head-actions .drawer-hf-link .hf-lbl { display: none; }
+      .drawer-head-actions .drawer-hf-link { padding: 0 8px; }
     }
     .drawer-kpis {
       display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;
@@ -1582,6 +1629,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         <div class="drawer-sub" id="d-sub"></div>
       </div>
       <div class="drawer-head-actions">
+        <a class="drawer-hf-link" id="d-hf-link" href="https://huggingface.co" target="_blank" rel="noopener noreferrer" title="Open quant repo on Hugging Face" hidden>HF <span class="hf-lbl">Repo</span> &#8599;</a>
         <a class="x-share" id="d-share-x" href="https://x.com/intent/tweet" target="_blank" rel="noopener noreferrer" title="Share scorecard on X" aria-label="Share scorecard on X"></a>
         <button class="close-btn" type="button" id="drawer-close" aria-label="Close details">&times;</button>
       </div>
@@ -1589,6 +1637,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
     <div class="drawer-kpis" id="d-kpis"></div>
     <div class="drawer-tabs" role="tablist" aria-label="Quant detail views">
       <button class="dtab active" type="button" role="tab" id="dtab-domains" aria-controls="d-body" aria-selected="true" data-dtab="domains">All 10 Domains</button>
+      <button class="dtab" type="button" role="tab" id="dtab-recipes" aria-controls="d-body" aria-selected="false" tabindex="-1" data-dtab="recipes">Get &amp; Run</button>
       <button class="dtab" type="button" role="tab" id="dtab-reliability" aria-controls="d-body" aria-selected="false" tabindex="-1" data-dtab="reliability">Reliability</button>
       <button class="dtab" type="button" role="tab" id="dtab-compare" aria-controls="d-body" aria-selected="false" tabindex="-1" data-dtab="compare">Compare Side-by-Side</button>
       <button class="dtab" type="button" role="tab" id="dtab-card" aria-controls="d-body" aria-selected="false" tabindex="-1" data-dtab="card">PNG Card</button>
@@ -2972,6 +3021,10 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         const cardBtn = a.card_path
           ? `<button class="card-btn" type="button" data-card-slug="${esc(a.slug)}" aria-label="PNG card for ${esc(a.display_label || a.arm)}">Card</button>`
           : "";
+        const hfHref = a.hf_direct_url || a.hf_repo_url || "";
+        const hfPill = hfHref
+          ? `<a class="repo-pill" href="${esc(hfHref)}" target="_blank" rel="noopener noreferrer" title="Open ${esc(a.hf_repo || "quant")} on Hugging Face" aria-label="Hugging Face repo for ${esc(a.display_label || a.arm)}">HF &#8599;</a>`
+          : "";
         let railCell = "";
         if (groupByTier) {
           if (ri.start) {
@@ -3001,7 +3054,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
                   <div class="q-meta">
                     <span>${esc(a.provider)}</span>
                     <span class="${fmtBadgeClass(a.format_label)}" data-tip="${fmtTipKey(a.format_label)}">${esc(a.format_label)}</span>
-                    ${tierHtml(a)}${frontierBadgeHtml(a)}${pinBadgeHtml(a)}
+                    ${hfPill}${tierHtml(a)}${frontierBadgeHtml(a)}${pinBadgeHtml(a)}
                   </div>
                 </div>
               </div>
@@ -3024,6 +3077,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
             <td class="center">${bmCellHtml(s)}</td>
             <td class="center">
               <div class="row-actions">
+                <button class="get-btn" type="button" data-recipes-slug="${esc(a.slug)}" aria-label="Get repo and serving recipes for ${esc(a.display_label || a.arm)}">Get</button>
                 <button class="act-btn" type="button" data-compare-slug="${esc(a.slug)}" aria-label="Compare ${esc(a.display_label || a.arm)} side by side">Compare</button>
                 ${cardBtn}
               </div>
@@ -3047,6 +3101,10 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
           : "";
         const isPinned = state.pinnedSlugs.has(a.slug);
         const pinLabel = `Pin ${a.display_label || a.arm} onto the Pareto chart`;
+        const mHfHref = a.hf_direct_url || a.hf_repo_url || "";
+        const mHfPill = mHfHref
+          ? `<a class="repo-pill" href="${esc(mHfHref)}" target="_blank" rel="noopener noreferrer" title="Open ${esc(a.hf_repo || "quant")} on Hugging Face">HF &#8599;</a>`
+          : "";
         return `${mHead}
           <article class="m-card tier-card tier-${t.id} ${topCls}${isPinned ? " row-pinned" : ""}" data-slug="${esc(a.slug)}" tabindex="0" aria-label="Inspect ${esc(a.display_label || a.arm)}">
             <div class="m-card-head">
@@ -3060,7 +3118,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
                   <div class="m-meta">
                     <span>${esc(a.provider)}</span>
                     <span class="${fmtBadgeClass(a.format_label)}" data-tip="${fmtTipKey(a.format_label)}">${esc(a.format_label)}</span>
-                    ${tierHtml(a)}${frontierBadgeHtml(a)}${pinBadgeHtml(a)}
+                    ${mHfPill}${tierHtml(a)}${frontierBadgeHtml(a)}${pinBadgeHtml(a)}
                     ${footprintScopeBadgeHtml(a)}${fitPillHtml(a)}
                   </div>
                 </div>
@@ -3081,6 +3139,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
             <div class="m-card-foot">
               ${domainMiniVisual(s)}
               <div class="row-actions">
+                <button class="get-btn" type="button" data-recipes-slug="${esc(a.slug)}">Get</button>
                 <button class="act-btn" type="button" data-compare-slug="${esc(a.slug)}">Compare</button>
                 ${a.card_path ? `<button class="card-btn" type="button" data-card-slug="${esc(a.slug)}">PNG Card</button>` : ""}
               </div>
@@ -3090,7 +3149,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
 
       const bindActivate = (el, slug) => {
         el.addEventListener("click", (e) => {
-          if (e.target && e.target.closest && e.target.closest(".tier-rail, .pin-col, .pin-check-wrap, .pin-check")) return;
+          if (e.target && e.target.closest && e.target.closest(".tier-rail, .pin-col, .pin-check-wrap, .pin-check, a.repo-pill")) return;
           openDrawer(slug, "domains");
         });
         el.addEventListener("keydown", (e) => {
@@ -3130,6 +3189,12 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
             e.stopPropagation();
             togglePinSlug(cb.dataset.pinSlug, cb.checked);
           });
+        });
+        root.querySelectorAll("[data-recipes-slug]").forEach(btn => {
+          btn.addEventListener("click", (e) => { e.stopPropagation(); openDrawer(btn.dataset.recipesSlug, "recipes"); });
+        });
+        root.querySelectorAll("a.repo-pill").forEach(lnk => {
+          lnk.addEventListener("click", (e) => { e.stopPropagation(); });
         });
         root.querySelectorAll("[data-card-slug]").forEach(btn => {
           btn.addEventListener("click", (e) => { e.stopPropagation(); openDrawer(btn.dataset.cardSlug, "card"); });
@@ -3977,6 +4042,18 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       if (!arm) return;
       const s = primarySlice(arm);
       document.getElementById("d-title").textContent = arm.display_label || arm.arm;
+      const dhf = document.getElementById("d-hf-link");
+      if (dhf) {
+        const hfUrl = arm.hf_direct_url || arm.hf_repo_url || "";
+        if (hfUrl) {
+          dhf.href = hfUrl;
+          dhf.hidden = false;
+          dhf.title = `Open ${arm.hf_repo || "quant"} on Hugging Face`;
+          dhf.setAttribute("aria-label", `Open ${arm.display_label || arm.arm} on Hugging Face`);
+        } else {
+          dhf.hidden = true;
+        }
+      }
       const dx = document.getElementById("d-share-x");
       if (dx) {
         dx.href = xIntentUrl(armShareText(arm), shareBaseUrl() + quantHash(arm.slug, "domains"));
@@ -4026,10 +4103,62 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       body.scrollTop = 0;
 
       if (state.drawerTab === "domains") renderDrawerDomains(body, arm, s);
+      else if (state.drawerTab === "recipes") renderDrawerRecipes(body, arm);
       else if (state.drawerTab === "reliability") renderDrawerReliability(body, arm, s);
       else if (state.drawerTab === "compare") renderDrawerCompare(body, arm, s);
       else if (state.drawerTab === "card") renderDrawerCard(body, arm);
       else renderDrawerAppendix(body, arm, s);
+    }
+    function renderDrawerRecipes(body, arm) {
+      const repoUrl = arm.hf_repo_url || "";
+      const directUrl = arm.hf_direct_url || repoUrl;
+      const directLbl = arm.hf_direct_label || arm.hf_repo || "Open Quant Files";
+      const hasDistinctDirect = Boolean(directUrl && repoUrl && directUrl !== repoUrl);
+      const revTxt = arm.revision ? `@${arm.revision.slice(0, 12)}` : "main";
+      const dlCmd = arm.hf_repo ? `hf download ${arm.hf_repo}${arm.revision ? ` --revision ${arm.revision}` : ""}` : "";
+      const recipes = Array.isArray(arm.recipes) ? arm.recipes : [];
+
+      const downloadCard = repoUrl
+        ? `<div class="download-card">
+            <div class="download-card-head">
+              <div class="download-repo-name">${esc(arm.hf_repo)} <span style="color:var(--muted);font-weight:400;">(${esc(revTxt)})</span></div>
+            </div>
+            <div class="download-links">
+              <a class="btn btn-primary" href="${esc(directUrl)}" target="_blank" rel="noopener noreferrer">${hasDistinctDirect ? `Open Exact Quant (${esc(directLbl)})` : "Open Quant on Hugging Face"} &#8599;</a>
+              ${hasDistinctDirect ? `<a class="btn" href="${esc(repoUrl)}" target="_blank" rel="noopener noreferrer">Repo Root &#8599;</a>` : ""}
+            </div>
+            ${dlCmd ? `<div class="code-box">${esc(dlCmd)}<button class="copy-btn" type="button" data-copy="${esc(dlCmd)}">Copy</button></div>` : ""}
+          </div>`
+        : `<p class="note">No Hugging Face repository recorded for this arm.</p>`;
+
+      const recipesHtml = recipes.length
+        ? `<div class="recipe-list">${recipes.map(r => {
+            const tessCls = r.is_tessera ? " is-tessera" : "";
+            const badgeCls = r.is_tessera ? " tessera" : "";
+            const altBadge = r.is_alternative ? '<span class="recipe-badge alt">EXLR8 Alternative</span>' : "";
+            return `
+              <div class="recipe-card${tessCls}">
+                <div class="recipe-head">
+                  <div class="recipe-title-row">
+                    <span class="recipe-badge${badgeCls}">${esc(r.engine || "Recipe")}</span>
+                    ${altBadge}
+                    <span class="recipe-title">${esc(r.title || "")}</span>
+                  </div>
+                  ${r.hardware ? `<span class="recipe-hw">${esc(r.hardware)}</span>` : ""}
+                </div>
+                ${r.summary ? `<p class="recipe-summary">${esc(r.summary)}</p>` : ""}
+                ${r.cmd ? `<div class="code-box">${esc(r.cmd)}<button class="copy-btn" type="button" data-copy="${esc(r.cmd)}">Copy</button></div>` : ""}
+                ${r.url ? `<div class="recipe-foot"><a class="recipe-ext" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">Open verified recipe &amp; setup docs &#8599;</a></div>` : ""}
+              </div>`;
+          }).join("")}</div>`
+        : `<p class="note">No serving recipes listed yet for this format.</p>`;
+
+      body.innerHTML = `
+        <div class="sub-h">Download This Quant</div>
+        ${downloadCard}
+        <div class="sub-h">Top Serving Recipes (${recipes.length})</div>
+        ${recipesHtml}`;
+      wireCopyButtons(body);
     }
     function domBarWidth(fid) {
       return Math.max(4, Math.min(100, ((Number(fid ?? 0) - 65) / 35) * 100));
@@ -4390,6 +4519,12 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         </div>`).join("");
 
       const repoDisplay = arm.hf_repo ? (arm.revision ? `${arm.hf_repo}@${arm.revision}` : `${arm.hf_repo} (Unpinned)`) : "-";
+      const repoHtml = arm.hf_repo_url
+        ? `<a href="${esc(arm.hf_repo_url)}" target="_blank" rel="noopener noreferrer">${esc(repoDisplay)} &#8599;</a>`
+        : esc(repoDisplay);
+      const manifestHtml = (arm.manifest && arm.hf_direct_url)
+        ? `<a href="${esc(arm.hf_direct_url)}" target="_blank" rel="noopener noreferrer">${esc(arm.manifest)} &#8599;</a>`
+        : esc(arm.manifest || "-");
       const cardLink = arm.card_path
         ? `<a href="${esc(arm.card_path)}" target="_blank" rel="noopener">Open @2x PNG Summary Card</a>`
         : "Not generated";
@@ -4462,8 +4597,8 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
 
         <div class="sub-h">Provenance &amp; Receipt</div>
         <div class="kv-grid">
-          <div class="kv-item"><div class="kv-k" data-tip="hf_pin" tabindex="0">HuggingFace Repo / Commit</div><div class="kv-v">${esc(repoDisplay)}</div></div>
-          <div class="kv-item"><div class="kv-k">File / Manifest</div><div class="kv-v">${esc(arm.manifest || "-")}</div></div>
+          <div class="kv-item"><div class="kv-k" data-tip="hf_pin" tabindex="0">HuggingFace Repo / Commit</div><div class="kv-v">${repoHtml}</div></div>
+          <div class="kv-item"><div class="kv-k">File / Manifest</div><div class="kv-v">${manifestHtml}</div></div>
           <div class="kv-item"><div class="kv-k" data-tip="routed_bpw" tabindex="0">Effective / Routed BPW</div><div class="kv-v">${arm.effective_bpw != null ? Number(arm.effective_bpw).toFixed(3) : "-"} eff. / ${arm.routed_bpw != null ? Number(arm.routed_bpw).toFixed(3) : "-"} routed</div></div>
           <div class="kv-item"><div class="kv-k" data-tip="scoring_mode" tabindex="0">Scoring Mode</div><div class="kv-v">${esc(scoringModeLabel)}</div></div>
           <div class="kv-item"><div class="kv-k" data-tip="corpus_sha" tabindex="0">Corpus Pack SHA256</div><div class="kv-v">${esc(arm.pack_sha256 ? arm.pack_sha256.slice(0, 16) : "-")}</div></div>
@@ -4823,7 +4958,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         const hq = hashParam("quant");
         const hTab = hashParam("tab");
         const hVs = hashParam("vs");
-        const validTabs = ["domains", "reliability", "compare", "card", "appendix"];
+        const validTabs = ["domains", "recipes", "reliability", "compare", "card", "appendix"];
         const openTab = validTabs.includes(hTab) ? hTab : (hVs ? "compare" : "domains");
         const found = hq ? (RAW.arms || []).find(a => a.slug === hq) : null;
         if (found) state.model = found.family_key;
