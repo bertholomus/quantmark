@@ -259,8 +259,6 @@ def infer_provider(arm_name: str, fmt: str = "", explicit: str = "", hf_repo: st
     low = f"{arm_name} {hf_repo} {fmt}".lower()
     if "unsloth" in low:
         return "Unsloth"
-    if "mia-ailab" in low or "mia-" in low or "-mia-" in low or "mia_" in low:
-        return "Mia-AiLab"
     if "turboderp" in low:
         return "turboderp"
     if "atomicchat" in low or "atomic" in low:
@@ -1265,6 +1263,758 @@ def _build_repro_cmd(
     parts.append(f"--slice {sl}")
     parts.append(f"--out {out_path}")
     return " ".join(parts)
+
+
+_RE_COMMIT_HEX = re.compile(r"^[0-9a-fA-F]{7,40}$")
+
+
+def _build_hf_links(hf_repo: str, revision: str = "", manifest: str = "") -> dict[str, str]:
+    """Build verified HuggingFace repo root and direct subfolder/file URLs for an arm."""
+    repo = (hf_repo or "").strip().strip("/")
+    if not repo or "/" not in repo:
+        return {"hf_repo_url": "", "hf_direct_url": "", "hf_direct_label": ""}
+    rev = (revision or "").strip()
+    ref = rev if _RE_COMMIT_HEX.match(rev) else "main"
+    repo_url = f"https://huggingface.co/{repo}"
+    man = (manifest or "").strip().strip("/")
+    if not man:
+        return {"hf_repo_url": repo_url, "hf_direct_url": repo_url, "hf_direct_label": repo}
+    if man.startswith("manifest.json"):
+        return {
+            "hf_repo_url": repo_url,
+            "hf_direct_url": f"{repo_url}/blob/{ref}/manifest.json",
+            "hf_direct_label": "manifest.json",
+        }
+    if re.match(r"^exlr8-manifest-.*\.(?:safetensors|json)$", man):
+        mpath = f"manifests/{man}"
+        return {
+            "hf_repo_url": repo_url,
+            "hf_direct_url": f"{repo_url}/blob/{ref}/{mpath}",
+            "hf_direct_label": mpath,
+        }
+    if "/" in man:
+        low = man.lower()
+        if low.endswith(".gguf"):
+            subdir = man.rsplit("/", 1)[0]
+            return {
+                "hf_repo_url": repo_url,
+                "hf_direct_url": f"{repo_url}/tree/{ref}/{subdir}",
+                "hf_direct_label": f"{subdir}/",
+            }
+        if low.endswith((".json", ".safetensors", ".toml")):
+            return {
+                "hf_repo_url": repo_url,
+                "hf_direct_url": f"{repo_url}/blob/{ref}/{man}",
+                "hf_direct_label": man,
+            }
+    if man.lower().endswith((".gguf", ".json", ".safetensors", ".toml")):
+        return {
+            "hf_repo_url": repo_url,
+            "hf_direct_url": f"{repo_url}/blob/{ref}/{man}",
+            "hf_direct_label": man,
+        }
+    return {"hf_repo_url": repo_url, "hf_direct_url": repo_url, "hf_direct_label": repo}
+
+
+def _extract_gguf_quant_tag(manifest: str, arm_name: str = "") -> str:
+    """Extract a clean GGUF quant selector tag for `llama-server -hf repo:tag`."""
+    man = (manifest or "").strip().strip("/")
+    if "/" in man and man.lower().endswith(".gguf"):
+        subdir = man.rsplit("/", 1)[0]
+        if subdir:
+            return subdir
+    base = man.rsplit("/", 1)[-1]
+    if base.lower().endswith(".gguf"):
+        stem = base[:-5]
+        stem = re.sub(r"-\d{5}-of-\d{5}$", "", stem)
+        m = re.search(
+            r"(?:^|[-_])((?:UD-|AD-|HC-|QAT-)?(?:IQ[1-4]_[A-Z0-9]+|Q[2-8]_[A-Z0-9_]+|MXFP4(?:_MOE)?|BF16|F16|Maya-[A-Z]+|APEX-[A-Za-z0-9_-]+|GSQ-RCO-[A-Za-z0-9_-]+))$",
+            stem,
+            re.I,
+        )
+        if m:
+            return m.group(1)
+    m2 = re.search(
+        r"((?:UD-|AD-|HC-)?(?:IQ[1-4][_-][A-Z0-9]+|Q[2-8][_-][A-Z0-9_]+|MXFP4(?:_MOE)?))",
+        (arm_name or "").replace("-", "_"),
+        re.I,
+    )
+    if m2:
+        return m2.group(1).upper()
+    return "Q4_K_M"
+
+
+_UNSLOTH_MODEL_GUIDES: dict[str, tuple[str, str]] = {
+    "qwen4": ("Unsloth Qwen4-35B-A3B Official Guide", "https://unsloth.ai/docs/models/qwen4"),
+    "qwen38": ("Unsloth Qwen3.8-27B Official Guide", "https://unsloth.ai/docs/models/qwen3.8"),
+    "gemma4-26b": ("Unsloth Gemma 4 Official Guide", "https://unsloth.ai/docs/models/gemma-4"),
+    "gemma4-31b": ("Unsloth Gemma 4 Official Guide", "https://unsloth.ai/docs/models/gemma-4"),
+    "glm53": ("Unsloth GLM-5.3-Flash Official Guide", "https://unsloth.ai/docs/models/glm-5.3-flash"),
+    "ds41": ("Unsloth DeepSeek-V4.1-Flash Official Guide", "https://unsloth.ai/docs/models/deepseek-v4.1-flash"),
+    "mistral5-nano": ("Unsloth Mistral-5-Nano Official Guide", "https://unsloth.ai/docs/models/mistral-5-nemochonk"),
+}
+
+
+def _recipe(
+    *,
+    rid: str,
+    title: str,
+    engine: str,
+    hardware: str,
+    summary: str,
+    url: str,
+    cmd: str,
+    is_tessera: bool = False,
+    is_alternative: bool = False,
+) -> dict[str, Any]:
+    return {
+        "id": rid,
+        "title": title,
+        "engine": engine,
+        "hardware": hardware,
+        "summary": summary,
+        "url": url,
+        "cmd": cmd,
+        "is_tessera": is_tessera,
+        "is_alternative": is_alternative,
+    }
+
+
+def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
+    """Build top 3-5 verified serving recipes for an arm (Tessera first wherever supported)."""
+    fam = str(rec.get("family_key") or "").strip().lower()
+    fmt = str(rec.get("format") or "").strip().lower()
+    repo = str(rec.get("hf_repo") or "").strip().strip("/")
+    repo_url = str(rec.get("hf_repo_url") or (f"https://huggingface.co/{repo}" if repo and "/" in repo else ""))
+    manifest = str(rec.get("manifest") or "").strip()
+    arm_name = str(rec.get("arm") or rec.get("slug") or "")
+    vram = float(rec.get("gpu_vram_gib") or rec.get("disk_size_gib") or 0.0)
+    ram = float(rec.get("ram_offload_gib") or 0.0)
+    prov_low = str(rec.get("provider") or "").lower()
+
+    # 1. Qwen4-35B-A3B EXLR8 v2 -> Tessera recipes FIRST, matched by GPU VRAM and PLE tier
+    if fam == "qwen4" and "exlr8" in fmt:
+        small_ple = 0.1 < ram < 25.0
+        rtx5090_id = (
+            "qwen4-35b-a3b-exlr8-small-tessera-1x-rtx5090"
+            if small_ple
+            else "qwen4-35b-a3b-exlr8-tessera-1x-rtx5090"
+        )
+        rtx5090_path = (
+            "qwen4-35b-a3b/rtx-5090/1x/exlr8-small-tessera"
+            if small_ple
+            else "qwen4-35b-a3b/rtx-5090/1x/exlr8-tessera"
+        )
+        pool = {
+            "rtx4080": _recipe(
+                rid="qwen4-35b-a3b-exlr8-tessera-1x-rtx4080",
+                title="Tessera on 1x RTX 4080 (16 GB)",
+                engine="Tessera",
+                hardware="1x RTX 4080 (16 GB)",
+                summary="Pinned Kindling Tessera EXLR8 v2 recipe sized for 16 GB consumer GPUs with host-RAM PLE offload and FP8 KV.",
+                url="https://github.com/kindlingai/recipes/tree/main/qwen4-35b-a3b/rtx-4080/1x/exlr8-tessera",
+                cmd="npx @kindlingai/recipe qwen4-35b-a3b-exlr8-tessera-1x-rtx4080",
+                is_tessera=True,
+            ),
+            "mac16": _recipe(
+                rid="qwen4-35b-a3b-exlr8-tessera-1x-mac-16gb",
+                title="Tessera on Apple Silicon Mac (16 GB)",
+                engine="Tessera",
+                hardware="Apple Silicon Mac (16 GB)",
+                summary="Native Metal recipe with compact 10.56 GB nf4_row host PLE table for 16 GB unified-memory Macs.",
+                url="https://github.com/kindlingai/recipes/tree/main/qwen4-35b-a3b/mac-16gb/1x/exlr8-tessera",
+                cmd="npx @kindlingai/recipe qwen4-35b-a3b-exlr8-tessera-1x-mac-16gb",
+                is_tessera=True,
+            ),
+            "rtx3090": _recipe(
+                rid="qwen4-35b-a3b-exlr8-tessera-1x-rtx3090",
+                title="Tessera on 1x RTX 3090 (24 GB)",
+                engine="Tessera",
+                hardware="1x RTX 3090 (24 GB)",
+                summary="24 GB VRAM recipe with automatic host-RAM PLE tier selection and 256K FP8 KV cache.",
+                url="https://github.com/kindlingai/recipes/tree/main/qwen4-35b-a3b/rtx-3090/1x/exlr8-tessera",
+                cmd="npx @kindlingai/recipe qwen4-35b-a3b-exlr8-tessera-1x-rtx3090",
+                is_tessera=True,
+            ),
+            "rtx5090": _recipe(
+                rid=rtx5090_id,
+                title="Tessera on 1x RTX 5090 (32 GB)" + (" (Compact PLE)" if small_ple else ""),
+                engine="Tessera",
+                hardware="1x RTX 5090 (32 GB)",
+                summary="Official Blackwell Tessera recipe (205 tok/s code C=1, built-in MTP-3, 256K FP8 KV, prefix reuse).",
+                url=f"https://github.com/kindlingai/recipes/tree/main/{rtx5090_path}",
+                cmd=f"npx @kindlingai/recipe {rtx5090_id}",
+                is_tessera=True,
+            ),
+            "spark": _recipe(
+                rid="qwen4-35b-a3b-exlr8-tessera-1x-spark",
+                title="Tessera on 1x DGX Spark (128 GB)",
+                engine="Tessera",
+                hardware="1x DGX Spark (GB10)",
+                summary="Unified-memory GB10 Tessera recipe (69.9 tok/s code C=1, Vision, long-context FP8 KV).",
+                url="https://github.com/kindlingai/recipes/tree/main/qwen4-35b-a3b/dgx-spark/1x/exlr8-tessera",
+                cmd="npx @kindlingai/recipe qwen4-35b-a3b-exlr8-tessera-1x-spark",
+                is_tessera=True,
+            ),
+            "macstudio": _recipe(
+                rid="qwen4-35b-a3b-exlr8-tessera-1x-mac-studio",
+                title="Tessera on Mac Studio (Apple Silicon)",
+                engine="Tessera",
+                hardware="Mac Studio (Apple Silicon)",
+                summary="Native Apple Silicon Metal Tessera recipe with FP8 Vision and native 1M context support.",
+                url="https://github.com/kindlingai/recipes/tree/main/qwen4-35b-a3b/mac-studio/1x/exlr8-tessera",
+                cmd="npx @kindlingai/recipe qwen4-35b-a3b-exlr8-tessera-1x-mac-studio",
+                is_tessera=True,
+            ),
+            "pro6000": _recipe(
+                rid="qwen4-35b-a3b-exlr8-tessera-1x-rtx-pro-6000",
+                title="Tessera on 1x RTX PRO 6000 (96 GB)",
+                engine="Tessera",
+                hardware="1x RTX PRO 6000 Blackwell",
+                summary="Workstation Blackwell 96 GB recipe with MXFP8 dense/head kernels, Vision, and pooled FP8 KV.",
+                url="https://github.com/kindlingai/recipes/tree/main/qwen4-35b-a3b/rtx-pro-6000/1x/exlr8-tessera",
+                cmd="npx @kindlingai/recipe qwen4-35b-a3b-exlr8-tessera-1x-rtx-pro-6000",
+                is_tessera=True,
+            ),
+            "strix": _recipe(
+                rid="qwen4-35b-a3b-exlr8-tessera-1x-strix-halo",
+                title="Tessera on AMD Strix Halo",
+                engine="Tessera",
+                hardware="AMD Strix Halo (gfx1151)",
+                summary="Native ROCm/Vulkan Strix Halo recipe with built-in MTP-3 and 256K FP8 KV.",
+                url="https://github.com/kindlingai/recipes/tree/main/qwen4-35b-a3b/strix-halo/1x/exlr8-tessera",
+                cmd="npx @kindlingai/recipe qwen4-35b-a3b-exlr8-tessera-1x-strix-halo",
+                is_tessera=True,
+            ),
+        }
+        if vram > 0 and vram <= 16.5:
+            order = ("rtx4080", "mac16", "rtx3090", "rtx5090", "spark")
+        elif vram > 0 and vram <= 22.5:
+            order = ("rtx5090", "rtx3090", "spark", "macstudio", "strix")
+        else:
+            order = ("rtx5090", "spark", "pro6000", "macstudio", "strix")
+        return [pool[k] for k in order]
+
+    # 2. Mistral-5-Nano EXLR8 -> Tessera recipes FIRST
+    if fam == "mistral5-nano" and "exlr8" in fmt:
+        return [
+            _recipe(
+                rid="mistral-5-nano-exlr8-tessera-1x-spark",
+                title="Tessera on 1x DGX Spark (128 GB)",
+                engine="Tessera",
+                hardware="1x DGX Spark (GB10)",
+                summary="Official Tessera EXLR8 dense-overlay recipe with INT4_G32 head, built-in MTP-3, and 4M pooled FP8 KV.",
+                url="https://github.com/kindlingai/recipes/tree/main/mistral-5-nano/dgx-spark/1x/exlr8-tessera",
+                cmd="npx @kindlingai/recipe mistral-5-nano-exlr8-tessera-1x-spark",
+                is_tessera=True,
+            ),
+            _recipe(
+                rid="mistral-5-nano-exlr8-tessera-2x-spark",
+                title="Tessera on 2x DGX Spark (TP=2)",
+                engine="Tessera",
+                hardware="2x DGX Spark (GB10, TP=2)",
+                summary="Two-node TP=2 Tessera recipe over 200G RoCEv2 with ARX FP8 collectives and MTP-3.",
+                url="https://github.com/kindlingai/recipes/tree/main/mistral-5-nano/dgx-spark/2x/exlr8-tessera",
+                cmd="npx @kindlingai/recipe mistral-5-nano-exlr8-tessera-2x-spark",
+                is_tessera=True,
+            ),
+            _recipe(
+                rid="mistral-5-nano-exlr8-tessera-1x-mac-studio",
+                title="Tessera on Mac Studio (Apple Silicon)",
+                engine="Tessera",
+                hardware="Mac Studio (Apple Silicon)",
+                summary="Native Metal 4 Tessera EXLR8 recipe for high-memory Apple Silicon workstations.",
+                url="https://github.com/kindlingai/recipes/tree/main/mistral-5-nano/mac-studio/1x/exlr8-tessera",
+                cmd="npx @kindlingai/recipe mistral-5-nano-exlr8-tessera-1x-mac-studio",
+                is_tessera=True,
+            ),
+            _recipe(
+                rid="mistral-5-nano-tessera-1x-spark",
+                title="Tessera MXFP8 on 1x DGX Spark",
+                engine="Tessera",
+                hardware="1x DGX Spark (GB10)",
+                summary="Higher-precision MXFP8 dense/head Tessera recipe over official Mistral-5-Nano weights.",
+                url="https://github.com/kindlingai/recipes/tree/main/mistral-5-nano/dgx-spark/1x/mxfp8-tessera",
+                cmd="npx @kindlingai/recipe mistral-5-nano-tessera-1x-spark",
+                is_tessera=True,
+            ),
+        ]
+
+    # 3. DeepSeek-V4.1-Flash EXLR8 -> Kindling gr8 + Tessera FIRST
+    if fam == "ds41" and "exlr8" in fmt:
+        return [
+            _recipe(
+                rid="deepseek-v4.1-flash-exlr8-4x-spark",
+                title="Kindling gr8 on 4x DGX Spark (TP=4)",
+                engine="Kindling gr8",
+                hardware="4x DGX Spark (GB10, TP=4)",
+                summary="Verified 4x Spark TP=4 recipe (137.5 tok/s C=1 decode, FP8 KV, host-RAM Engram offload).",
+                url="https://github.com/kindlingai/recipes/tree/main/deepseek-v4.1-flash/dgx-spark/4x/exlr8-gr8",
+                cmd="npx @kindlingai/recipe deepseek-v4.1-flash-exlr8-4x-spark",
+                is_tessera=True,
+            ),
+            _recipe(
+                rid="kindling-gr8-engine",
+                title="Kindling gr8 Multi-GPU CUDA Engine",
+                engine="Kindling gr8",
+                hardware="Multi-GPU CUDA / Blackwell",
+                summary="Open CUDA TP/EP serving engine for DeepSeek-V4.1-Flash EXLR8 K3/K4 with Engram host streaming.",
+                url="https://github.com/kindlingai/gr8",
+                cmd="git clone https://github.com/kindlingai/gr8",
+                is_tessera=True,
+            ),
+            _recipe(
+                rid="kindling-tessera-ds41",
+                title="Kindling Tessera Engine",
+                engine="Tessera",
+                hardware="CUDA / Metal / Unified Memory",
+                summary="Unified Kindling runtime with native DeepSeek-V4.1 codec support and automatic hardware tuning.",
+                url="https://github.com/kindlingai/tessera",
+                cmd=f"npx @kindlingai/tessera --model hf:{repo or 'kindlingai/deepseek-v4.1-flash-1214-exlr8'} serve",
+                is_tessera=True,
+            ),
+            _recipe(
+                rid="deepseek-official-recipe",
+                title="DeepSeek Official Deployment Notes",
+                engine="DeepSeek Docs",
+                hardware="Multi-GPU",
+                summary="Official architecture, chat template, and recommended sampling parameters for DeepSeek-V4.1.",
+                url="https://github.com/deepseek-ai/deepseek-recipe",
+                cmd=f"hf download {repo or 'kindlingai/deepseek-v4.1-flash-1214-exlr8'}",
+            ),
+        ]
+
+    # 4. FP8 checkpoints (Qwen4 FP8, Qwen3.8 FP8) -> Tessera FIRST, then vLLM, SGLang, TensorRT-LLM
+    if fmt == "fp8":
+        recipes: list[dict[str, Any]] = []
+        if fam == "qwen4":
+            recipes.extend([
+                _recipe(
+                    rid="qwen4-35b-a3b-fp8-tessera-1x-spark",
+                    title="Tessera FP8 on 1x DGX Spark (128 GB)",
+                    engine="Tessera",
+                    hardware="1x DGX Spark (GB10)",
+                    summary="Official Tessera FP8 recipe with Blackwell MXFP8 MoE kernels, DFlash2 speculative decoding, and 4M FP8 KV.",
+                    url="https://github.com/kindlingai/recipes/tree/main/qwen4-35b-a3b/dgx-spark/1x/fp8-tessera",
+                    cmd="npx @kindlingai/recipe qwen4-35b-a3b-fp8-tessera-1x-spark",
+                    is_tessera=True,
+                ),
+                _recipe(
+                    rid="qwen4-35b-a3b-fp8-tessera-1x-rtx-pro-6000",
+                    title="Tessera FP8 on 1x RTX PRO 6000 (96 GB)",
+                    engine="Tessera",
+                    hardware="1x RTX PRO 6000 Blackwell",
+                    summary="96 GB Blackwell workstation FP8 recipe with native 20 GB FP8 PLE, Vision, and 1M context.",
+                    url="https://github.com/kindlingai/recipes/tree/main/qwen4-35b-a3b/rtx-pro-6000/1x/fp8-tessera",
+                    cmd="npx @kindlingai/recipe qwen4-35b-a3b-fp8-tessera-1x-rtx-pro-6000",
+                    is_tessera=True,
+                ),
+            ])
+        else:
+            recipes.append(
+                _recipe(
+                    rid=f"{fam}-fp8-tessera",
+                    title="Kindling Tessera Engine (FP8)",
+                    engine="Tessera",
+                    hardware="CUDA / Blackwell / Apple Silicon",
+                    summary="Run official FP8 weights directly with Tessera OpenAI-compatible serving and automatic kernel selection.",
+                    url="https://github.com/kindlingai/tessera",
+                    cmd=f"npx @kindlingai/tessera --model hf:{repo} serve",
+                    is_tessera=True,
+                )
+            )
+        recipes.extend([
+            _recipe(
+                rid=f"{fam}-fp8-vllm",
+                title="vLLM OpenAI Server (FP8)",
+                engine="vLLM",
+                hardware="NVIDIA Ada / Hopper / Blackwell",
+                summary="High-throughput FP8 continuous batching OpenAI-compatible server via vLLM.",
+                url="https://docs.vllm.ai/en/latest/features/quantization/fp8/",
+                cmd=f"vllm serve {repo} --port 8000",
+            ),
+            _recipe(
+                rid=f"{fam}-fp8-sglang",
+                title="SGLang Server (FP8)",
+                engine="SGLang",
+                hardware="NVIDIA Ada / Hopper / Blackwell",
+                summary="RadixAttention prefix-caching FP8 serving with SGLang.",
+                url="https://docs.sglang.io/advanced_features/quantization.html",
+                cmd=f"python3 -m sglang.launch_server --model-path {repo} --port 8000",
+            ),
+        ])
+        if len(recipes) < 4:
+            recipes.append(
+                _recipe(
+                    rid=f"{fam}-fp8-trtllm",
+                    title="NVIDIA TensorRT-LLM (FP8)",
+                    engine="TensorRT-LLM",
+                    hardware="NVIDIA Hopper / Blackwell",
+                    summary="Compiled TensorRT-LLM FP8 engine with low-latency Blackwell GEMM kernels.",
+                    url="https://github.com/NVIDIA/TensorRT-LLM",
+                    cmd=f"trtllm-serve {repo} --port 8000",
+                )
+            )
+        return recipes[:5]
+
+    # 5. NVFP4 (Qwen4 NVFP4) -> Tessera FIRST, then vLLM, SGLang, TensorRT-LLM
+    if fmt == "nvfp4":
+        return [
+            _recipe(
+                rid=f"{fam}-nvfp4-tessera",
+                title="Kindling Tessera (Native NVFP4)",
+                engine="Tessera",
+                hardware="NVIDIA Blackwell (RTX 50 / PRO 6000 / Spark)",
+                summary="Native Blackwell NVFP4 loader and OpenAI-compatible server in Kindling Tessera.",
+                url="https://github.com/kindlingai/tessera",
+                cmd=f"npx @kindlingai/tessera --model hf:{repo} serve",
+                is_tessera=True,
+            ),
+            _recipe(
+                rid=f"{fam}-nvfp4-vllm",
+                title="vLLM Server (ModelOpt NVFP4)",
+                engine="vLLM",
+                hardware="NVIDIA Blackwell (sm_100 / sm_120)",
+                summary="Serve ModelOpt NVFP4 checkpoints with Blackwell hardware FP4 tensor cores in vLLM.",
+                url="https://docs.vllm.ai/en/latest/features/quantization/",
+                cmd=f"vllm serve {repo} --port 8000",
+            ),
+            _recipe(
+                rid=f"{fam}-nvfp4-sglang",
+                title="SGLang Server (NVFP4)",
+                engine="SGLang",
+                hardware="NVIDIA Blackwell",
+                summary="Launch NVFP4 checkpoints with RadixAttention prefix reuse via SGLang.",
+                url="https://docs.sglang.io/advanced_features/quantization.html",
+                cmd=f"python3 -m sglang.launch_server --model-path {repo} --port 8000",
+            ),
+            _recipe(
+                rid=f"{fam}-nvfp4-trtllm",
+                title="NVIDIA TensorRT-LLM (ModelOpt NVFP4)",
+                engine="TensorRT-LLM",
+                hardware="NVIDIA Blackwell",
+                summary="Official NVIDIA Model Optimizer / TensorRT-LLM FP4 runtime for maximum Blackwell throughput.",
+                url="https://github.com/NVIDIA/TensorRT-LLM",
+                cmd=f"trtllm-serve {repo} --port 8000",
+            ),
+        ]
+
+    # 6. EXL3 / REXL3 (Qwen4 EXL3, DS4.1 EXL3) -> ExLlamaV3, TabbyAPI, Author Guide, Kindling Alternative
+    if fmt == "exl3":
+        recipes = [
+            _recipe(
+                rid=f"{fam}-exl3-exllamav3",
+                title="ExLlamaV3 (Native EXL3 / REXL3)",
+                engine="ExLlamaV3",
+                hardware="NVIDIA CUDA (Multi-GPU / Spark)",
+                summary="Official ExLlamaV3 engine supporting trellis EXL3 and mixed-precision SAGE-REXL3 checkpoints.",
+                url="https://github.com/turboderp-org/exllamav3",
+                cmd=f"hf download {repo} --local-dir ./{repo.split('/')[-1]}",
+            ),
+            _recipe(
+                rid=f"{fam}-exl3-tabbyapi",
+                title="TabbyAPI (OpenAI Server for ExLlamaV3)",
+                engine="TabbyAPI",
+                hardware="NVIDIA CUDA",
+                summary="Drop-in OpenAI-compatible HTTP server backed by ExLlamaV3 with tensor parallelism and FP8/Q4 KV.",
+                url="https://github.com/theroyallab/tabbyAPI",
+                cmd=f"git clone https://github.com/theroyallab/tabbyAPI && hf download {repo}",
+            ),
+        ]
+        if repo_url:
+            recipes.append(
+                _recipe(
+                    rid=f"{fam}-exl3-repo-guide",
+                    title="Quant Author Hardware & Offload Guide",
+                    engine="HuggingFace Card",
+                    hardware="Matched to Quant Tier",
+                    summary="Exact VRAM split, host-RAM table offload, and KV cache flags documented on the quant model card.",
+                    url=repo_url,
+                    cmd=f"hf download {repo}",
+                )
+            )
+        if fam == "qwen4":
+            recipes.append(
+                _recipe(
+                    rid="qwen4-tessera-alt",
+                    title="Kindling Tessera (EXLR8 Alternative)",
+                    engine="Tessera",
+                    hardware="RTX 3090 / 5090 / Spark / Mac",
+                    summary="Want 1-command Tessera serving on Qwen4? Use Kindling EXLR8 v2 recipes with built-in MTP-3.",
+                    url="https://github.com/kindlingai/recipes/tree/main/qwen4-35b-a3b/rtx-5090/1x/exlr8-tessera",
+                    cmd="npx @kindlingai/recipe qwen4-35b-a3b-exlr8-tessera-1x-rtx5090",
+                    is_tessera=True,
+                    is_alternative=True,
+                )
+            )
+        elif fam == "ds41":
+            recipes.append(
+                _recipe(
+                    rid="ds41-gr8-alt",
+                    title="Kindling gr8 (EXLR8 Alternative on 4x Spark)",
+                    engine="Kindling gr8",
+                    hardware="4x DGX Spark (TP=4)",
+                    summary="Want a pinned 4x Spark DeepSeek-V4.1 recipe? Kindling EXLR8 + gr8 delivers 137.5 tok/s C=1.",
+                    url="https://github.com/kindlingai/recipes/tree/main/deepseek-v4.1-flash/dgx-spark/4x/exlr8-gr8",
+                    cmd="npx @kindlingai/recipe deepseek-v4.1-flash-exlr8-4x-spark",
+                    is_tessera=True,
+                    is_alternative=True,
+                )
+            )
+        return recipes[:5]
+
+    # BEGIN_FITQ_RECIPES
+    if "fitq" in fmt:
+        is_launch80 = "launch80" in prov_low or "launch80" in repo.lower()
+        recipes = [
+            _recipe(
+                rid="qwen4-tensorfold-fitq-recipes",
+                title="TensorFold FITQ Recipes & Benchmarks",
+                engine="TensorFold",
+                hardware="NVIDIA Blackwell (sm_120 / sm_121)",
+                summary="Verified TensorFold launch recipes and Blackwell prefill/decode configs for Qwen4 FITQ quants.",
+                url="https://github.com/aktor-lab/Qwen4-TensorFold-FITQ",
+                cmd=f"git clone https://github.com/aktor-lab/Qwen4-TensorFold-FITQ && hf download {repo}",
+            ),
+            _recipe(
+                rid="qwen4-tensorfold-engine",
+                title="TensorFold Engine (qwen4-fitq Branch)",
+                engine="TensorFold",
+                hardware="NVIDIA Blackwell",
+                summary="High-speed trellis inference runtime for Qwen4 FITQ checkpoints with host PLE offload.",
+                url="https://github.com/aktor-lab/TensorFold/tree/qwen4-fitq",
+                cmd="git clone -b qwen4-fitq https://github.com/aktor-lab/TensorFold",
+            ),
+            _recipe(
+                rid="qwen4-saber-engine" if is_launch80 else "qwen4-morrowmake-fitq",
+                title="Saber Engine (Launch80 FITQ Runtime)" if is_launch80 else "Morrowmake FITQ Reference Runtime",
+                engine="Saber Engine" if is_launch80 else "FITQ Reference",
+                hardware="NVIDIA CUDA",
+                summary=(
+                    "Dedicated Saber runtime linked by Launch80 for serving packed-row PLE FITQ checkpoints."
+                    if is_launch80
+                    else "Reference FITQ quantizer and inference tooling from Morrowmake."
+                ),
+                url="https://github.com/GGZ14/saber-engine" if is_launch80 else "https://github.com/Morrowmake/fitq",
+                cmd=f"git clone {'https://github.com/GGZ14/saber-engine' if is_launch80 else 'https://github.com/Morrowmake/fitq'}",
+            ),
+            _recipe(
+                rid="qwen4-tessera-alt-fitq",
+                title="Kindling Tessera (EXLR8 Alternative)",
+                engine="Tessera",
+                hardware="RTX 3090 / 5090 / Spark / Mac",
+                summary="Cross-platform 1-command Kindling Tessera recipes for Qwen4 EXLR8 v2 across CUDA, Metal, and ROCm.",
+                url="https://github.com/kindlingai/recipes/tree/main/qwen4-35b-a3b/rtx-5090/1x/exlr8-tessera",
+                cmd="npx @kindlingai/recipe qwen4-35b-a3b-exlr8-tessera-1x-rtx5090",
+                is_tessera=True,
+                is_alternative=True,
+            ),
+        ]
+        return recipes[:4]
+    # END_FITQ_RECIPES
+
+    # 7. LAMQ (Mistral-5-Nano LookAtMyQuant)
+    if fmt == "lamq":
+        return [
+            _recipe(
+                rid="mistral5-nano-lamq-apple",
+                title="LookAtMyQuant (lamq) on Apple Silicon",
+                engine="LookAtMyQuant",
+                hardware="Apple Silicon Mac (16-64 GB)",
+                summary="Install via PyPI and serve with automatic disk/unified-memory expert streaming.",
+                url="https://pypi.org/project/lookatmyquant/",
+                cmd=f"pip install lookatmyquant && lamq serve {repo} --port 8080",
+            ),
+            _recipe(
+                rid="mistral5-nano-lamq-cuda",
+                title="LookAtMyQuant (lamq) on NVIDIA CUDA",
+                engine="LookAtMyQuant",
+                hardware="NVIDIA CUDA (12-48 GB VRAM)",
+                summary="CUDA backend with host-RAM expert streaming presets for consumer and workstation GPUs.",
+                url="https://pypi.org/project/lookatmyquant/",
+                cmd=f"pip install 'lookatmyquant[cuda]' && lamq serve {repo} --device cuda --port 8080",
+            ),
+            _recipe(
+                rid="mistral5-nano-lamq-card",
+                title="LAMQ Memory Preset & Cache Guide",
+                engine="HuggingFace Card",
+                hardware="Mac / CUDA",
+                summary="Exact --preset and --cache-gb tuning flags documented on the checkpoint repository.",
+                url=repo_url or "https://pypi.org/project/lookatmyquant/",
+                cmd=f"lamq generate {repo} -p \"Explain sparse MoE routing.\"",
+            ),
+            _recipe(
+                rid="mistral5-nano-tessera-alt",
+                title="Kindling Tessera (EXLR8 Alternative)",
+                engine="Tessera",
+                hardware="1x-2x DGX Spark / Mac Studio",
+                summary="Run Mistral-5-Nano natively in Kindling Tessera with EXLR8 dense overlay and MTP-3.",
+                url="https://github.com/kindlingai/recipes/tree/main/mistral-5-nano/dgx-spark/1x/exlr8-tessera",
+                cmd="npx @kindlingai/recipe mistral-5-nano-exlr8-tessera-1x-spark",
+                is_tessera=True,
+                is_alternative=True,
+            ),
+        ]
+
+    # 8. GGUF (all 7 families) -> llama.cpp (+ ik_llama.cpp for big MoE), Unsloth model guide, LM Studio, Ollama/Gemma docs, + Tessera EXLR8 alternative where Kindling publishes one
+    qtag = _extract_gguf_quant_tag(manifest, arm_name)
+    hf_sel = f"{repo}:{qtag}" if repo else "<owner>/<repo>:Q4_K_M"
+    recipes = [
+        _recipe(
+            rid=f"{fam}-gguf-llamacpp",
+            title="llama.cpp OpenAI Server (llama-server)",
+            engine="llama.cpp",
+            hardware="CUDA / Metal / Vulkan / CPU",
+            summary=f"Pull and serve {qtag} directly from Hugging Face with OpenAI-compatible API and Flash Attention.",
+            url="https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md",
+            cmd=f"llama-server -hf {hf_sel} -ngl 99 -fa on -c 32768 --port 8080",
+        ),
+    ]
+    if fam in ("ds41", "glm53"):
+        recipes.append(
+            _recipe(
+                rid=f"{fam}-gguf-ik-llamacpp",
+                title="ik_llama.cpp (Hybrid MoE CPU+GPU Offload)",
+                engine="ik_llama.cpp",
+                hardware="Multi-GPU / High-RAM Hybrid",
+                summary="High-throughput llama.cpp fork tuned for large sparse MoE models with selective CPU expert offload.",
+                url="https://github.com/ikawrakow/ik_llama.cpp",
+                cmd=f"llama-server -hf {hf_sel} -ngl 99 -ot exps=CPU -fa on -c 32768 --port 8080",
+            )
+        )
+    if fam in _UNSLOTH_MODEL_GUIDES:
+        g_title, g_url = _UNSLOTH_MODEL_GUIDES[fam]
+        recipes.append(
+            _recipe(
+                rid=f"{fam}-gguf-unsloth-guide",
+                title=g_title,
+                engine="Unsloth Docs",
+                hardware="CUDA / Metal / CPU",
+                summary="Recommended sampling defaults, chat template settings, and hardware flags for this model family.",
+                url=g_url,
+                cmd=f"llama-cli -hf {hf_sel} -ngl 99 -fa on",
+            )
+        )
+    recipes.append(
+        _recipe(
+            rid=f"{fam}-gguf-lmstudio",
+            title="LM Studio (Desktop & lms CLI)",
+            engine="LM Studio",
+            hardware="macOS / Windows / Linux",
+            summary="One-command download and local OpenAI server with GUI hardware offloading controls.",
+            url="https://lmstudio.ai/docs/app/basics/download-model",
+            cmd=f"lms get {repo or '<owner>/<repo>'}",
+        )
+    )
+    if fam not in ("ds41", "glm53"):
+        recipes.append(
+            _recipe(
+                rid=f"{fam}-gguf-ollama",
+                title="Ollama Direct Hugging Face Run",
+                engine="Ollama",
+                hardware="macOS / Windows / Linux",
+                summary="Pull and chat with this GGUF directly from Hugging Face using Ollama's hf.co runner.",
+                url="https://docs.ollama.com/modelfile",
+                cmd=f"ollama run hf.co/{hf_sel}",
+            )
+        )
+    if fam == "qwen4":
+        recipes.append(
+            _recipe(
+                rid="qwen4-gguf-tessera-alt",
+                title="Kindling Tessera (EXLR8 Alternative)",
+                engine="Tessera",
+                hardware="RTX 3090 / 5090 / Spark / Mac",
+                summary="Want native MTP-3 and 205 tok/s on RTX 5090? Try Kindling's verified Tessera EXLR8 v2 recipe.",
+                url="https://github.com/kindlingai/recipes/tree/main/qwen4-35b-a3b/rtx-5090/1x/exlr8-tessera",
+                cmd="npx @kindlingai/recipe qwen4-35b-a3b-exlr8-tessera-1x-rtx5090",
+                is_tessera=True,
+                is_alternative=True,
+            )
+        )
+    elif fam == "qwen38":
+        recipes.append(
+            _recipe(
+                rid="qwen38-gguf-tessera-alt",
+                title="Kindling Tessera (EXLR8 Alternative on Mac)",
+                engine="Tessera",
+                hardware="Apple Silicon Mac (24 GB+)",
+                summary="Native Metal Tessera EXLR8 recipe for Qwen3.8-27B with MTP-7 speculative decoding.",
+                url="https://github.com/kindlingai/recipes/tree/main/qwen3.8-27b/mac-mini-m4/1x/exlr8-tessera",
+                cmd="npx @kindlingai/recipe qwen3.8-27b-exlr8-tessera-1x-mac-mini-m4",
+                is_tessera=True,
+                is_alternative=True,
+            )
+        )
+    elif fam == "glm53":
+        recipes.append(
+            _recipe(
+                rid="glm53-gguf-tessera-alt",
+                title="Kindling Tessera (EXLR8 Alternative)",
+                engine="Tessera",
+                hardware="1x-2x DGX Spark / PRO 6000 / Mac",
+                summary="Verified native Tessera EXLR8 recipes for GLM-5.3-Flash with DFlash2 and Vision support.",
+                url="https://github.com/kindlingai/recipes/tree/main/glm-5.3-flash/dgx-spark/1x/exlr8-tessera",
+                cmd="npx @kindlingai/recipe glm-5.3-flash-exlr8-tessera-1x-spark",
+                is_tessera=True,
+                is_alternative=True,
+            )
+        )
+    elif fam == "ds41":
+        recipes.append(
+            _recipe(
+                rid="ds41-gguf-gr8-alt",
+                title="Kindling gr8 (EXLR8 Alternative on 4x Spark)",
+                engine="Kindling gr8",
+                hardware="4x DGX Spark (TP=4)",
+                summary="Pinned 4x Spark DeepSeek-V4.1 EXLR8 recipe achieving 137.5 tok/s C=1 decode.",
+                url="https://github.com/kindlingai/recipes/tree/main/deepseek-v4.1-flash/dgx-spark/4x/exlr8-gr8",
+                cmd="npx @kindlingai/recipe deepseek-v4.1-flash-exlr8-4x-spark",
+                is_tessera=True,
+                is_alternative=True,
+            )
+        )
+    elif fam == "mistral5-nano":
+        recipes.append(
+            _recipe(
+                rid="mistral5-nano-gguf-tessera-alt",
+                title="Kindling Tessera (EXLR8 Alternative)",
+                engine="Tessera",
+                hardware="1x-2x DGX Spark / Mac Studio",
+                summary="Verified Tessera EXLR8 recipe with 4M pooled FP8 KV and built-in MTP-3.",
+                url="https://github.com/kindlingai/recipes/tree/main/mistral-5-nano/dgx-spark/1x/exlr8-tessera",
+                cmd="npx @kindlingai/recipe mistral-5-nano-exlr8-tessera-1x-spark",
+                is_tessera=True,
+                is_alternative=True,
+            )
+        )
+    elif fam in ("gemma4-26b", "gemma4-31b"):
+        recipes.append(
+            _recipe(
+                rid=f"{fam}-google-gemma4-docs",
+                title="Google Gemma 4 Official Documentation",
+                engine="Google Docs",
+                hardware="CUDA / Metal / CPU",
+                summary="Official Gemma 4 architecture, chat formatting, and deployment reference from Google.",
+                url="https://ai.google.dev/gemma/docs/core/gemma_4",
+                cmd=f"hf download {repo or '<owner>/<repo>'}",
+            )
+        )
+    return recipes[:5]
+
+
+def annotate_repo_links_and_recipes(arm_records: list[dict[str, Any]]) -> None:
+    """Attach verified HuggingFace links and top 3-5 serving recipes to every arm record."""
+    for rec in arm_records:
+        links = _build_hf_links(
+            str(rec.get("hf_repo") or ""),
+            str(rec.get("revision") or ""),
+            str(rec.get("manifest") or ""),
+        )
+        rec["hf_repo_url"] = links["hf_repo_url"]
+        rec["hf_direct_url"] = links["hf_direct_url"]
+        rec["hf_direct_label"] = links["hf_direct_label"]
+        rec["recipes"] = _build_serving_recipes(rec)
 
 
 def load_arm_record(
@@ -2896,15 +3646,60 @@ _INDEX_HTML_TEMPLATE = r"""<!doctype html>
     .bm-pill.bm-watch { background: var(--warn-bg); border-color: rgba(255, 194, 74, 0.4); }
     .bm-pill.bm-flag { background: var(--bad-bg); border-color: rgba(239, 106, 80, 0.45); }
 
-    .row-actions { display: inline-flex; gap: 6px; }
-    .card-btn, .act-btn {
+    .row-actions { display: inline-flex; gap: 5px; align-items: center; }
+    .card-btn, .act-btn, .get-btn {
       font-family: var(--font-mono); font-size: 11.5px; font-weight: 600; border-radius: 6px;
-      padding: 4px 9px; cursor: pointer; transition: all 0.14s; white-space: nowrap;
+      padding: 4px 8px; cursor: pointer; transition: all 0.14s; white-space: nowrap;
     }
     .card-btn { color: var(--gold); background: rgba(234, 181, 49, 0.10); border: 1px solid rgba(234, 181, 49, 0.32); }
     .card-btn:hover { background: var(--gold); color: var(--ink); border-color: var(--gold); }
     .act-btn { color: var(--paper); background: var(--surface-3); border: 1px solid var(--line-strong); }
     .act-btn:hover { border-color: var(--ember); color: var(--amber); }
+    .get-btn { color: var(--amber); background: rgba(255, 107, 26, 0.12); border: 1px solid rgba(255, 107, 26, 0.38); }
+    .get-btn:hover { background: var(--ember); color: var(--ink); border-color: var(--ember); }
+    .repo-pill {
+      display: inline-flex; align-items: center; gap: 3px; font-family: var(--font-mono); font-size: 10.5px; font-weight: 600;
+      padding: 1px 6px; border-radius: 5px; text-decoration: none; white-space: nowrap;
+      color: var(--amber); background: rgba(255, 107, 26, 0.10); border: 1px solid rgba(255, 107, 26, 0.30);
+      transition: all 0.14s;
+    }
+    .repo-pill:hover { background: var(--ember); color: var(--ink); border-color: var(--ember); text-decoration: none; }
+    .drawer-hf-link {
+      display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 10px; border-radius: 7px;
+      border: 1px solid rgba(255, 107, 26, 0.42); background: rgba(255, 107, 26, 0.12); color: var(--amber);
+      font-family: var(--font-mono); font-size: 11.5px; font-weight: 600; line-height: 1;
+      text-decoration: none; white-space: nowrap; flex-shrink: 0; transition: all 0.14s;
+    }
+    .drawer-hf-link:hover { background: var(--ember); color: var(--ink); border-color: var(--ember); text-decoration: none; }
+    .download-card {
+      background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px;
+    }
+    .download-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+    .download-repo-name { font-family: var(--font-mono); font-size: 13px; font-weight: 600; color: var(--white-hot); word-break: break-all; }
+    .download-links { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+    .recipe-list { display: flex; flex-direction: column; gap: 10px; }
+    .recipe-card {
+      background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px;
+    }
+    .recipe-card.is-tessera {
+      border-color: rgba(255, 107, 26, 0.48); background: linear-gradient(180deg, rgba(255, 107, 26, 0.07) 0%, var(--surface-2) 100%);
+    }
+    .recipe-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+    .recipe-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+    .recipe-title { font-size: 13.5px; font-weight: 700; color: var(--white-hot); }
+    .recipe-badge {
+      font-family: var(--font-mono); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+      padding: 2px 6px; border-radius: 5px; background: var(--surface-3); color: var(--paper); border: 1px solid var(--line-strong);
+    }
+    .recipe-badge.tessera { color: var(--ink); background: var(--amber); border-color: var(--amber); }
+    .recipe-badge.alt { color: var(--muted); background: transparent; border-color: var(--line); }
+    .recipe-hw { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+    .recipe-summary { font-size: 12.5px; color: var(--paper); line-height: 1.45; margin: 0 0 8px; }
+    .recipe-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+    .recipe-ext {
+      font-family: var(--font-mono); font-size: 11.5px; font-weight: 600; color: var(--amber); text-decoration: none;
+    }
+    .recipe-ext:hover { text-decoration: underline; color: var(--white-hot); }
 
     .btn {
       display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 8px;
@@ -3079,6 +3874,8 @@ _INDEX_HTML_TEMPLATE = r"""<!doctype html>
     @media (max-width: 560px) {
       .drawer-head-actions .x-share .x-lbl { display: none; }
       .drawer-head-actions .x-share { width: 32px; padding: 0; justify-content: center; }
+      .drawer-head-actions .drawer-hf-link .hf-lbl { display: none; }
+      .drawer-head-actions .drawer-hf-link { padding: 0 8px; }
     }
     .drawer-kpis {
       display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;
@@ -3703,6 +4500,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         <div class="drawer-sub" id="d-sub"></div>
       </div>
       <div class="drawer-head-actions">
+        <a class="drawer-hf-link" id="d-hf-link" href="https://huggingface.co" target="_blank" rel="noopener noreferrer" title="Open quant repo on Hugging Face" hidden>HF <span class="hf-lbl">Repo</span> &#8599;</a>
         <a class="x-share" id="d-share-x" href="https://x.com/intent/tweet" target="_blank" rel="noopener noreferrer" title="Share scorecard on X" aria-label="Share scorecard on X"></a>
         <button class="close-btn" type="button" id="drawer-close" aria-label="Close details">&times;</button>
       </div>
@@ -3710,6 +4508,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
     <div class="drawer-kpis" id="d-kpis"></div>
     <div class="drawer-tabs" role="tablist" aria-label="Quant detail views">
       <button class="dtab active" type="button" role="tab" id="dtab-domains" aria-controls="d-body" aria-selected="true" data-dtab="domains">All 10 Domains</button>
+      <button class="dtab" type="button" role="tab" id="dtab-recipes" aria-controls="d-body" aria-selected="false" tabindex="-1" data-dtab="recipes">Get &amp; Run</button>
       <button class="dtab" type="button" role="tab" id="dtab-reliability" aria-controls="d-body" aria-selected="false" tabindex="-1" data-dtab="reliability">Reliability</button>
       <button class="dtab" type="button" role="tab" id="dtab-compare" aria-controls="d-body" aria-selected="false" tabindex="-1" data-dtab="compare">Compare Side-by-Side</button>
       <button class="dtab" type="button" role="tab" id="dtab-card" aria-controls="d-body" aria-selected="false" tabindex="-1" data-dtab="card">PNG Card</button>
@@ -5093,6 +5892,10 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         const cardBtn = a.card_path
           ? `<button class="card-btn" type="button" data-card-slug="${esc(a.slug)}" aria-label="PNG card for ${esc(a.display_label || a.arm)}">Card</button>`
           : "";
+        const hfHref = a.hf_direct_url || a.hf_repo_url || "";
+        const hfPill = hfHref
+          ? `<a class="repo-pill" href="${esc(hfHref)}" target="_blank" rel="noopener noreferrer" title="Open ${esc(a.hf_repo || "quant")} on Hugging Face" aria-label="Hugging Face repo for ${esc(a.display_label || a.arm)}">HF &#8599;</a>`
+          : "";
         let railCell = "";
         if (groupByTier) {
           if (ri.start) {
@@ -5122,7 +5925,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
                   <div class="q-meta">
                     <span>${esc(a.provider)}</span>
                     <span class="${fmtBadgeClass(a.format_label)}" data-tip="${fmtTipKey(a.format_label)}">${esc(a.format_label)}</span>
-                    ${tierHtml(a)}${frontierBadgeHtml(a)}${pinBadgeHtml(a)}
+                    ${hfPill}${tierHtml(a)}${frontierBadgeHtml(a)}${pinBadgeHtml(a)}
                   </div>
                 </div>
               </div>
@@ -5145,6 +5948,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
             <td class="center">${bmCellHtml(s)}</td>
             <td class="center">
               <div class="row-actions">
+                <button class="get-btn" type="button" data-recipes-slug="${esc(a.slug)}" aria-label="Get repo and serving recipes for ${esc(a.display_label || a.arm)}">Get</button>
                 <button class="act-btn" type="button" data-compare-slug="${esc(a.slug)}" aria-label="Compare ${esc(a.display_label || a.arm)} side by side">Compare</button>
                 ${cardBtn}
               </div>
@@ -5168,6 +5972,10 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
           : "";
         const isPinned = state.pinnedSlugs.has(a.slug);
         const pinLabel = `Pin ${a.display_label || a.arm} onto the Pareto chart`;
+        const mHfHref = a.hf_direct_url || a.hf_repo_url || "";
+        const mHfPill = mHfHref
+          ? `<a class="repo-pill" href="${esc(mHfHref)}" target="_blank" rel="noopener noreferrer" title="Open ${esc(a.hf_repo || "quant")} on Hugging Face">HF &#8599;</a>`
+          : "";
         return `${mHead}
           <article class="m-card tier-card tier-${t.id} ${topCls}${isPinned ? " row-pinned" : ""}" data-slug="${esc(a.slug)}" tabindex="0" aria-label="Inspect ${esc(a.display_label || a.arm)}">
             <div class="m-card-head">
@@ -5181,7 +5989,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
                   <div class="m-meta">
                     <span>${esc(a.provider)}</span>
                     <span class="${fmtBadgeClass(a.format_label)}" data-tip="${fmtTipKey(a.format_label)}">${esc(a.format_label)}</span>
-                    ${tierHtml(a)}${frontierBadgeHtml(a)}${pinBadgeHtml(a)}
+                    ${mHfPill}${tierHtml(a)}${frontierBadgeHtml(a)}${pinBadgeHtml(a)}
                     ${footprintScopeBadgeHtml(a)}${fitPillHtml(a)}
                   </div>
                 </div>
@@ -5202,6 +6010,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
             <div class="m-card-foot">
               ${domainMiniVisual(s)}
               <div class="row-actions">
+                <button class="get-btn" type="button" data-recipes-slug="${esc(a.slug)}">Get</button>
                 <button class="act-btn" type="button" data-compare-slug="${esc(a.slug)}">Compare</button>
                 ${a.card_path ? `<button class="card-btn" type="button" data-card-slug="${esc(a.slug)}">PNG Card</button>` : ""}
               </div>
@@ -5211,7 +6020,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
 
       const bindActivate = (el, slug) => {
         el.addEventListener("click", (e) => {
-          if (e.target && e.target.closest && e.target.closest(".tier-rail, .pin-col, .pin-check-wrap, .pin-check")) return;
+          if (e.target && e.target.closest && e.target.closest(".tier-rail, .pin-col, .pin-check-wrap, .pin-check, a.repo-pill")) return;
           openDrawer(slug, "domains");
         });
         el.addEventListener("keydown", (e) => {
@@ -5251,6 +6060,12 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
             e.stopPropagation();
             togglePinSlug(cb.dataset.pinSlug, cb.checked);
           });
+        });
+        root.querySelectorAll("[data-recipes-slug]").forEach(btn => {
+          btn.addEventListener("click", (e) => { e.stopPropagation(); openDrawer(btn.dataset.recipesSlug, "recipes"); });
+        });
+        root.querySelectorAll("a.repo-pill").forEach(lnk => {
+          lnk.addEventListener("click", (e) => { e.stopPropagation(); });
         });
         root.querySelectorAll("[data-card-slug]").forEach(btn => {
           btn.addEventListener("click", (e) => { e.stopPropagation(); openDrawer(btn.dataset.cardSlug, "card"); });
@@ -6098,6 +6913,18 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       if (!arm) return;
       const s = primarySlice(arm);
       document.getElementById("d-title").textContent = arm.display_label || arm.arm;
+      const dhf = document.getElementById("d-hf-link");
+      if (dhf) {
+        const hfUrl = arm.hf_direct_url || arm.hf_repo_url || "";
+        if (hfUrl) {
+          dhf.href = hfUrl;
+          dhf.hidden = false;
+          dhf.title = `Open ${arm.hf_repo || "quant"} on Hugging Face`;
+          dhf.setAttribute("aria-label", `Open ${arm.display_label || arm.arm} on Hugging Face`);
+        } else {
+          dhf.hidden = true;
+        }
+      }
       const dx = document.getElementById("d-share-x");
       if (dx) {
         dx.href = xIntentUrl(armShareText(arm), shareBaseUrl() + quantHash(arm.slug, "domains"));
@@ -6147,10 +6974,62 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       body.scrollTop = 0;
 
       if (state.drawerTab === "domains") renderDrawerDomains(body, arm, s);
+      else if (state.drawerTab === "recipes") renderDrawerRecipes(body, arm);
       else if (state.drawerTab === "reliability") renderDrawerReliability(body, arm, s);
       else if (state.drawerTab === "compare") renderDrawerCompare(body, arm, s);
       else if (state.drawerTab === "card") renderDrawerCard(body, arm);
       else renderDrawerAppendix(body, arm, s);
+    }
+    function renderDrawerRecipes(body, arm) {
+      const repoUrl = arm.hf_repo_url || "";
+      const directUrl = arm.hf_direct_url || repoUrl;
+      const directLbl = arm.hf_direct_label || arm.hf_repo || "Open Quant Files";
+      const hasDistinctDirect = Boolean(directUrl && repoUrl && directUrl !== repoUrl);
+      const revTxt = arm.revision ? `@${arm.revision.slice(0, 12)}` : "main";
+      const dlCmd = arm.hf_repo ? `hf download ${arm.hf_repo}${arm.revision ? ` --revision ${arm.revision}` : ""}` : "";
+      const recipes = Array.isArray(arm.recipes) ? arm.recipes : [];
+
+      const downloadCard = repoUrl
+        ? `<div class="download-card">
+            <div class="download-card-head">
+              <div class="download-repo-name">${esc(arm.hf_repo)} <span style="color:var(--muted);font-weight:400;">(${esc(revTxt)})</span></div>
+            </div>
+            <div class="download-links">
+              <a class="btn btn-primary" href="${esc(directUrl)}" target="_blank" rel="noopener noreferrer">${hasDistinctDirect ? `Open Exact Quant (${esc(directLbl)})` : "Open Quant on Hugging Face"} &#8599;</a>
+              ${hasDistinctDirect ? `<a class="btn" href="${esc(repoUrl)}" target="_blank" rel="noopener noreferrer">Repo Root &#8599;</a>` : ""}
+            </div>
+            ${dlCmd ? `<div class="code-box">${esc(dlCmd)}<button class="copy-btn" type="button" data-copy="${esc(dlCmd)}">Copy</button></div>` : ""}
+          </div>`
+        : `<p class="note">No Hugging Face repository recorded for this arm.</p>`;
+
+      const recipesHtml = recipes.length
+        ? `<div class="recipe-list">${recipes.map(r => {
+            const tessCls = r.is_tessera ? " is-tessera" : "";
+            const badgeCls = r.is_tessera ? " tessera" : "";
+            const altBadge = r.is_alternative ? '<span class="recipe-badge alt">EXLR8 Alternative</span>' : "";
+            return `
+              <div class="recipe-card${tessCls}">
+                <div class="recipe-head">
+                  <div class="recipe-title-row">
+                    <span class="recipe-badge${badgeCls}">${esc(r.engine || "Recipe")}</span>
+                    ${altBadge}
+                    <span class="recipe-title">${esc(r.title || "")}</span>
+                  </div>
+                  ${r.hardware ? `<span class="recipe-hw">${esc(r.hardware)}</span>` : ""}
+                </div>
+                ${r.summary ? `<p class="recipe-summary">${esc(r.summary)}</p>` : ""}
+                ${r.cmd ? `<div class="code-box">${esc(r.cmd)}<button class="copy-btn" type="button" data-copy="${esc(r.cmd)}">Copy</button></div>` : ""}
+                ${r.url ? `<div class="recipe-foot"><a class="recipe-ext" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">Open verified recipe &amp; setup docs &#8599;</a></div>` : ""}
+              </div>`;
+          }).join("")}</div>`
+        : `<p class="note">No serving recipes listed yet for this format.</p>`;
+
+      body.innerHTML = `
+        <div class="sub-h">Download This Quant</div>
+        ${downloadCard}
+        <div class="sub-h">Top Serving Recipes (${recipes.length})</div>
+        ${recipesHtml}`;
+      wireCopyButtons(body);
     }
     function domBarWidth(fid) {
       return Math.max(4, Math.min(100, ((Number(fid ?? 0) - 65) / 35) * 100));
@@ -6511,6 +7390,12 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         </div>`).join("");
 
       const repoDisplay = arm.hf_repo ? (arm.revision ? `${arm.hf_repo}@${arm.revision}` : `${arm.hf_repo} (Unpinned)`) : "-";
+      const repoHtml = arm.hf_repo_url
+        ? `<a href="${esc(arm.hf_repo_url)}" target="_blank" rel="noopener noreferrer">${esc(repoDisplay)} &#8599;</a>`
+        : esc(repoDisplay);
+      const manifestHtml = (arm.manifest && arm.hf_direct_url)
+        ? `<a href="${esc(arm.hf_direct_url)}" target="_blank" rel="noopener noreferrer">${esc(arm.manifest)} &#8599;</a>`
+        : esc(arm.manifest || "-");
       const cardLink = arm.card_path
         ? `<a href="${esc(arm.card_path)}" target="_blank" rel="noopener">Open @2x PNG Summary Card</a>`
         : "Not generated";
@@ -6583,8 +7468,8 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
 
         <div class="sub-h">Provenance &amp; Receipt</div>
         <div class="kv-grid">
-          <div class="kv-item"><div class="kv-k" data-tip="hf_pin" tabindex="0">HuggingFace Repo / Commit</div><div class="kv-v">${esc(repoDisplay)}</div></div>
-          <div class="kv-item"><div class="kv-k">File / Manifest</div><div class="kv-v">${esc(arm.manifest || "-")}</div></div>
+          <div class="kv-item"><div class="kv-k" data-tip="hf_pin" tabindex="0">HuggingFace Repo / Commit</div><div class="kv-v">${repoHtml}</div></div>
+          <div class="kv-item"><div class="kv-k">File / Manifest</div><div class="kv-v">${manifestHtml}</div></div>
           <div class="kv-item"><div class="kv-k" data-tip="routed_bpw" tabindex="0">Effective / Routed BPW</div><div class="kv-v">${arm.effective_bpw != null ? Number(arm.effective_bpw).toFixed(3) : "-"} eff. / ${arm.routed_bpw != null ? Number(arm.routed_bpw).toFixed(3) : "-"} routed</div></div>
           <div class="kv-item"><div class="kv-k" data-tip="scoring_mode" tabindex="0">Scoring Mode</div><div class="kv-v">${esc(scoringModeLabel)}</div></div>
           <div class="kv-item"><div class="kv-k" data-tip="corpus_sha" tabindex="0">Corpus Pack SHA256</div><div class="kv-v">${esc(arm.pack_sha256 ? arm.pack_sha256.slice(0, 16) : "-")}</div></div>
@@ -6944,7 +7829,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         const hq = hashParam("quant");
         const hTab = hashParam("tab");
         const hVs = hashParam("vs");
-        const validTabs = ["domains", "reliability", "compare", "card", "appendix"];
+        const validTabs = ["domains", "recipes", "reliability", "compare", "card", "appendix"];
         const openTab = validTabs.includes(hTab) ? hTab : (hVs ? "compare" : "domains");
         const found = hq ? (RAW.arms || []).find(a => a.slug === hq) : null;
         if (found) state.model = found.family_key;
@@ -8007,6 +8892,7 @@ def build_leaderboard(
         if stale.name not in rendered_pngs:
             stale.unlink()
 
+    annotate_repo_links_and_recipes(arm_records)
     models_index = build_models_index(arm_records, family_anchors=family_anchors)
     payload = {
         "schema_version": "quantmark-leaderboard-v1.0",
