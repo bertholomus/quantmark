@@ -1875,6 +1875,45 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
 
     # BEGIN_FITQ_RECIPES
     if "fitq" in fmt:
+        if fmt == "fitq2" or "fitq2" in repo.lower():
+            recipes = []
+            if repo_url:
+                recipes.append(
+                    _recipe(
+                        rid="qwen4-cuteafd-fitq2-card",
+                        title="FITQ 2.0 Checkpoint & Format Manifest",
+                        engine="CuteAFD",
+                        hardware="NVIDIA RTX / DGX Spark",
+                        summary="FITQ 2.0 safetensors package (fitq_manifest.json + cuteafd.json) with fq6 core and host FP8 PLE offload.",
+                        url=repo_url,
+                        cmd=f"hf download {repo}",
+                    )
+                )
+            recipes.append(
+                _recipe(
+                    rid="qwen4-cuteafd-engine-fitq2",
+                    title="CuteAFD Runtime (FITQ 2.0 Loader)",
+                    engine="CuteAFD",
+                    hardware="NVIDIA RTX / DGX Spark",
+                    summary="Reference CuteAFD serving engine with native FITQ 2.0 loader and host PLE offload.",
+                    url="https://github.com/tpurtell/cuteafd",
+                    cmd="git clone -b dev https://github.com/tpurtell/cuteafd",
+                )
+            )
+            recipes.append(
+                _recipe(
+                    rid="qwen4-tessera-alt-fitq2",
+                    title="Kindling Tessera (EXLR8 Alternative)",
+                    engine="Tessera",
+                    hardware="RTX 3090 / 5090 / Spark / Mac",
+                    summary="Cross-platform 1-command Kindling Tessera recipes for Qwen4 EXLR8 v2 across CUDA, Metal, and ROCm.",
+                    url=_kindling_recipe_url("qwen4-35b-a3b"),
+                    cmd="tesserax --recipe kindling:qwen4-35b-a3b serve",
+                    is_tessera=True,
+                    is_alternative=True,
+                )
+            )
+            return recipes[:4]
         if fam == "mistral5-nano":
             recipes = []
             if repo_url:
@@ -4569,7 +4608,7 @@ __PRIVATE_BANNER__
         <article class="feat" id="m-benchmax">
           <div class="feat-k">05 · BENCHMAX</div>
           <h3>Overfitting verification</h3>
-          <p>Every quant is scored on public prompts and on an offline private vault. Benchmax runs family-normalized paired Difference-in-Differences (IVW log-ratio DiD with Holm correction) against each model family's highest-fidelity clean unhealed reference anchor so intrinsic prompt difficulty cancels out and only genuine calibration overfitting triggers WATCH or ALARM.</p>
+          <p>Every quant is scored on public prompts and on an offline private vault. Benchmax runs family-normalized paired Difference-in-Differences (IVW log-ratio DiD with Holm correction) against each model family's highest-fidelity clean reference anchor so intrinsic prompt difficulty cancels out and only genuine calibration overfitting triggers WATCH or ALARM.</p>
           <div class="feat-foot"><span class="feat-stat" data-stat="benchmax"></span><button class="link-btn" type="button" data-sort-goto="bm">Rank by Benchmax DiD</button></div>
         </article>
         <article class="feat" id="m-proc">
@@ -4896,7 +4935,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       },
       benchmax: {
         t: "Benchmax Overfitting Check (Family-Normalized DiD)",
-        b: "Runs slice-stratified IVW log-ratio Difference-in-Differences (DiD) with Holm correction on paired public vs offline private-vault prompts against each model family's highest-fidelity clean unhealed reference anchor (with Welch t + Holm fallback excluding n<5 strata when no family peer exists).",
+        b: "Runs slice-stratified IVW log-ratio Difference-in-Differences (DiD) with Holm correction on paired public vs offline private-vault prompts against each model family's highest-fidelity clean reference anchor (with Welch t + Holm fallback excluding n<5 strata when no family peer exists).",
         h: "Cancels out intrinsic private-vs-public doc difficulty. OK (~0% DiD) = generalizes honestly; WATCH or ALARM = public prompts look artificially better than unseen private text."
       },
       benchmax_ratio: {
@@ -8435,7 +8474,7 @@ __PRIVATE_BANNER__
         <div class="alarm-step">
           <div class="alarm-step-k">02 · FAMILY-NORMALIZED DiD</div>
           <strong>Anchor-normalized private vs. public check.</strong> Every verified quant is compared against its
-          model family's highest-fidelity clean unhealed reference anchor via slice-stratified IVW log-ratio DiD with
+          model family's highest-fidelity clean reference anchor via slice-stratified IVW log-ratio DiD with
           Holm correction so intrinsic doc difficulty cancels out and only genuine overfitting flags
           <code>WATCH</code> or <code>ALARM</code>.
         </div>
