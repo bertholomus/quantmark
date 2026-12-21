@@ -537,7 +537,7 @@ ac('trackPageview');
     .th-btn[data-tip]:hover, .th-static[data-tip]:hover { text-decoration: underline dotted rgba(255, 194, 74, 0.55); text-underline-offset: 3px; }
     .th-static[data-tip], .tier-key-item[data-tip], .pos-col[data-tip],
     .fmt-badge[data-tip], .badge-tier[data-tip], .frontier-badge[data-tip],
-    .pin-badge[data-tip], .mode-badge[data-tip], .scope-badge[data-tip] { cursor: help; }
+    .pin-badge[data-tip], .mode-badge[data-tip], .scope-badge[data-tip], .warn-badge[data-tip] { cursor: help; }
     .cmp-table th[data-tip], .cmp-table td[data-tip], .receipt-stats dt[data-tip] {
       cursor: help; text-decoration: underline dotted rgba(255, 194, 74, 0.36); text-underline-offset: 3px;
     }
@@ -583,6 +583,17 @@ ac('trackPageview');
       padding: 1px 6px; border-radius: 5px; margin-left: 4px;
       background: rgba(239, 106, 80, 0.14); color: var(--bad); border: 1px solid rgba(239, 106, 80, 0.34); white-space: nowrap;
     }
+    .warn-badge {
+      display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: middle;
+      font-family: var(--font-mono); font-size: 10px; font-weight: 600;
+      padding: 1px 6px; border-radius: 5px;
+      background: rgba(255, 194, 74, 0.14); color: var(--amber); border: 1px solid rgba(255, 194, 74, 0.38); white-space: nowrap;
+    }
+    .qat-notice {
+      margin: 0 0 12px; padding: 9px 12px; border-radius: 8px;
+      background: rgba(255, 194, 74, 0.11); border: 1px solid rgba(255, 194, 74, 0.38);
+      color: var(--amber); font-size: 12px; line-height: 1.45;
+    }
     .pin-badge {
       display: inline-block; font-family: var(--font-mono); font-size: 10px; font-weight: 500;
       padding: 0 5px; border-radius: 5px; color: var(--muted); border: 1px solid var(--line-strong); white-space: nowrap;
@@ -592,6 +603,27 @@ ac('trackPageview');
       padding: 0 6px; border-radius: 5px; color: var(--ember); background: rgba(255, 107, 26, 0.12);
       border: 1px solid rgba(255, 107, 26, 0.4); white-space: nowrap;
     }
+    .quarantine-banner {
+      flex: 1 1 100%; margin-top: 8px; padding: 10px 12px; border-radius: 9px;
+      background: rgba(255, 194, 74, 0.09); border: 1px solid rgba(255, 194, 74, 0.42);
+      color: var(--paper); font-size: 12px; line-height: 1.45; min-width: 0;
+    }
+    .q-ban-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 5px; }
+    .q-ban-pill {
+      display: inline-flex; align-items: center; font-family: var(--font-mono); font-size: 10px; font-weight: 700;
+      letter-spacing: 0.06em; padding: 2px 7px; border-radius: 999px;
+      background: rgba(255, 194, 74, 0.20); color: var(--amber); border: 1px solid rgba(255, 194, 74, 0.50);
+      white-space: nowrap;
+    }
+    .q-ban-list { margin: 0; padding-left: 18px; color: var(--muted); font-size: 11.5px; }
+    .q-ban-list li { margin: 2px 0; overflow-wrap: anywhere; }
+    .q-ban-list code { font-family: var(--font-mono); color: var(--amber); font-size: 11px; }
+    .quality-strip {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px;
+      padding: 8px 11px; margin: 0 0 12px; border-radius: 8px;
+      background: var(--surface-2); border: 1px solid var(--line); font-size: 12px; color: var(--muted);
+    }
+    .quality-strip strong { font-family: var(--font-mono); color: var(--white-hot); font-weight: 600; }
 
     /* Desktop Table Shell (matches BusinessMark) */
     .table-shell {
@@ -1293,6 +1325,15 @@ ac('trackPageview');
       *, *::before, *::after { transition: none !important; animation: none !important; }
     }
   </style>
+  <link rel="canonical" href="https://kindlingai.github.io/quantmark/">
+  <link rel="alternate" type="text/plain" title="QuantMark LLMs Guide" href="https://kindlingai.github.io/quantmark/llms.txt">
+  <link rel="alternate" type="application/json" title="QuantMark Best Quants API v1" href="https://kindlingai.github.io/quantmark/api/v1/best.json">
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://kindlingai.github.io/quantmark/#website","name":"QuantMark","alternateName":"Kindling AI QuantMark","url":"https://kindlingai.github.io/quantmark/","description":"Open, reproducible token-level LLM quantization benchmark measuring exact full-vocabulary FP64 KL divergence against unmodified native-precision base teachers.","publisher":{"@type":"Organization","name":"Kindling AI","url":"https://github.com/kindlingai"}},{"@type":"Dataset","@id":"https://kindlingai.github.io/quantmark/#dataset","name":"QuantMark LLM Quantization Benchmark","description":"Exact full-vocabulary FP64 KL divergence, fidelity (100 * exp(-KL)), CVaR-5% tail risk, 32K long-context KL, procedural KL, memory footprint, and Benchmax anti-overfitting scores for quantized LLMs across: Qwen4-35B-A3B, GLM-5.3-Flash, Qwen3.8-27B, Mistral-5-Nano-95B, Gemma-4-26B-A4B, Gemma-4-31B, DeepSeek-V4.1-Flash-1214.","url":"https://kindlingai.github.io/quantmark/","version":"1.0","dateModified":"2026-12-21T01:57:01Z","license":"https://www.apache.org/licenses/LICENSE-2.0","isAccessibleForFree":true,"creator":{"@type":"Organization","name":"Kindling AI","url":"https://github.com/kindlingai"},"keywords":["LLM quantization benchmark","KL divergence","Pareto frontier","EXL3","EXLR8","FITQ","FITQ2","FP8","GGUF","LAMQ","NVFP4","Qwen4-35B-A3B","GLM-5.3-Flash","Qwen3.8-27B","Mistral-5-Nano-95B","Gemma-4-26B-A4B","Gemma-4-31B","DeepSeek-V4.1-Flash-1214"],"variableMeasured":["Macro KL Divergence","Fidelity (%)","Top-1 Match Rate","CVaR-5% Tail KL","32K Long-Context KL","Effective BPW","GPU VRAM (GiB)","RAM Offload (GiB)","Total Footprint (GiB)","Benchmax Status"],"distribution":[{"@type":"DataDownload","name":"QuantMark Best Quants API v1","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/best.json"},{"@type":"DataDownload","name":"QuantMark Full Leaderboard JSON","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/data/leaderboard.json"},{"@type":"DataDownload","name":"QuantMark AI Agent Guide (llms.txt)","encodingFormat":"text/plain","contentUrl":"https://kindlingai.github.io/quantmark/llms.txt"}],"hasPart":[{"@type":"Dataset","name":"Best Qwen4-35B-A3B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/qwen4/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/qwen4.json"}]},{"@type":"Dataset","name":"Best GLM-5.3-Flash Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/glm53/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/glm53.json"}]},{"@type":"Dataset","name":"Best Qwen3.8-27B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/qwen38/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/qwen38.json"}]},{"@type":"Dataset","name":"Best Mistral-5-Nano-95B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/mistral5-nano/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/mistral5-nano.json"}]},{"@type":"Dataset","name":"Best Gemma-4-26B-A4B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/gemma4-26b/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/gemma4-26b.json"}]},{"@type":"Dataset","name":"Best Gemma-4-31B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/gemma4-31b/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/gemma4-31b.json"}]},{"@type":"Dataset","name":"Best DeepSeek-V4.1-Flash-1214 Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/ds41/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/ds41.json"}]}]}]}</script>
+  <style>
+    .footer-agents { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 12.5px; color: var(--muted); }
+    .footer-agents strong { color: var(--paper); font-weight: 600; }
+    .footer-agents code { background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; padding: 2px 7px; font-size: 11.5px; color: var(--paper); max-width: 100%; overflow-wrap: anywhere; word-break: break-word; }
+  </style>
 </head>
 <body>
   <a class="skip-link" href="#leaderboard">Skip to leaderboard</a>
@@ -1432,6 +1473,11 @@ ac('trackPageview');
             <button class="seg-btn active" type="button" data-size="vram" aria-pressed="true" title="GPU VRAM the quant keeps on the GPU">GPU VRAM</button>
             <button class="seg-btn" type="button" data-size="total" aria-pressed="false" title="GPU VRAM plus System RAM offload (PLE / Engram tables)">Total (VRAM + RAM)</button>
           </div>
+          <div class="seg-group" id="quality-group" role="group" aria-label="Quality metric view">
+            <button class="seg-btn active" type="button" data-qmode="macro" aria-pressed="true" data-tip="macro_kl">Macro KL (10)</button>
+            <button class="seg-btn" type="button" data-qmode="nkl" aria-pressed="false" data-tip="nkl_control">NKL</button>
+            <button class="seg-btn" type="button" data-qmode="excl_rm" aria-pressed="false" data-tip="excl_realmark">Excl. RealMark (9)</button>
+          </div>
           <label class="custom-gb" title="Custom rig: GPU VRAM budget in GiB (exact value, no headroom added)"><span id="rig-vram-label">VRAM GiB</span>
             <input id="rig-vram-input" type="number" min="1" step="1" placeholder="24" aria-label="Custom rig VRAM GiB">
           </label>
@@ -1458,7 +1504,8 @@ ac('trackPageview');
             <div class="seg-group" role="group" aria-label="X axis metric">
               <button class="seg-btn active" type="button" data-xmetric="vram" aria-pressed="true" data-tip="vram_bpw">GPU VRAM</button>
               <button class="seg-btn" type="button" data-xmetric="total" aria-pressed="false" data-tip="total_gib">Total GiB</button>
-              <button class="seg-btn" type="button" data-xmetric="bpw" aria-pressed="false" data-tip="eff_bpw">Eff. BPW</button>
+              <button class="seg-btn" type="button" data-xmetric="bpw" aria-pressed="false" data-tip="gpu_bpw">GPU BPW</button>
+              <button class="seg-btn" type="button" data-xmetric="total_bpw" aria-pressed="false" data-tip="total_bpw">Total BPW</button>
             </div>
             <div class="seg-group" role="group" aria-label="Y axis metric">
               <button class="seg-btn active" type="button" data-ymetric="fidelity" aria-pressed="true" data-tip="fidelity">Fidelity %</button>
@@ -1495,8 +1542,8 @@ ac('trackPageview');
                 <th class="tier-rail-th" scope="col" data-tip="tier">Tier</th>
                 <th class="pin-col-th center" scope="col"><span class="th-static" data-tip="chart_pin">Pin</span></th>
                 <th class="sortable sticky-col" data-sort="name" aria-sort="none"><button class="th-btn" type="button">Quant / Provider<span class="arrow"></span></button></th>
-                <th class="sortable right" data-sort="size" aria-sort="none"><button class="th-btn" type="button" data-tip="vram_bpw"><span id="size-th-label">GPU VRAM / BPW</span><span class="arrow"></span></button></th>
-                <th class="sortable right sort-active" data-sort="kl" aria-sort="ascending"><button class="th-btn" type="button" data-tip="fidelity">Fidelity / KL<span class="arrow"></span></button></th>
+                <th class="sortable right" data-sort="size" aria-sort="none"><button class="th-btn" type="button" data-tip="vram_bpw"><span id="size-th-label">GPU VRAM / GPU BPW</span><span class="arrow"></span></button></th>
+                <th class="sortable right sort-active" data-sort="kl" aria-sort="ascending"><button class="th-btn" type="button" data-tip="fidelity"><span id="kl-th-label">Fidelity / KL</span><span class="arrow"></span></button></th>
                 <th><span class="th-static" data-tip="domains_10">10 Domains<span class="th-sub">6 core | 4 held-out</span></span></th>
                 <th class="sortable right" data-sort="cvar" aria-sort="none"><button class="th-btn" type="button" data-tip="cvar5">Tail Risk<span class="th-sub">CVaR-5% KL</span><span class="arrow"></span></button></th>
                 <th class="sortable right" data-sort="long" aria-sort="none"><button class="th-btn" type="button" data-tip="long_32k">Long Context<span class="th-sub">32K KL · position decay</span><span class="arrow"></span></button></th>
@@ -1560,7 +1607,7 @@ ac('trackPageview');
         <article class="feat" id="m-benchmax">
           <div class="feat-k">05 · BENCHMAX</div>
           <h3>Overfitting verification</h3>
-          <p>Every quant is scored on public prompts and on an offline private vault. Benchmax runs family-normalized paired Difference-in-Differences (IVW log-ratio DiD with Holm correction) against each model family's highest-fidelity clean reference anchor so intrinsic prompt difficulty cancels out and only genuine calibration overfitting triggers WATCH or ALARM.</p>
+          <p>Every quant is scored on public prompts and on an offline private vault. Benchmax runs family-normalized paired Difference-in-Differences (IVW log-ratio DiD with Holm correction) against each model family's clean PTQ / non-QAT reference anchor (selected by safety, then neutrality tier Q8_0/FP8 &gt; neutral standard &gt; vendor, then lowest Macro KL) so intrinsic prompt difficulty cancels out and only genuine calibration overfitting triggers WATCH or ALARM.</p>
           <div class="feat-foot"><span class="feat-stat" data-stat="benchmax"></span><button class="link-btn" type="button" data-sort-goto="bm">Rank by Benchmax DiD</button></div>
         </article>
         <article class="feat" id="m-proc">
@@ -1585,38 +1632,43 @@ ac('trackPageview');
             teacher (BF16, or native FP8/FP4 checkpoint with BF16 compute where released as FP8/FP4) across a frozen multi-domain corpus. No LLM judge, no WikiText-only blind spots.
           </p>
           <ul>
-            <li><strong>Macro KL &amp; Fidelity %:</strong> Unweighted mean exact full-vocabulary KL divergence across all 10 domains (6 core + 4 held-out canary). Fidelity % = <code>100 * exp(-KL)</code>. Exact 10-domain runs are ranked separately from partial or Top-K API lower-bound runs.</li>
-            <li><strong>Evaluation Slices:</strong> Per-tokenizer packed <code>full_release</code> (~1.15M scored tokens incl. 32K long-context) and <code>fast_core</code> (~145K-148K total scored tokens / ~72K public-only tokens, an exact 10-domain prefix of <code>full_standard</code>), plus deterministic Layer-2 procedural verification.</li>
+            <li><strong>Macro KL &amp; Fidelity %:</strong> Unweighted mean exact full-vocabulary KL divergence across the 10 standard-length domains (<code>full_standard</code>, ~418K scored tokens: 6 core + 4 held-out canary). Fidelity % = <code>100 * exp(-KL)</code>. Long-context 32K (<code>long_32k</code>, ~737K tokens) is scored separately. Exact 10-domain runs are ranked separately from partial or Top-K API lower-bound runs.</li>
+            <li><strong>Evaluation Slices &amp; Weight Isolation:</strong> Per-tokenizer packed <code>full_release</code> (~1.15M total scored tokens = ~418K <code>full_standard</code> + ~737K <code>long_32k</code>) and <code>fast_core</code> (~145K-148K total / ~72K public-only tokens, an exact 10-domain prefix of <code>full_standard</code>), plus deterministic Layer-2 procedural verification. Verified runs use <code>dequant_ref_only</code> to isolate weight quantization from runtime kernels and KV cache.</li>
             <li><strong>Fits My Machine:</strong> Filter by measured on-disk weight footprint (GiB) with KV-cache headroom for 16 GiB to 512 GiB GPUs and unified memory nodes. Decoder-only scopes (e.g., models with external Engram tables) are explicitly badged with both scopes.</li>
-            <li><strong>Benchmax Verification:</strong> Paired public vs. offline private canary checks catch calibration overfitting via bootstrap 95% confidence intervals.</li>
-            <li><strong>Clean-Base Policy:</strong> Main tables evaluate unmodified base-model quantizations pinned to exact HuggingFace commit SHAs.</li>
+            <li><strong>Benchmax Verification:</strong> Family-normalized IVW log-ratio Difference-in-Differences (DiD) with Holm correction against each family's clean PTQ / non-QAT reference anchor catches public vs. offline private canary overfitting (paired bootstrap 95% CIs are used for row-paired head-to-head comparisons).</li>
+            <li><strong>Clean-Base Policy &amp; Disclosures:</strong> Main tables evaluate unmodified base-model quantizations pinned to exact HuggingFace commit SHAs. Activation-quantized formats (<code>W4A4 (FP4 acts)</code>) and retrained QAT checkpoints (<code>QAT (retrained)</code>) are explicitly badged.</li>
           </ul>
         </div>
 
         <div class="panel">
           <h2>How to submit to <code>kindlingai/quantmark</code></h2>
           <p>
-            Score any locally served quantization against a precomputed public teacher pack (no 400B teacher download required),
-            or package an exact local <code>scores/summary.json</code> with <code>--from-summary</code>, and open a PR.
+            Download a precomputed public teacher pack from <a href="https://huggingface.co/datasets/kindlingai/quantmark-teacher-packs" target="_blank" rel="noopener">kindlingai/quantmark-teacher-packs</a>
+            (no 400B teacher download required), score your locally served quantization via OpenAI-API top-K lower bound (<code>topk_api_k20</code>),
+            or seal an existing exact local <code>scores/summary.json</code> receipt with <code>--from-summary</code> (receipt sealing only, does not run inference), and open a PR.
           </p>
           <div class="code-box"><button class="copy-btn" type="button" data-copy="git clone https://github.com/kindlingai/quantmark.git
 cd quantmark && pip install -e .
-quantmark eval --model Qwen/Qwen4-35B-A3B --quant unsloth/Qwen4-35B-A3B-GGUF --quant-format gguf --format openai-api --api-base http://127.0.0.1:8080/v1 --api-model Qwen4-35B-A3B-UD-Q4_K_XL --file UD-Q4_K_XL --disk-size-gib 33.75 --effective-bpw 5.14 --teacher-pack ./public_teacher_packs/qwen4-35b-a3b --out submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json
-quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json">Copy</button><span class="cm"># 1. Install QuantMark CLI</span>
+hf download kindlingai/quantmark-teacher-packs --repo-type dataset --local-dir ./public_teacher_packs
+quantmark eval --model Qwen/Qwen4-35B-A3B --quant unsloth/Qwen4-35B-A3B-GGUF --quant-format gguf --format openai-api --api-base http://127.0.0.1:8080/v1 --api-model Qwen4-35B-A3B-UD-Q4_K_XL --file UD-Q4_K_XL --commit-sha 3260a77d6f04ad2a5b227b1915b6a1d148140fad --disk-size-gib 33.75 --gpu-vram-gib 22.97 --ram-offload-gib 10.77 --effective-bpw 5.63 --teacher-pack ./public_teacher_packs/qwen4 --out submissions/qwen4/unsloth/ud-q4-k-xl.json
+quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json">Copy</button><span class="cm"># 1. Install QuantMark CLI &amp; download public teacher packs</span>
 git clone https://github.com/kindlingai/quantmark.git
 cd quantmark &amp;&amp; pip install -e .
+hf download kindlingai/quantmark-teacher-packs --repo-type dataset --local-dir ./public_teacher_packs
 
 <span class="cm"># 2. Score an OpenAI-compatible server against the public teacher pack</span>
-<span class="cm">#    (or pass --from-summary public_receipts/&lt;arm&gt;/scores/summary.json --slice fast_core)</span>
+<span class="cm">#    (supports token-ID and decoded-string logprobs via --tokenizer;</span>
+<span class="cm">#     --from-summary seals an existing local summary.json without running inference)</span>
 quantmark eval --model <span class="kw">Qwen/Qwen4-35B-A3B</span> \
   --quant <span class="kw">unsloth/Qwen4-35B-A3B-GGUF</span> --quant-format gguf --format openai-api \
   --api-base http://127.0.0.1:8080/v1 --api-model Qwen4-35B-A3B-UD-Q4_K_XL \
-  --file UD-Q4_K_XL --disk-size-gib 33.75 --effective-bpw 5.14 \
-  --teacher-pack ./public_teacher_packs/qwen4-35b-a3b \
-  --out submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json
+  --file UD-Q4_K_XL --commit-sha 3260a77d6f04ad2a5b227b1915b6a1d148140fad \
+  --disk-size-gib 33.75 --gpu-vram-gib 22.97 --ram-offload-gib 10.77 --effective-bpw 5.63 \
+  --teacher-pack ./public_teacher_packs/qwen4 \
+  --out submissions/qwen4/unsloth/ud-q4-k-xl.json
 
 <span class="cm"># 3. Validate provenance &amp; open a PR to kindlingai/quantmark</span>
-quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json</div>
+quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
           <p style="margin-bottom:0">
             Automated CI verifies schema, HuggingFace repo/commit provenance, and corpus SHA256 for the
             <strong>Community</strong> badge; independent reproduction promotes entries to <strong>Verified</strong>.
@@ -1624,6 +1676,27 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         </div>
       </div>
     </section>
+  
+  <noscript>
+    <section class="qm-noscript" aria-label="QuantMark Model Summary (No JavaScript)" style="margin:24px 0;padding:18px;border:1px solid rgba(242,237,228,0.17);border-radius:12px;background:#181410;">
+      <h2 style="margin:0 0 8px;font-size:18px;color:#FFF6E3;">QuantMark Benchmarked Models Summary</h2>
+      <p style="margin:0 0 12px;color:#A39A8C;font-size:14px;">JavaScript is disabled. Browse static per-model tables below, or fetch machine-readable picks via <a href="./llms.txt">llms.txt</a> and <a href="./api/v1/best.json">api/v1/best.json</a>.</p>
+      <div style="overflow-x:auto;">
+        <table style="width:100%;border-collapse:collapse;font-size:13px;text-align:left;">
+          <thead><tr><th style="padding:8px;border-bottom:1px solid rgba(242,237,228,0.17);">Model Family</th><th style="padding:8px;border-bottom:1px solid rgba(242,237,228,0.17);">Teacher</th><th style="padding:8px;border-bottom:1px solid rgba(242,237,228,0.17);">Quants</th><th style="padding:8px;border-bottom:1px solid rgba(242,237,228,0.17);">Top Overall</th><th style="padding:8px;border-bottom:1px solid rgba(242,237,228,0.17);">Best &lt;=24 GiB / Min Tier</th><th style="padding:8px;border-bottom:1px solid rgba(242,237,228,0.17);">Static / API</th></tr></thead>
+          <tbody>
+            <tr><td><a href="./models/qwen4/">Qwen4-35B-A3B</a></td><td><code>Qwen/Qwen4-35B-A3B</code></td><td>66</td><td>Qwen4 EXLR8 v2 (k6) (97.54%, KL 0.0249, 26.2 GiB)</td><td>Qwen4 EXLR8 v2 (k5) (97.26%, 22.4 GiB)</td><td><a href="./models/qwen4/">Table</a> · <a href="./api/v1/models/qwen4.json">JSON</a></td></tr>
+            <tr><td><a href="./models/glm53/">GLM-5.3-Flash</a></td><td><code>zai-org/GLM-5.3-Flash-BF16</code></td><td>30</td><td>GLM-5.3-Flash EXLR8 (4.29 bpw) (97.89%, KL 0.0213, 163.3 GiB)</td><td>Min &lt;=96GB: GLM-5.3-Flash EXLR8 (2.01 bpw) (88.61%, 78.8 GiB)</td><td><a href="./models/glm53/">Table</a> · <a href="./api/v1/models/glm53.json">JSON</a></td></tr>
+            <tr><td><a href="./models/qwen38/">Qwen3.8-27B</a></td><td><code>Qwen/Qwen3.8-27B</code></td><td>24</td><td>Qwen3.8-27B Unsloth (Q8_0) (99.93%, KL 0.0007, 27.1 GiB)</td><td>Qwen3.8-27B LM Studio (Q6_K) (99.77%, 20.9 GiB)</td><td><a href="./models/qwen38/">Table</a> · <a href="./api/v1/models/qwen38.json">JSON</a></td></tr>
+            <tr><td><a href="./models/mistral5-nano/">Mistral-5-Nano-95B</a></td><td><code>mistralai/NemoChonk-Nano-95B-A7B-Preview</code></td><td>24</td><td>Mistral 5 Nano Unsloth (UD-Q8_K_XL) (99.81%, KL 0.0019, 54.0 GiB)</td><td>Mistral 5 Nano LookAtMyQuant (24GB tier3_mac24) (82.09%, 23.9 GiB)</td><td><a href="./models/mistral5-nano/">Table</a> · <a href="./api/v1/models/mistral5-nano.json">JSON</a></td></tr>
+            <tr><td><a href="./models/gemma4-26b/">Gemma-4-26B-A4B</a></td><td><code>google/gemma-4-26B-A4B-it</code></td><td>22</td><td>Gemma-4-26B-A4B ggml-org (Q8_0) (99.20%, KL 0.0080, 25.0 GiB)</td><td>Gemma-4-26B-A4B LM Studio (Q6_K) (98.32%, 21.1 GiB)</td><td><a href="./models/gemma4-26b/">Table</a> · <a href="./api/v1/models/gemma4-26b.json">JSON</a></td></tr>
+            <tr><td><a href="./models/gemma4-31b/">Gemma-4-31B</a></td><td><code>google/gemma-4-31B-it</code></td><td>20</td><td>Gemma-4-31B-Dense ggml-org (Q8_0) (99.82%, KL 0.0018, 30.4 GiB)</td><td>Gemma-4-31B-Dense Bartowski (Q4_K_M) (97.69%, 18.2 GiB)</td><td><a href="./models/gemma4-31b/">Table</a> · <a href="./api/v1/models/gemma4-31b.json">JSON</a></td></tr>
+            <tr><td><a href="./models/ds41/">DeepSeek-V4.1-Flash-1214</a></td><td><code>deepseek-ai/DeepSeek-V4.1-Flash-1214</code></td><td>15</td><td>Unsloth UD-Q4_K_XL (98.13%, KL 0.0189, 277.2 GiB)</td><td>Min &lt;=128GB: SAGE REXL3 1.55bpw (1x Spark) (81.68%, 109.4 GiB)</td><td><a href="./models/ds41/">Table</a> · <a href="./api/v1/models/ds41.json">JSON</a></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </noscript>
   </main>
 
   <footer class="site-footer">
@@ -1638,6 +1711,12 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         <button class="footer-fb" type="button" id="footer-feedback-btn">Send Feedback</button>
         <a href="./data/leaderboard.json" target="_blank" rel="noopener">Raw JSON</a>
       </div>
+    </div>
+    <div class="wrap footer-agents" aria-label="For AI Agents">
+      <strong>For AI Agents:</strong>
+      <a href="./llms.txt">llms.txt</a>
+      <a href="./api/v1/best.json">Best Quants JSON API</a>
+      <code>quantmark best --model qwen4 --vram 24 --json</code>
     </div>
   </footer>
 
@@ -1686,18 +1765,18 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
     </p>
     <div class="step-list">
       <div class="step-card">
-        <div class="step-title">1. Install the QuantMark CLI</div>
-        <div class="code-box">git clone https://github.com/kindlingai/quantmark.git &amp;&amp; cd quantmark &amp;&amp; pip install -e .<button class="copy-btn" type="button" data-copy="git clone https://github.com/kindlingai/quantmark.git && cd quantmark && pip install -e .">Copy</button></div>
+        <div class="step-title">1. Install QuantMark CLI &amp; download public teacher packs</div>
+        <div class="code-box">git clone https://github.com/kindlingai/quantmark.git &amp;&amp; cd quantmark &amp;&amp; pip install -e . &amp;&amp; hf download kindlingai/quantmark-teacher-packs --repo-type dataset --local-dir ./public_teacher_packs<button class="copy-btn" type="button" data-copy="git clone https://github.com/kindlingai/quantmark.git && cd quantmark && pip install -e . && hf download kindlingai/quantmark-teacher-packs --repo-type dataset --local-dir ./public_teacher_packs">Copy</button></div>
       </div>
       <div class="step-card">
-        <div class="step-title">2. Score a served quant against the public teacher pack (or pass --from-summary)</div>
-        <div class="code-box">quantmark eval --model Qwen/Qwen4-35B-A3B --quant unsloth/Qwen4-35B-A3B-GGUF --quant-format gguf --format openai-api --api-base http://127.0.0.1:8080/v1 --api-model Qwen4-35B-A3B-UD-Q4_K_XL --file UD-Q4_K_XL --disk-size-gib 33.75 --effective-bpw 5.14 --teacher-pack ./public_teacher_packs/qwen4-35b-a3b --out submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<button class="copy-btn" type="button" data-copy="quantmark eval --model Qwen/Qwen4-35B-A3B --quant unsloth/Qwen4-35B-A3B-GGUF --quant-format gguf --format openai-api --api-base http://127.0.0.1:8080/v1 --api-model Qwen4-35B-A3B-UD-Q4_K_XL --file UD-Q4_K_XL --disk-size-gib 33.75 --effective-bpw 5.14 --teacher-pack ./public_teacher_packs/qwen4-35b-a3b --out submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json">Copy</button></div>
+        <div class="step-title">2. Score a served quant via OpenAI-API top-K lower bound (or seal a precomputed summary with --from-summary)</div>
+        <div class="code-box">quantmark eval --model Qwen/Qwen4-35B-A3B --quant unsloth/Qwen4-35B-A3B-GGUF --quant-format gguf --format openai-api --api-base http://127.0.0.1:8080/v1 --api-model Qwen4-35B-A3B-UD-Q4_K_XL --file UD-Q4_K_XL --commit-sha 3260a77d6f04ad2a5b227b1915b6a1d148140fad --disk-size-gib 33.75 --gpu-vram-gib 22.97 --ram-offload-gib 10.77 --effective-bpw 5.63 --teacher-pack ./public_teacher_packs/qwen4 --out submissions/qwen4/unsloth/ud-q4-k-xl.json<button class="copy-btn" type="button" data-copy="quantmark eval --model Qwen/Qwen4-35B-A3B --quant unsloth/Qwen4-35B-A3B-GGUF --quant-format gguf --format openai-api --api-base http://127.0.0.1:8080/v1 --api-model Qwen4-35B-A3B-UD-Q4_K_XL --file UD-Q4_K_XL --commit-sha 3260a77d6f04ad2a5b227b1915b6a1d148140fad --disk-size-gib 33.75 --gpu-vram-gib 22.97 --ram-offload-gib 10.77 --effective-bpw 5.63 --teacher-pack ./public_teacher_packs/qwen4 --out submissions/qwen4/unsloth/ud-q4-k-xl.json">Copy</button></div>
       </div>
       <div class="step-card">
         <div class="step-title">3. Validate &amp; open a Pull Request</div>
-        <div class="code-box">quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<button class="copy-btn" type="button" data-copy="quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json">Copy</button></div>
+        <div class="code-box">quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json<button class="copy-btn" type="button" data-copy="quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json">Copy</button></div>
         <div style="margin-top:6px;font-size:12px;color:var(--muted);">
-          CI verifies the schema, HuggingFace repo/commit provenance, corpus SHA256, and metric bounds automatically. See <code>CONTRIBUTING.md</code> for full format notes (GGUF, EXL3, NVFP4, FP8, AWQ, EXLR8).
+          CI verifies the schema, HuggingFace repo/commit provenance, corpus SHA256, and metric bounds automatically. See <a href="https://huggingface.co/datasets/kindlingai/quantmark-teacher-packs" target="_blank" rel="noopener">public teacher packs</a> and <code>CONTRIBUTING.md</code> for format notes (GGUF, EXL3, NVFP4, FP8, AWQ, EXLR8).
         </div>
       </div>
     </div>
@@ -1786,19 +1865,34 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       tier_c: { t: "Tier C · Compact (88-92%)", b: "Macro KL roughly 0.0834 to 0.1278. Ultra-low-bit compression with noticeable divergence on strict syntax, code, or hard reasoning.", h: "Inspect the Reliability tab (CVaR-5% and Hard Flips) before using for coding/agents." },
       tier_d: { t: "Tier D · Extreme (<88%)", b: "Macro KL > 0.1278. Heavy probability distortion from extreme bit-width reduction.", h: "Best reserved for experimentation or ultra-constrained hardware." },
       vram_bpw: {
-        t: "GPU VRAM & Effective BPW",
-        b: "Weight footprint resident on GPU (GiB) alongside average bits per weight (BPW) across all parameters. Use the Total toggle to include CPU-offloaded embedding or Engram tables.",
+        t: "GPU VRAM & GPU BPW (excl. host table)",
+        b: "Weight footprint resident on GPU (GiB) alongside GPU BPW (8 * GPU weight bytes / decoder parameters, excluding host-RAM PLE or Engram tables). Switch to Total (VRAM + RAM) to view full footprint and Total BPW.",
         h: "Smaller fits tighter GPUs; leave ~10-15% VRAM headroom for KV cache and activations."
       },
       total_gib: {
         t: "Total Footprint (VRAM + System RAM)",
-        b: "Combined memory needed across GPU VRAM plus any weights offloaded to host System RAM (such as Gemma-4 Per-Layer Embeddings or Engram tables).",
+        b: "Combined memory needed across GPU VRAM plus any weights offloaded to host System RAM (such as Per-Layer Embeddings or Engram tables).",
         h: "Critical for unified-memory machines (like DGX Spark or Apple Silicon) where GPU and CPU share one pool."
       },
+      gpu_bpw: {
+        t: "GPU BPW (excl. host table)",
+        b: "Average bits per weight across GPU-resident decoder weights (excluding CPU-offloaded PLE or Engram lookup tables). Identical to Total BPW on models without host-offload tables.",
+        h: "Measures GPU VRAM compression efficiency; use Total BPW to compare full disk/unified-memory footprint."
+      },
+      total_bpw: {
+        t: "Total BPW (incl. host table)",
+        b: "Total weight bytes across GPU VRAM plus host-offloaded tables multiplied by 8, divided by total model parameters.",
+        h: "Accounts for the full memory and disk cost of offloaded PLE/Engram tables on unified-memory or host-RAM-constrained systems."
+      },
       eff_bpw: {
-        t: "Effective BPW (Bits Per Weight)",
-        b: "Total weight bytes on disk multiplied by 8, divided by total model parameters. Accounts for quantization scales, block metadata, and higher-precision sensitive layers.",
-        h: "Lower = smaller model. BF16 is 16.0 bpw; 4-bit quants typically sit around 4.1-5.0 eff. bpw."
+        t: "GPU BPW (excl. host table) / Effective BPW",
+        b: "Average bits per weight across GPU-resident decoder weights (excluding host-RAM tables on offload architectures, or all weights on standard models). Accounts for quantization scales, block metadata, and higher-precision sensitive layers.",
+        h: "Lower = smaller GPU footprint. Switch to Total (VRAM + RAM) or Total BPW to include offloaded host tables."
+      },
+      excl_realmark: {
+        t: "Macro KL Excl. RealMark (9 Domains)",
+        b: "Unweighted mean exact KL across the 9 non-RealMark domains (5 core + 4 held-out canary), excluding realmark_sessions for cross-check transparency.",
+        h: "Verify that rankings hold both with all 10 domains and when excluding RealMark multi-turn sessions."
       },
       routed_bpw: {
         t: "Effective vs Routed BPW",
@@ -1887,7 +1981,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       },
       benchmax: {
         t: "Benchmax Overfitting Check (Family-Normalized DiD)",
-        b: "Runs slice-stratified IVW log-ratio Difference-in-Differences (DiD) with Holm correction on paired public vs offline private-vault prompts against each model family's highest-fidelity clean reference anchor (with Welch t + Holm fallback excluding n<5 strata when no family peer exists).",
+        b: "Runs slice-stratified IVW log-ratio Difference-in-Differences (DiD) with Holm correction on paired public vs offline private-vault prompts against each model family's clean PTQ / non-QAT reference anchor (selected by safety, then neutrality tier Q8_0/FP8 > neutral standard > vendor, then lowest Macro KL; Welch t + Holm fallback excluding n<5 strata when no family peer exists).",
         h: "Cancels out intrinsic private-vs-public doc difficulty. OK (~0% DiD) = generalizes honestly; WATCH or ALARM = public prompts look artificially better than unseen private text."
       },
       benchmax_ratio: {
@@ -1901,9 +1995,9 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         h: "Use Family DiD for apples-to-apples overfitting detection across intrinsic doc difficulty."
       },
       pareto: {
-        t: "Pareto Frontier",
-        b: "A quant is on the Pareto frontier when no other quant of the same base model is both smaller (lower eff. BPW) AND closer to the teacher (lower Macro KL).",
-        h: "Frontier picks give you the best possible fidelity for their size class."
+        t: "Pareto Frontier (GPU VRAM vs Total)",
+        b: "A quant is on the active Pareto frontier when no other quant of the same base model is both smaller on the selected footprint scope (GPU VRAM / GPU BPW vs Total GiB / Total BPW) AND closer to the teacher (lower Macro KL).",
+        h: "Switch between GPU VRAM and Total (VRAM + RAM) to see how offloaded host tables shift frontier membership."
       },
       chart_pin: {
         t: "Pin Quants to Chart",
@@ -1961,9 +2055,9 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         h: "Lower is better; closely tracks full_release Macro KL."
       },
       nkl_control: {
-        t: "NKL / ControlKL",
-        b: "Normalized KL (NKL) expresses this quant's KL as a percentage of a reference baseline's ControlKL, making relative degradation easy to compare across slices.",
-        h: "Lower NKL % means closer fidelity relative to the control baseline."
+        t: "NKL (Entropy-Normalized KL) / ControlKL",
+        b: "Normalized KL (NKL = Macro KL / teacher entropy) expresses quantization KL as a fraction of the teacher's intrinsic next-token entropy, normalizing away base-model entropy scale differences.",
+        h: "Lower NKL % means less relative distortion of the teacher's distribution."
       },
       scoring_mode: {
         t: "Scoring Mode (Exact Full-Vocab vs Top-K LB)",
@@ -2032,7 +2126,22 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       fmt_mxfp4: { t: "MXFP4 Format (Microscaling FP4)", b: "OCP Microscaling 4-bit floating-point format sharing a power-of-two scale exponent across 32-weight blocks.", h: "Hardware-friendly 4-bit format used in several native MoE checkpoints." },
       fmt_fp8: { t: "FP8 Format (8-bit Floating Point)", b: "8-bit floating-point weights (typically E4M3), halving BF16 weight memory while staying near-lossless.", h: "Common high-fidelity baseline (~99%+ fidelity)." },
       fmt_awq: { t: "AWQ Format (Activation-Aware)", b: "Activation-Aware Weight Quantization (typically W4A16) that protects salient weight channels using activation statistics.", h: "Fast standard 4-bit GPU format supported by vLLM, SGLang, and TensorRT-LLM." },
-      fmt_lamq: { t: "Quantization Format", b: "Weight compression format used to quantize this model checkpoint.", h: "Compare across formats on the Pareto chart to see which gives the best fidelity at your size budget." }
+      fmt_lamq: { t: "Quantization Format", b: "Weight compression format used to quantize this model checkpoint.", h: "Compare across formats on the Pareto chart to see which gives the best fidelity at your size budget." },
+      eval_backend_dequant: {
+        t: "Eval Backend: dequant_ref_only",
+        b: "Verified QuantMark runs dequantize checkpoint weights into BF16 and compute exact FP64 full-vocabulary KL against the native base teacher. This isolates weight quantization quality from runtime kernel approximations and KV-cache quantization.",
+        h: "Apples-to-apples weight fidelity; live serving speed and runtime kernel behavior are measured separately."
+      },
+      act_quant_w4a4: {
+        t: "Activation Quantization (W4A4 vs W*A16)",
+        b: "NVFP4 quantizes both weights and activations to 4-bit FP4 (W4A4), whereas weight-only formats (GGUF, EXL3, EXLR8, AWQ) keep activations in BF16/FP16 (W*A16).",
+        h: "Activation quantization adds extra distribution shift beyond weight quantization alone."
+      },
+      qat_disclosure: {
+        t: "QAT (Quantization-Aware Training)",
+        b: "QAT checkpoints are retrained with quantization in the loop, shifting weights away from the unmodified base checkpoint. Because the reference teacher is the original base model, QAT KL divergence is not directly comparable to pure Post-Training Quantization (PTQ).",
+        h: "Evaluate QAT checkpoints separately from PTQ rows when comparing teacher KL."
+      }
     };
     function fmtTipKey(fmtLabel) {
       const u = String(fmtLabel || "").toUpperCase();
@@ -2064,6 +2173,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
     const IS_TOUCH = window.matchMedia("(pointer: coarse)").matches || window.innerWidth <= 768;
     const state = {
       model: null, hwPreset: "any", customVram: null, customRam: null, unified: false, sizeMode: "vram",
+      qualityMode: "macro",
       search: "", format: "ALL", provider: "ALL", tier: "ALL",
       view: "split", xMetric: "vram", yMetric: "fidelity", sortKey: "kl", sortDir: "asc", showAll: false,
       activeSlug: null, drawerTab: "domains", compareSlug: null, comboItems: [], comboActive: -1,
@@ -2175,6 +2285,195 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
     }
     function isNum(v) { return v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v)); }
     function primarySlice(arm) { return arm.full || arm.fast || null; }
+    function gpuBpwVal(a) {
+      if (isNum(a.gpu_bpw)) return Number(a.gpu_bpw);
+      if (isNum(a.bpw_for_plot)) return Number(a.bpw_for_plot);
+      return isNum(a.effective_bpw) ? Number(a.effective_bpw) : null;
+    }
+    function totalBpwVal(a) {
+      if (isNum(a.total_bpw)) return Number(a.total_bpw);
+      const m = memOf(a);
+      if (m.ram <= 0.01) return gpuBpwVal(a);
+      return null;
+    }
+    function activeBpwVal(a) {
+      return state.sizeMode === "total" ? (totalBpwVal(a) ?? gpuBpwVal(a)) : gpuBpwVal(a);
+    }
+    function qualityModeLbl() {
+      if (state.qualityMode === "excl_rm") return "Excl. RealMark (9)";
+      if (state.qualityMode === "nkl") return "NKL";
+      return "Macro KL (10)";
+    }
+    function extractParetoHullJs(pts) {
+      if (!pts.length) return [];
+      const ordered = [...pts].sort((a, b) => (a.x - b.x) || (a.q - b.q));
+      const hull = [];
+      let bestQ = Infinity;
+      for (const p of ordered) {
+        if (hull.length && Math.abs(p.x - hull[hull.length - 1].x) <= 1e-12) {
+          if (p.q < hull[hull.length - 1].q - 1e-12) {
+            hull[hull.length - 1] = p;
+            bestQ = p.q;
+          }
+          continue;
+        }
+        if (p.q < bestQ - 1e-12) {
+          hull.push(p);
+          bestQ = p.q;
+        }
+      }
+      return hull;
+    }
+    function interpBpwAtKlJs(hull, klVal) {
+      if (hull.length < 2 || !isNum(klVal) || klVal <= 0) return null;
+      if (klVal > hull[0].q + 1e-12 || klVal < hull[hull.length - 1].q - 1e-12) return null;
+      const logK = Math.log(Math.max(klVal, 1e-12));
+      for (let i = 0; i < hull.length - 1; i++) {
+        const p0 = hull[i], p1 = hull[i + 1];
+        if (p1.q - 1e-12 <= klVal && klVal <= p0.q + 1e-12) {
+          if (Math.abs(p0.q - p1.q) < 1e-12) return p0.x;
+          const lk0 = Math.log(Math.max(p0.q, 1e-12));
+          const lk1 = Math.log(Math.max(p1.q, 1e-12));
+          const t = (logK - lk0) / (lk1 - lk0);
+          return p0.x + t * (p1.x - p0.x);
+        }
+      }
+      return null;
+    }
+    let _frontierCacheKey = "";
+    let _frontierCacheMap = null;
+    function computeActiveFrontierMap() {
+      if (state.qualityMode === "macro") return null;
+      const arms = (RAW && RAW.arms) || [];
+      const key = `${state.sizeMode}|${state.qualityMode}|${arms.length}`;
+      if (_frontierCacheKey === key && _frontierCacheMap) return _frontierCacheMap;
+      const out = new Map();
+      const groups = new Map();
+      for (const a of arms) {
+        if (a.is_primary_ranked === false || (a.scoring_mode || "exact_full_vocab") !== "exact_full_vocab") continue;
+        const s = primarySlice(a);
+        const qv = qualityKlVal(s);
+        if (!s || !isNum(qv)) continue;
+        const gKey = `${a.family_key}|${a.scoring_mode || "exact_full_vocab"}|${a.is_full_10_domain !== false}`;
+        if (!groups.has(gKey)) groups.set(gKey, []);
+        groups.get(gKey).push({ arm: a, q: Number(qv) });
+      }
+      for (const grp of groups.values()) {
+        let useBpw = true;
+        const pts = [];
+        if (state.sizeMode === "total") {
+          const allTotBpw = grp.every(it => isNum(totalBpwVal(it.arm)));
+          const allTotGib = grp.every(it => isNum(sizeVal(it.arm, "total")));
+          if (!allTotBpw && !allTotGib) continue;
+          useBpw = allTotBpw;
+          for (const it of grp) {
+            const xv = useBpw ? totalBpwVal(it.arm) : sizeVal(it.arm, "total");
+            if (isNum(xv)) pts.push({ slug: it.arm.slug, x: Number(xv), q: it.q });
+          }
+        } else {
+          for (const it of grp) {
+            const xv = gpuBpwVal(it.arm);
+            if (isNum(xv)) pts.push({ slug: it.arm.slug, x: Number(xv), q: it.q });
+          }
+        }
+        const fullHull = extractParetoHullJs(pts);
+        for (let idx = 0; idx < pts.length; idx++) {
+          const p = pts[idx];
+          const isPar = fullHull.some(h => Math.abs(p.x - h.x) <= 1e-12 && Math.abs(p.q - h.q) <= 1e-12);
+          let refBpw = null, deltaBpw = null;
+          if (useBpw) {
+            const refHull = isPar ? extractParetoHullJs(pts.filter((_, j) => j !== idx)) : fullHull;
+            const bRef = interpBpwAtKlJs(refHull, p.q);
+            if (bRef !== null) {
+              refBpw = Math.round(bRef * 1000) / 1000;
+              deltaBpw = Math.round((bRef - p.x) * 1000) / 1000;
+            }
+          }
+          out.set(p.slug, { isPareto: isPar, refBpw, deltaBpw });
+        }
+      }
+      _frontierCacheKey = key;
+      _frontierCacheMap = out;
+      return out;
+    }
+    function isParetoActive(arm, s) {
+      if (!s) return false;
+      if (state.qualityMode !== "macro" && arm && arm.slug) {
+        const fmap = computeActiveFrontierMap();
+        const hit = fmap && fmap.get(arm.slug);
+        return Boolean(hit && hit.isPareto);
+      }
+      if (state.sizeMode === "total") {
+        if (typeof s.is_pareto_total === "boolean") return s.is_pareto_total;
+        return s.is_pareto_optimal === true;
+      }
+      if (typeof s.is_pareto_vram === "boolean") return s.is_pareto_vram;
+      return s.is_pareto_optimal === true;
+    }
+    function activeDeltaBpw(arm, s) {
+      if (!s) return null;
+      if (state.qualityMode !== "macro" && arm && arm.slug) {
+        const fmap = computeActiveFrontierMap();
+        const hit = fmap && fmap.get(arm.slug);
+        return (hit && isNum(hit.deltaBpw)) ? Number(hit.deltaBpw) : null;
+      }
+      if (state.sizeMode === "total" && Object.prototype.hasOwnProperty.call(s, "delta_bpw_eq_total")) {
+        return isNum(s.delta_bpw_eq_total) ? Number(s.delta_bpw_eq_total) : null;
+      }
+      if (state.sizeMode === "vram" && Object.prototype.hasOwnProperty.call(s, "delta_bpw_eq_vram")) {
+        return isNum(s.delta_bpw_eq_vram) ? Number(s.delta_bpw_eq_vram) : null;
+      }
+      return isNum(s.delta_bpw_eq) ? Number(s.delta_bpw_eq) : null;
+    }
+    function activeRefBpw(arm, s) {
+      if (!s) return null;
+      if (state.qualityMode !== "macro" && arm && arm.slug) {
+        const fmap = computeActiveFrontierMap();
+        const hit = fmap && fmap.get(arm.slug);
+        return (hit && isNum(hit.refBpw)) ? Number(hit.refBpw) : null;
+      }
+      if (state.sizeMode === "total" && Object.prototype.hasOwnProperty.call(s, "ref_bpw_at_kl_total")) {
+        return isNum(s.ref_bpw_at_kl_total) ? Number(s.ref_bpw_at_kl_total) : null;
+      }
+      if (state.sizeMode === "vram" && Object.prototype.hasOwnProperty.call(s, "ref_bpw_at_kl_vram")) {
+        return isNum(s.ref_bpw_at_kl_vram) ? Number(s.ref_bpw_at_kl_vram) : null;
+      }
+      return isNum(s.ref_bpw_at_kl) ? Number(s.ref_bpw_at_kl) : null;
+    }
+    function exclRmKl(s) {
+      if (!s) return null;
+      if (isNum(s.macro_excl_realmark_kl)) return Number(s.macro_excl_realmark_kl);
+      if (s.by_domain && typeof s.by_domain === "object") {
+        const vals = Object.entries(s.by_domain)
+          .filter(([dk, dv]) => dk !== "realmark_sessions" && dv && isNum(dv.mean_kl))
+          .map(([, dv]) => Number(dv.mean_kl));
+        if (vals.length) return vals.reduce((acc, x) => acc + x, 0) / vals.length;
+      }
+      return null;
+    }
+    function exclRmFid(s) {
+      if (!s) return null;
+      if (isNum(s.fidelity_excl_realmark_pct)) return Number(s.fidelity_excl_realmark_pct);
+      const kl = exclRmKl(s);
+      return kl !== null ? 100 * Math.exp(-kl) : null;
+    }
+    function qualityKlVal(s) {
+      if (!s) return null;
+      if (state.qualityMode === "nkl") return isNum(s.nkl) ? Number(s.nkl) : null;
+      if (state.qualityMode === "excl_rm") return exclRmKl(s);
+      return isNum(s.macro_all_kl) ? Number(s.macro_all_kl) : null;
+    }
+    function qualityFidVal(s) {
+      if (!s) return null;
+      if (state.qualityMode === "excl_rm") return exclRmFid(s);
+      if (state.qualityMode === "nkl") return isNum(s.nkl) ? 100 * Math.exp(-Number(s.nkl)) : null;
+      return isNum(s.fidelity_pct) ? Number(s.fidelity_pct) : null;
+    }
+    function isNulledLegacyCvar(s) {
+      if (!s || isNum(s.cvar5_kl)) return false;
+      const m = String(s.cvar5_method || "").toLowerCase();
+      return Boolean(m && (m.includes("legacy") || m.startsWith("row_")));
+    }
     function rankGroup(arm) {
       if ((arm.scoring_mode || "exact_full_vocab") !== "exact_full_vocab") return 3;
       if (arm.is_full_10_domain === false) return 2;
@@ -2263,8 +2562,9 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       if (s && isNum(s.fidelity_pct)) parts.push(`${Number(s.fidelity_pct).toFixed(2)}% fidelity (KL ${Number(s.macro_all_kl).toFixed(5)})`);
       const sz = sizeVal(arm);
       if (sz !== null) parts.push(`${sz.toFixed(1)} GiB ${state.sizeMode === "total" ? "total" : "VRAM"}`);
-      if (isNum(arm.bpw_for_plot)) parts.push(`${Number(arm.bpw_for_plot).toFixed(2)} bpw`);
-      const fr = s && s.is_pareto_optimal === true ? " · Pareto frontier" : "";
+      const bpw = activeBpwVal(arm);
+      if (bpw !== null) parts.push(`${bpw.toFixed(2)} ${state.sizeMode === "total" ? "total" : "GPU"} bpw`);
+      const fr = isParetoActive(arm, s) ? ` · Pareto frontier (${state.sizeMode === "total" ? "Total" : "VRAM"}, ${qualityModeLbl()})` : "";
       return `${fam} · ${name} on QuantMark: ${parts.join(" · ")}${fr}.`;
     }
     function compareShareText(arm, peer, s, ps, klDeltaPct, wins, total, incomparable, rcpt, forwardDiff, reverseDiff) {
@@ -2309,8 +2609,9 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
     }
     function frontierBadgeHtml(a) {
       const s = primarySlice(a);
-      if (!s || s.is_pareto_optimal !== true) return "";
-      return `<span class="frontier-badge" data-tip="pareto">&#9670; Frontier</span>`;
+      if (!isParetoActive(a, s)) return "";
+      const scopeTxt = `${state.sizeMode === "total" ? "Total GiB / Total BPW" : "GPU VRAM / GPU BPW"} Pareto frontier (${qualityModeLbl()})`;
+      return `<span class="frontier-badge" data-tip="pareto" data-tip-extra="${esc(scopeTxt)}" data-pareto-scope="${esc(state.sizeMode)}" data-pareto-qmode="${esc(state.qualityMode)}">&#9670; Frontier</span>`;
     }
     function pinBadgeHtml(arm) {
       return arm.is_pinned === false
@@ -2321,17 +2622,19 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       const scopes = arm.footprint_scopes || {};
       const dec = scopes.decoder_only;
       const fullEng = scopes.full_with_engram;
-      if (arm.footprint_scope !== "decoder_only" && !fullEng) return "";
+      const scope = String(arm.footprint_scope || "").trim().toLowerCase();
+      if (scope !== "decoder_only" && scope !== "full_with_engram" && !fullEng) return "";
       const parts = [];
       if (dec) {
         parts.push(`Decoder-only: ${dec.disk_size_gib != null ? Number(dec.disk_size_gib).toFixed(1) + " GiB" : "-"} / ${dec.effective_bpw != null ? Number(dec.effective_bpw).toFixed(2) + " bpw" : "-"}`);
-      } else if (arm.disk_size_gib != null) {
+      } else if (scope === "decoder_only" && arm.disk_size_gib != null) {
         parts.push(`Decoder-only: ${Number(arm.disk_size_gib).toFixed(1)} GiB`);
       }
       if (fullEng) {
         parts.push(`Full w/ Engram: ${fullEng.disk_size_gib != null ? Number(fullEng.disk_size_gib).toFixed(1) + " GiB" : "-"} / ${fullEng.effective_bpw != null ? Number(fullEng.effective_bpw).toFixed(2) + " bpw" : "-"}`);
       }
-      return `<div class="scope-badge" data-tip="footprint_scope" data-tip-extra="${esc(parts.join(" | "))}">Decoder-only</div>`;
+      const badgeLabel = scope === "decoder_only" ? "Decoder-only" : "Full w/ Engram";
+      return `<div class="scope-badge" data-tip="footprint_scope" data-tip-extra="${esc(parts.join(" | "))}">${esc(badgeLabel)}</div>`;
     }
     function scoringModeBadgeHtml(arm) {
       if ((arm.scoring_mode || "exact_full_vocab") !== "exact_full_vocab") {
@@ -2341,6 +2644,23 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         return `<span class="mode-badge" data-tip="domains_10" data-tip-extra="Partial domain coverage (${arm.domains_count || 0}/10 domains); ranked separately from full 10-domain runs.">Partial ${arm.domains_count || 0}/10</span>`;
       }
       return "";
+    }
+    function actQuantBadgeHtml(arm) {
+      const aq = String(arm.activation_quant || "");
+      if (/^w4a4/i.test(aq)) {
+        return `<span class="warn-badge" data-tip="act_quant_w4a4" tabindex="0">W4A4 (FP4 acts)</span>`;
+      }
+      return "";
+    }
+    function qatBadgeHtml(arm) {
+      if (arm.is_qat === true) {
+        return `<span class="warn-badge" data-tip="qat_disclosure" tabindex="0">QAT (retrained)</span>`;
+      }
+      return "";
+    }
+    function qatDrawerNoticeHtml(arm) {
+      if (arm.is_qat !== true) return "";
+      return `<div class="qat-notice" data-tip="qat_disclosure" tabindex="0"><strong>QAT (retrained - non-comparable to PTQ KL):</strong> This checkpoint underwent Quantization-Aware Training, shifting its distribution from the unmodified base teacher. Compare QAT runs separately from pure PTQ KL scores.</div>`;
     }
     function metricVal(a, key) {
       const s = primarySlice(a);
@@ -2353,7 +2673,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         if (isNum(s.benchmax_did_pct)) return Number(s.benchmax_did_pct);
         return isNum(s.benchmax_ratio) ? (Number(s.benchmax_ratio) - 1.0) * 100.0 : null;
       }
-      return s && isNum(s.macro_all_kl) ? Number(s.macro_all_kl) : null;
+      return qualityKlVal(s);
     }
     function posDecayPct(s) {
       const pb = s && s.by_pos_bucket;
@@ -2558,7 +2878,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       };
       arms.forEach(a => {
         const s = primarySlice(a);
-        if (s && s.is_pareto_optimal === true) { out.frontier += 1; out.frontierModels.add(a.family_key); }
+        if (isParetoActive(a, s)) { out.frontier += 1; out.frontierModels.add(a.family_key); }
         const c = bmClass(s ? s.benchmax_status : "N/A");
         if (c === "bm-ok") out.bmOk += 1; else if (c === "bm-watch") out.bmWatch += 1; else if (c === "bm-flag") out.bmAlarm += 1; else out.bmNa += 1;
         if (s && isNum(s.scored_tokens)) out.tok += Number(s.scored_tokens);
@@ -2575,11 +2895,12 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       if (!RAW || !grid) return;
       const b = benchStats();
       const checked = b.bmOk + b.bmWatch + b.bmAlarm;
+      const frontierScopeLbl = state.sizeMode === "total" ? "Total GiB/BPW" : "GPU VRAM/BPW";
       grid.innerHTML = `
         <a class="kpi kpi-link" href="#pareto-panel" data-goto="frontier" data-tip="pareto">
           <div class="kpi-label">Pareto Frontier</div>
           <div class="kpi-val">${b.frontier} <span class="accent">quants</span></div>
-          <div class="kpi-sub">size-optimal picks across ${b.frontierModels.size} models</div>
+          <div class="kpi-sub">${frontierScopeLbl} · ${qualityModeLbl()} picks across ${b.frontierModels.size} models</div>
         </a>
         <a class="kpi kpi-link" href="#m-benchmax" data-tip="benchmax">
           <div class="kpi-label">Benchmax Integrity</div>
@@ -2666,17 +2987,37 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       const offChip = offArms.length
         ? `<span class="mode-badge" title="${esc(`${offArms.length} of ${arms.length} quants keep ${offNotes.join(" / ")} tables in System RAM (${Math.min(...offRams).toFixed(1)}-${Math.max(...offRams).toFixed(1)} GiB)`)}">System RAM offload: ${esc(offNotes.join(" / "))}</span>`
         : "";
-      const frontier = arms.filter(a => { const s = primarySlice(a); return s && s.is_pareto_optimal === true; }).length;
+      const frontier = arms.filter(a => isParetoActive(a, primarySlice(a))).length;
       const provs = new Set(arms.map(a => a.provider)).size;
       const covChip = cur.coverage_note
         ? `<span class="mode-badge" title="${esc(cur.coverage_note)}">Coverage: ${cur.fast_core_rows && cur.fast_core_expected_rows ? `${cur.fast_core_rows}/${cur.fast_core_expected_rows} fast_core rows` : "partial pack"}</span>`
         : "";
+      const hasDequant = arms.some(a => String(a.eval_backend || "") === "dequant_ref_only");
+      const dequantChip = hasDequant
+        ? `<span class="mode-badge" data-tip="eval_backend_dequant" tabindex="0">Eval: dequant_ref_only (weight quant isolated)</span>`
+        : "";
       const tok = cur.full_scored_tokens ? `${fmtTokensCompact(cur.full_scored_tokens)} full` : (cur.fast_scored_tokens ? `${fmtTokensCompact(cur.fast_scored_tokens)} fast` : "-");
+      const qList = Array.isArray(cur.quarantined_arms) ? cur.quarantined_arms : [];
+      const quarantineBannerHtml = qList.length ? `
+        <div class="quarantine-banner" role="status" data-quarantine-count="${qList.length}">
+          <div class="q-ban-head">
+            <span class="q-ban-pill">QUARANTINED (${qList.length})</span>
+            <span>Excluded from active rankings pending re-score on the canonical family teacher (max |row_teacher_entropy - canonical| &ge; 1e-3 nats):</span>
+          </div>
+          <ul class="q-ban-list">
+            ${qList.map(q => {
+              const md = isNum(q.max_teacher_entropy_diff) ? `max diff ${Number(q.max_teacher_entropy_diff).toFixed(6)} nats` : "teacher mismatch";
+              const rowsTxt = isNum(q.affected_rows) && Number(q.affected_rows) > 0 ? ` across ${q.affected_rows} row(s)` : "";
+              const worstTxt = q.worst_row_id ? ` (worst ${q.worst_row_id}${q.worst_slice ? " in " + q.worst_slice : ""})` : "";
+              return `<li><code>${esc(q.slug || q.arm || "")}</code> (${esc(q.display_label || q.arm || "")}): ${esc(md + rowsTxt + worstTxt)}</li>`;
+            }).join("")}
+          </ul>
+        </div>` : "";
       const statsHtml = arms.length ? `
         <dl class="ms-stats">
           <div><dt>Quants</dt><dd>${arms.length}</dd></div>
           <div><dt>Providers</dt><dd>${provs}</dd></div>
-          <div><dt>Frontier</dt><dd>${frontier}</dd></div>
+          <div><dt>${state.sizeMode === "total" ? "Frontier (Total)" : "Frontier (VRAM)"}</dt><dd data-ms-frontier="${frontier}">${frontier}</dd></div>
           <div><dt>Fidelity range</dt><dd>${fids.length ? `${Math.min(...fids).toFixed(1)}-${Math.max(...fids).toFixed(1)}%` : "-"}</dd></div>
           <div><dt>${state.sizeMode === "total" ? "Total range" : "VRAM range"}</dt><dd>${sizes.length ? `${Math.min(...sizes).toFixed(1)}-${Math.max(...sizes).toFixed(1)} GiB` : "-"}</dd></div>
           <div><dt>Tokens / quant</dt><dd title="${esc(cur.fast_scored_tokens ? "fast_core prefix: " + Number(cur.fast_scored_tokens).toLocaleString() + " tok" : "")}">${esc(tok)}</dd></div>
@@ -2691,11 +3032,13 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
           </div>
           <div class="ms-chips">
             <span class="teacher-chip" title="${esc(cur.explainer || "")}">Teacher: ${esc(cur.teacher_repo)} (${esc(cur.teacher_precision)})</span>
+            ${dequantChip}
             ${covChip}
             ${offChip}
           </div>
         </div>
-        ${statsHtml}`;
+        ${statsHtml}
+        ${quarantineBannerHtml}`;
     }
     function comboOpen() { return !document.getElementById("model-pop").hidden; }
     function isSheetLayout() { return window.matchMedia("(max-width: 768px)").matches; }
@@ -2840,17 +3183,24 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         : `${esc(rigLabel(rig))}: <b>${nV}</b> fit in VRAM · <b>${nO}</b> with System RAM offload · ${nNo} too big`
           + (rig.ram === null && nO ? " · add System RAM to check offload" : "");
     }
-    function setSizeMode(mode) {
+    function setSizeMode(mode, explicitXMetric = null) {
       state.sizeMode = mode === "total" ? "total" : "vram";
       setSegActive("#size-group [data-size]", "size", state.sizeMode);
-      if (state.xMetric !== "bpw") {
+      if (explicitXMetric) {
+        state.xMetric = explicitXMetric;
+      } else if (state.xMetric === "bpw" || state.xMetric === "total_bpw") {
+        state.xMetric = state.sizeMode === "total" ? "total_bpw" : "bpw";
+      } else {
         state.xMetric = state.sizeMode;
-        setSegActive("[data-xmetric]", "xmetric", state.xMetric);
-        paretoZoom = null;
       }
+      setSegActive("[data-xmetric]", "xmetric", state.xMetric);
+      paretoZoom = null;
+      renderHeroKpis();
+      renderFeatureStats();
       renderModelPicker();
       renderTable();
       renderPareto();
+      if (state.activeSlug) renderDrawer();
     }
     function wireRigInputs() {
       const vIn = document.getElementById("rig-vram-input");
@@ -2946,9 +3296,25 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
           : `+${m.ram.toFixed(1)} GiB RAM (${offloadShort(m.note)})`;
         memSubShort = state.sizeMode === "total" ? `${m.vram.toFixed(1)} VRAM` : `+${m.ram.toFixed(1)} RAM`;
       }
-      const bpw = isNum(a.bpw_for_plot) ? `${Number(a.bpw_for_plot).toFixed(2)} ${a.bpw_kind === "routed" ? "routed" : "eff."} bpw` : "";
-      const bpwShort = isNum(a.bpw_for_plot) ? `${Number(a.bpw_for_plot).toFixed(2)}` : "-";
-      return { size, bpw, bpwShort, memSub, memSubShort, memTip: memTitle(a) };
+      const gBpw = gpuBpwVal(a);
+      const tBpw = totalBpwVal(a);
+      const actBpw = activeBpwVal(a);
+      let bpw = "";
+      if (state.sizeMode === "total") {
+        bpw = tBpw !== null
+          ? `${tBpw.toFixed(2)} total bpw`
+          : (gBpw !== null ? `${gBpw.toFixed(2)} ${a.bpw_kind === "routed" ? "routed" : "GPU"} bpw` : "");
+      } else if (gBpw !== null) {
+        const lbl = a.bpw_kind === "routed" ? "routed bpw" : (m.ram > 0 ? "GPU bpw" : "eff. bpw");
+        bpw = `${gBpw.toFixed(2)} ${lbl}`;
+      }
+      const bpwShort = actBpw !== null ? `${actBpw.toFixed(2)}` : "-";
+      const bpwTipBits = [];
+      if (gBpw !== null) bpwTipBits.push(`GPU BPW (excl. host table): ${gBpw.toFixed(3)}`);
+      if (tBpw !== null && (gBpw === null || Math.abs(tBpw - gBpw) > 0.005)) bpwTipBits.push(`Total BPW: ${tBpw.toFixed(3)}`);
+      const baseTip = memTitle(a);
+      const memTip = bpwTipBits.length ? `${baseTip}${baseTip ? " · " : ""}${bpwTipBits.join(" | ")}` : baseTip;
+      return { size, bpw, bpwShort, memSub, memSubShort, memTip };
     }
     function longCellHtml(s) {
       if (!s || !isNum(s.long_32k_kl)) return '<span class="cell-na">-</span>';
@@ -3005,7 +3371,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
 
       const fidelityTier = (arm) => {
         const sl = primarySlice(arm);
-        const f = sl && isNum(sl.fidelity_pct) ? Number(sl.fidelity_pct) : null;
+        const f = sl ? (state.qualityMode === "excl_rm" ? exclRmFid(sl) : (isNum(sl.fidelity_pct) ? Number(sl.fidelity_pct) : null)) : null;
         if (f === null) return { id: "u", code: "-", name: "Unscored", short: "-", range: "n/a" };
         if (f >= 97.0) return { id: "s", code: "S", name: "Near-Lossless", short: "Lossless", range: ">=97%" };
         if (f >= 95.0) return { id: "a", code: "A", name: "High Fidelity", short: "High", range: "95-97%" };
@@ -3015,7 +3381,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       };
       const visible = state.showAll ? rows : rows.slice(0, DEFAULT_TOP_N);
       const tiers = visible.map(fidelityTier);
-      const groupByTier = state.sortKey === "kl";
+      const groupByTier = state.sortKey === "kl" && state.qualityMode !== "nkl";
       const runInfo = visible.map(() => ({ start: false, span: 1 }));
       if (groupByTier) {
         let i = 0;
@@ -3038,8 +3404,25 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         const rowCls = `${topCls} tier-row tier-${t.id}${groupByTier && ri.start ? " tier-start" : ""}${isPinned ? " row-pinned" : ""}`.trim();
         const pinLabel = `Pin ${a.display_label || a.arm} onto the Pareto chart`;
         const cvar = metricVal(a, "cvar");
+        const scoreMainTxt = (() => {
+          if (!s) return "-";
+          if (state.qualityMode === "nkl") return isNum(s.nkl) ? `${(Number(s.nkl) * 100).toFixed(2)}%` : "-";
+          if (state.qualityMode === "excl_rm") return fmtFid(exclRmFid(s));
+          return fmtFid(s.fidelity_pct);
+        })();
+        const scoreSubTxt = (() => {
+          if (!s) return "-";
+          if (state.qualityMode === "nkl") return `NKL · ${fmtNum(s.macro_all_kl, 5)} KL`;
+          if (state.qualityMode === "excl_rm") {
+            const ekl = exclRmKl(s);
+            return ekl !== null ? `${fmtNum(ekl, 5)} KL (9d)` : "-";
+          }
+          return `${fmtNum(s.macro_all_kl, 5)} KL`;
+        })();
         const cvarHtml = cvar === null
-          ? '<span class="cell-na">-</span>'
+          ? (isNulledLegacyCvar(s)
+            ? '<span class="cell-na" title="Excluded: legacy row-avg CVaR-5% awaiting global token-tail re-emit">Excluded</span>'
+            : '<span class="cell-na">-</span>')
           : `<div class="cell-main">${fmtKl(cvar)}</div><div class="rel-bar" aria-hidden="true"><span style="width:${maxCvar > 0 ? Math.max(4, (cvar / maxCvar) * 100).toFixed(1) : 0}%"></span></div>`;
         const cardBtn = a.card_path
           ? `<button class="card-btn" type="button" data-card-slug="${esc(a.slug)}" aria-label="PNG card for ${esc(a.display_label || a.arm)}">Card</button>`
@@ -3077,7 +3460,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
                   <div class="q-meta">
                     <span>${esc(a.provider)}</span>
                     <span class="${fmtBadgeClass(a.format_label)}" data-tip="${fmtTipKey(a.format_label)}">${esc(a.format_label)}</span>
-                    ${hfPill}${tierHtml(a)}${frontierBadgeHtml(a)}${pinBadgeHtml(a)}
+                    ${actQuantBadgeHtml(a)}${qatBadgeHtml(a)}${hfPill}${tierHtml(a)}${frontierBadgeHtml(a)}${pinBadgeHtml(a)}
                   </div>
                 </div>
               </div>
@@ -3090,8 +3473,8 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
               ${fitPillHtml(a)}
             </td>
             <td class="right">
-              <div class="score-main ${scCls}">${s ? fmtFid(s.fidelity_pct) : "-"}</div>
-              <div class="score-sub">${s ? fmtNum(s.macro_all_kl, 5) + " KL" : "-"}</div>
+              <div class="score-main ${scCls}">${esc(scoreMainTxt)}</div>
+              <div class="score-sub">${esc(scoreSubTxt)}</div>
             </td>
             <td>${domainMiniVisual(s)}</td>
             <td class="right">${cvarHtml}</td>
@@ -3128,6 +3511,21 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         const mHfPill = mHfHref
           ? `<a class="repo-pill" href="${esc(mHfHref)}" target="_blank" rel="noopener noreferrer" title="Open ${esc(a.hf_repo || "quant")} on Hugging Face">HF &#8599;</a>`
           : "";
+        const mScoreMain = (() => {
+          if (!s) return "-";
+          if (state.qualityMode === "nkl") return isNum(s.nkl) ? `${(Number(s.nkl) * 100).toFixed(2)}%` : "-";
+          if (state.qualityMode === "excl_rm") return fmtFid(exclRmFid(s));
+          return fmtFid(s.fidelity_pct);
+        })();
+        const mScoreSub = (() => {
+          if (!s) return "-";
+          if (state.qualityMode === "nkl") return `NKL · ${fmtNum(s.macro_all_kl, 5)} KL`;
+          if (state.qualityMode === "excl_rm") {
+            const ekl = exclRmKl(s);
+            return ekl !== null ? `${fmtNum(ekl, 5)} KL (9d)` : "-";
+          }
+          return `${fmtNum(s.macro_all_kl, 5)} KL`;
+        })();
         return `${mHead}
           <article class="m-card tier-card tier-${t.id} ${topCls}${isPinned ? " row-pinned" : ""}" data-slug="${esc(a.slug)}" tabindex="0" aria-label="Inspect ${esc(a.display_label || a.arm)}">
             <div class="m-card-head">
@@ -3141,20 +3539,20 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
                   <div class="m-meta">
                     <span>${esc(a.provider)}</span>
                     <span class="${fmtBadgeClass(a.format_label)}" data-tip="${fmtTipKey(a.format_label)}">${esc(a.format_label)}</span>
-                    ${mHfPill}${tierHtml(a)}${frontierBadgeHtml(a)}${pinBadgeHtml(a)}
+                    ${actQuantBadgeHtml(a)}${qatBadgeHtml(a)}${mHfPill}${tierHtml(a)}${frontierBadgeHtml(a)}${pinBadgeHtml(a)}
                     ${footprintScopeBadgeHtml(a)}${fitPillHtml(a)}
                   </div>
                 </div>
               </div>
               <div class="m-score-box">
-                <div class="m-score-num ${scCls}">${s ? fmtFid(s.fidelity_pct) : "-"}</div>
-                <div class="m-score-sub">${s ? fmtNum(s.macro_all_kl, 5) + " KL" : "-"}</div>
+                <div class="m-score-num ${scCls}">${esc(mScoreMain)}</div>
+                <div class="m-score-sub">${esc(mScoreSub)}</div>
               </div>
             </div>
             <div class="m-stats">
               <div class="m-stat" title="${esc(memTip)}"><div class="m-stat-label">${state.sizeMode === "total" ? "Total" : "GPU VRAM"}</div><div class="m-stat-val">${esc(size)}</div>${memSubShort ? `<div class="m-stat-sub">${esc(memSubShort)}</div>` : ""}</div>
-              <div class="m-stat"><div class="m-stat-label">BPW</div><div class="m-stat-val">${esc(bpwShort)}</div></div>
-              <div class="m-stat"><div class="m-stat-label">Tail CVaR-5%</div><div class="m-stat-val">${s && isNum(s.cvar5_kl) ? fmtKl(s.cvar5_kl) : "-"}</div></div>
+              <div class="m-stat"><div class="m-stat-label">${state.sizeMode === "total" ? "Total BPW" : "GPU BPW"}</div><div class="m-stat-val">${esc(bpwShort)}</div></div>
+              <div class="m-stat"><div class="m-stat-label">Tail CVaR-5%</div><div class="m-stat-val">${s && isNum(s.cvar5_kl) ? fmtKl(s.cvar5_kl) : (isNulledLegacyCvar(s) ? "Excl." : "-")}</div></div>
               <div class="m-stat"><div class="m-stat-label">32K KL</div><div class="m-stat-val">${s && isNum(s.long_32k_kl) ? fmtKl(s.long_32k_kl) : "-"}</div></div>
               <div class="m-stat"><div class="m-stat-label">L2 Proc</div><div class="m-stat-val">${a.proc && isNum(a.proc.fidelity_pct) ? fmtFid(a.proc.fidelity_pct) : "-"}</div></div>
               <div class="m-stat"><div class="m-stat-label">Benchmax</div><div class="m-stat-val ${bmClass(st)}">${bmTxt}</div></div>
@@ -3231,7 +3629,13 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       const rigNow = rigSpec();
       const fitNote = rigNow ? ` · filtered to ${rigLabel(rigNow)}` : "";
       const thLbl = document.getElementById("size-th-label");
-      if (thLbl) thLbl.textContent = state.sizeMode === "total" ? "Total / BPW" : "GPU VRAM / BPW";
+      if (thLbl) thLbl.textContent = state.sizeMode === "total" ? "Total / Total BPW" : "GPU VRAM / GPU BPW";
+      const klLbl = document.getElementById("kl-th-label");
+      if (klLbl) {
+        klLbl.textContent = state.qualityMode === "nkl"
+          ? "NKL / KL"
+          : (state.qualityMode === "excl_rm" ? "Excl. RealMark (9)" : "Fidelity / KL");
+      }
       syncRigUi();
       const moreBtn = rows.length > DEFAULT_TOP_N
         ? `<button class="btn" type="button" id="see-all-btn">${state.showAll ? `Show top ${DEFAULT_TOP_N}` : `Show all ${rows.length} quants`}</button>`
@@ -3275,16 +3679,23 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
     function pTipHtml(d) {
       const a = d.arm, s = primarySlice(a) || {};
       const t1 = a.top1_pct ? (a.top1_pct.full_release ?? a.top1_pct.full_standard ?? a.top1_pct.fast_core) : null;
+      const gBpw = gpuBpwVal(a);
+      const tBpw = totalBpwVal(a);
+      const hasDistinctTotalBpw = tBpw !== null && (gBpw === null || Math.abs(tBpw - gBpw) > 0.005);
       const row = (k, v) => `<div class="p-tip-k">${k}</div><div class="p-tip-v">${v}</div>`;
       const rows = [
-        row("Fidelity", fmtFid(d.fid)),
-        row("Macro KL", fmtKl(d.kl)),
-        row(a.bpw_kind === "routed" ? "Routed BPW" : "Effective BPW", isNum(a.bpw_for_plot) ? Number(a.bpw_for_plot).toFixed(2) : "-"),
+        row("Fidelity (10d)", fmtFid(d.fid)),
+        row("Macro KL (10d)", fmtKl(d.kl)),
+        ...(exclRmKl(s) !== null ? [row("Excl. RealMark (9d)", `${fmtFid(exclRmFid(s))} (${fmtKl(exclRmKl(s))})`)] : []),
+        ...(isNum(s.nkl) ? [row("NKL", `${(Number(s.nkl) * 100).toFixed(2)}%`)] : []),
+        row(a.bpw_kind === "routed" ? "Routed BPW" : (memOf(a).ram > 0 ? "GPU BPW (excl. host)" : "GPU BPW"), gBpw !== null ? gBpw.toFixed(2) : "-"),
+        ...(hasDistinctTotalBpw ? [row("Total BPW", tBpw.toFixed(2))] : []),
         row("GPU VRAM", fmtGib(memOf(a).vram, 2)),
         ...(memOf(a).ram > 0 ? [row("System RAM", `+${memOf(a).ram.toFixed(2)} GiB`), row("Total", fmtGib(memOf(a).total, 2))] : []),
         row("Top-1 match", isNum(t1) ? `${Number(t1).toFixed(2)}%` : "-"),
       ];
       if (isNum(s.cvar5_kl)) rows.push(row("Tail CVaR-5%", fmtKl(s.cvar5_kl)));
+      else if (isNulledLegacyCvar(s)) rows.push(row("Tail CVaR-5%", "excluded (legacy)"));
       if (isNum(s.long_32k_kl)) rows.push(row("32K long KL", fmtKl(s.long_32k_kl)));
       return `<div class="p-tip-name">${esc(a.display_label || a.arm)}</div>
         <div class="p-tip-meta">
@@ -3414,10 +3825,26 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       lastParetoW = W;
       svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
 
+      const isBpwAxis = state.xMetric === "bpw" || state.xMetric === "total_bpw";
+      const xOf = a => {
+        if (state.xMetric === "bpw") return gpuBpwVal(a);
+        if (state.xMetric === "total_bpw") return totalBpwVal(a);
+        return sizeVal(a, state.xMetric);
+      };
+      const yOf = s => {
+        if (!s) return null;
+        if (state.qualityMode === "nkl") {
+          if (!isNum(s.nkl)) return null;
+          return state.yMetric === "kl" ? Number(s.nkl) * 100.0 : 100.0 * Math.exp(-Number(s.nkl));
+        }
+        if (state.qualityMode === "excl_rm") {
+          return state.yMetric === "kl" ? exclRmKl(s) : exclRmFid(s);
+        }
+        return state.yMetric === "kl" ? (isNum(s.macro_all_kl) ? Number(s.macro_all_kl) : null) : (isNum(s.fidelity_pct) ? Number(s.fidelity_pct) : null);
+      };
       const rows = filteredArms().filter(a => {
         const s = primarySlice(a);
-        const x = state.xMetric === "bpw" ? a.bpw_for_plot : sizeVal(a, state.xMetric);
-        return s && isNum(x) && isNum(state.yMetric === "kl" ? s.macro_all_kl : s.fidelity_pct);
+        return s && isNum(xOf(a)) && isNum(yOf(s)) && isNum(qualityKlVal(s));
       });
       const dock = document.getElementById("pareto-zoom-dock");
       if (!rows.length) {
@@ -3439,9 +3866,10 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       }
       const pts = rows.map(a => {
         const s = primarySlice(a);
-        const x = Number(state.xMetric === "bpw" ? a.bpw_for_plot : sizeVal(a, state.xMetric));
-        const y = Number(state.yMetric === "kl" ? s.macro_all_kl : s.fidelity_pct);
-        return { arm: a, x, y, kl: Number(s.macro_all_kl), fid: Number(s.fidelity_pct) };
+        const x = Number(xOf(a));
+        const y = Number(yOf(s));
+        const qVal = Number(qualityKlVal(s));
+        return { arm: a, x, y, qVal, kl: Number(s.macro_all_kl), fid: Number(s.fidelity_pct) };
       });
 
       let baseMinX = Math.min(...pts.map(p => p.x)), baseMaxX = Math.max(...pts.map(p => p.x));
@@ -3475,14 +3903,17 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       const nY = 4, nX = narrow ? 3 : 4;
       const stepY = (maxY - minY) / nY;
       const stepX = (maxX - minX) / nX;
-      const yDec = state.yMetric === "kl" ? (stepY < 0.002 ? 4 : 3) : (stepY < 0.25 ? 2 : 1);
-      const xDec = state.xMetric !== "bpw" ? (stepX < 0.25 ? 2 : (stepX < 2.0 ? 1 : 0)) : (stepX < 0.05 ? 3 : 2);
+      const yIsPct = state.yMetric !== "kl" || state.qualityMode === "nkl";
+      const yDec = state.yMetric === "kl"
+        ? (state.qualityMode === "nkl" ? (stepY < 0.25 ? 2 : 1) : (stepY < 0.002 ? 4 : 3))
+        : (stepY < 0.25 ? 2 : 1);
+      const xDec = !isBpwAxis ? (stepX < 0.25 ? 2 : (stepX < 2.0 ? 1 : 0)) : (stepX < 0.05 ? 3 : 2);
       for (let i = 0; i <= nY; i++) {
         const t = i / nY;
         const gy = padT + t * plotH;
         const yv = state.yMetric === "kl" ? (minY + t * (maxY - minY)) : (maxY - t * (maxY - minY));
         grid += `<line x1="${padL}" y1="${gy.toFixed(1)}" x2="${W - padR}" y2="${gy.toFixed(1)}" stroke="rgba(242,237,228,0.10)" stroke-dasharray="3,3"/>`;
-        grid += `<text x="${padL - 8}" y="${(gy + 4).toFixed(1)}" text-anchor="end" fill="#A39A8C" font-size="${fs}" font-family="var(--font-mono)">${state.yMetric === "kl" ? yv.toFixed(yDec) : yv.toFixed(yDec) + "%"}</text>`;
+        grid += `<text x="${padL - 8}" y="${(gy + 4).toFixed(1)}" text-anchor="end" fill="#A39A8C" font-size="${fs}" font-family="var(--font-mono)">${yIsPct ? yv.toFixed(yDec) + "%" : yv.toFixed(yDec)}</text>`;
       }
       for (let i = 0; i <= nX; i++) {
         const t = i / nX;
@@ -3490,7 +3921,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         const xv = minX + t * (maxX - minX);
         grid += `<line x1="${gx.toFixed(1)}" y1="${padT}" x2="${gx.toFixed(1)}" y2="${H - padB}" stroke="rgba(242,237,228,0.10)" stroke-dasharray="3,3"/>`;
         const anchor = i === 0 ? "start" : (i === nX ? "end" : "middle");
-        grid += `<text x="${gx.toFixed(1)}" y="${H - padB + 18}" text-anchor="${anchor}" fill="#A39A8C" font-size="${fs}" font-family="var(--font-mono)">${state.xMetric !== "bpw" ? xv.toFixed(xDec) + " GiB" : xv.toFixed(xDec)}</text>`;
+        grid += `<text x="${gx.toFixed(1)}" y="${H - padB + 18}" text-anchor="${anchor}" fill="#A39A8C" font-size="${fs}" font-family="var(--font-mono)">${!isBpwAxis ? xv.toFixed(xDec) + " GiB" : xv.toFixed(xDec)}</text>`;
       }
       if (zoomed) {
         grid += `<rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" fill="none" stroke="rgba(255,194,74,0.22)" stroke-width="1"/>`;
@@ -3504,15 +3935,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
 
       // Frontier line strictly across primary exact full-vocab runs (never promote Top-K LB-only runs to the primary frontier)
       const primPts = pts.filter(p => p.arm.is_primary_ranked !== false && (p.arm.scoring_mode || "exact_full_vocab") === "exact_full_vocab");
-      const sortedPts = [...primPts].sort((a, b) => a.x - b.x || a.kl - b.kl);
-      const hull = [];
-      let bestKl = Infinity;
-      for (const p of sortedPts) {
-        if (p.kl < bestKl - 1e-12) {
-          hull.push(p);
-          bestKl = p.kl;
-        }
-      }
+      const hull = extractParetoHullJs(primPts.map(p => ({ ...p, q: p.qVal })));
       const hullSet = new Set(hull.map(p => p.arm.slug));
       const pinSet = new Set(modelPinnedSlugs());
       const pinnedRaw = pts.filter(p => pinSet.has(p.arm.slug)).sort((a, b) => a.x - b.x || a.kl - b.kl);
@@ -3707,9 +4130,18 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         return `<circle class="${cls}" data-slug="${esc(p.arm.slug)}" cx="${p.px.toFixed(1)}" cy="${p.py.toFixed(1)}" r="${p.r}" fill="${col}" fill-opacity="${isPinned ? "1.0" : (hasPins ? "0.28" : (isFrontier ? "0.98" : "0.82"))}" stroke="${isPinned ? "#FFF6E3" : (isFrontier ? "#FFF6E3" : "#181410")}" stroke-width="${isPinned ? 2.2 : (isFrontier ? 1.8 : 1.5)}" tabindex="0" role="button" aria-label="${esc(tip)}"></circle>`;
       }).join("");
 
-      const xLbl = state.xMetric === "vram" ? "GPU VRAM (GiB), smaller is better"
-        : (state.xMetric === "total" ? "Total footprint: GPU VRAM + System RAM (GiB), smaller is better" : "Effective BPW, lower is smaller");
-      const yLbl = state.yMetric === "kl" ? "Macro KL (lower is better)" : "Fidelity % (higher is better)";
+      const xLbl = state.xMetric === "vram"
+        ? "GPU VRAM (GiB), smaller is better"
+        : (state.xMetric === "total"
+          ? "Total footprint: GPU VRAM + System RAM (GiB), smaller is better"
+          : (state.xMetric === "total_bpw"
+            ? "Total BPW (incl. host table), lower is smaller"
+            : "GPU BPW (excl. host table), lower is smaller"));
+      const yLbl = state.qualityMode === "nkl"
+        ? (state.yMetric === "kl" ? "NKL % (KL / teacher entropy, lower is better)" : "Entropy-Norm. Fidelity % (higher is better)")
+        : (state.qualityMode === "excl_rm"
+          ? (state.yMetric === "kl" ? "Macro KL excl. RealMark (9d, lower is better)" : "Fidelity % excl. RealMark (9d, higher is better)")
+          : (state.yMetric === "kl" ? "Macro KL (lower is better)" : "Fidelity % (higher is better)"));
       svg.innerHTML = `
         <defs><clipPath id="pareto-plot-clip"><rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}"/></clipPath></defs>
         <g class="layer-grid" pointer-events="none">${grid}</g>
@@ -3723,7 +4155,9 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       svg.querySelectorAll(".p-dot").forEach(bindParetoDot);
 
       const nFront = hull.length;
-      const axisName = state.xMetric === "vram" ? "GPU VRAM" : (state.xMetric === "total" ? "total GiB" : "eff. BPW");
+      const axisName = state.xMetric === "vram"
+        ? "GPU VRAM"
+        : (state.xMetric === "total" ? "total GiB" : (state.xMetric === "total_bpw" ? "Total BPW" : "GPU BPW (excl. host table)"));
       sub.textContent = zoomed
         ? `Zoomed ${paretoZoomFactor().toFixed(1)}x (${placedPts.filter(p => p.inStrict).length} of ${pts.length} quants in view on ${axisName}). Drag to pan, ${IS_TOUCH ? "pinch" : "hold Cmd+scroll"} or use +/- to zoom, ${IS_TOUCH ? "tap" : "double-click or"} Reset to fit.`
         : (hasPins
@@ -4089,6 +4523,8 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         <span>·</span>
         <span>${esc(arm.provider)}</span>
         <span class="${fmtBadgeClass(arm.format_label)}" data-tip="${fmtTipKey(arm.format_label)}">${esc(arm.format_label)}</span>
+        ${actQuantBadgeHtml(arm)}
+        ${qatBadgeHtml(arm)}
         ${tierHtml(arm)}
         ${frontierBadgeHtml(arm)}
         ${scoringModeBadgeHtml(arm)}
@@ -4096,7 +4532,8 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         ${footprintScopeBadgeHtml(arm)}`;
 
       const top1Val = (arm.top1_pct && (arm.top1_pct.full_release ?? arm.top1_pct.full_standard ?? arm.top1_pct.fast_core)) ?? null;
-      const sizeSub = isNum(arm.bpw_for_plot) ? ` / ${Number(arm.bpw_for_plot).toFixed(2)} bpw` : "";
+      const actBpw = activeBpwVal(arm);
+      const sizeSub = actBpw !== null ? ` / ${actBpw.toFixed(2)} ${state.sizeMode === "total" ? "total" : "GPU"} bpw` : "";
       const st = s ? (s.benchmax_status || "N/A") : "N/A";
       const box = (lbl, val, tipKey, sub, extra) => `<div class="kpi-box"><div class="kpi-lbl"${tipKey ? ` data-tip="${esc(tipKey)}" tabindex="0"` : ""}${extra ? ` data-tip-extra="${esc(extra)}"` : ""}>${lbl}</div><div class="kpi-val">${val}</div>${sub ? `<div class="kpi-sub">${sub}</div>` : ""}</div>`;
       const dm = memOf(arm);
@@ -4104,12 +4541,14 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       const dMemSub = (dm.ram > 0 && dm.vram !== null)
         ? esc(state.sizeMode === "total" ? `${dm.vram.toFixed(1)} VRAM + ${dm.ram.toFixed(1)} RAM (${offloadShort(dm.note)})` : `+${dm.ram.toFixed(1)} GiB RAM (${offloadShort(dm.note)})`)
         : "";
+      const dCvarVal = s && isNum(s.cvar5_kl) ? fmtKl(s.cvar5_kl) : (isNulledLegacyCvar(s) ? "Excluded" : "-");
+      const dCvarSub = isNulledLegacyCvar(s) ? "legacy row-avg" : "";
       document.getElementById("d-kpis").innerHTML = [
         box("Fidelity", s ? fmtFid(s.fidelity_pct) : "-", "fidelity"),
         box("Macro KL", s ? fmtNum(s.macro_all_kl, 5) : "-", "macro_kl"),
-        box(state.sizeMode === "total" ? "Total / BPW" : "GPU VRAM / BPW", dSize !== null ? dSize.toFixed(1) + " GiB" + sizeSub : "-", state.sizeMode === "total" ? "total_gib" : "vram_bpw", dMemSub, memTitle(arm)),
+        box(state.sizeMode === "total" ? "Total / Total BPW" : "GPU VRAM / GPU BPW", dSize !== null ? dSize.toFixed(1) + " GiB" + sizeSub : "-", state.sizeMode === "total" ? "total_gib" : "vram_bpw", dMemSub, memTitle(arm)),
         box("Top-1 Match", isNum(top1Val) ? Number(top1Val).toFixed(2) + "%" : "-", "top1_match"),
-        box("Tail CVaR-5%", s && isNum(s.cvar5_kl) ? fmtKl(s.cvar5_kl) : "-", "cvar5"),
+        box("Tail CVaR-5%", dCvarVal, "cvar5", dCvarSub),
         box("32K KL", s && isNum(s.long_32k_kl) ? fmtKl(s.long_32k_kl) : "-", "long_32k"),
         box("L2 Proc", arm.proc && isNum(arm.proc.fidelity_pct) ? fmtFid(arm.proc.fidelity_pct) : "-", "l2_proc"),
         box("Benchmax", `<span class="${bmClass(st)}">${esc(st)}</span>${s && isNum(s.benchmax_did_pct) ? ` ${fmtSignedPct(s.benchmax_did_pct, 1)}` : (s && isNum(s.benchmax_ratio) ? ` ${Number(s.benchmax_ratio).toFixed(2)}×` : "")}`, "benchmax", s && isNum(s.benchmax_did_pct) && isNum(s.benchmax_ratio) ? `DiD · raw ${Number(s.benchmax_ratio).toFixed(2)}×` : ""),
@@ -4131,6 +4570,9 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       else if (state.drawerTab === "compare") renderDrawerCompare(body, arm, s);
       else if (state.drawerTab === "card") renderDrawerCard(body, arm);
       else renderDrawerAppendix(body, arm, s);
+      if (arm.is_qat === true) {
+        body.insertAdjacentHTML("afterbegin", qatDrawerNoticeHtml(arm));
+      }
     }
     function renderDrawerRecipes(body, arm) {
       const repoUrl = arm.hf_repo_url || "";
@@ -4139,7 +4581,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       const hasDistinctDirect = Boolean(directUrl && repoUrl && directUrl !== repoUrl);
       const revTxt = arm.revision ? `@${arm.revision.slice(0, 12)}` : "main";
       const dlCmd = arm.hf_repo ? `hf download ${arm.hf_repo}${arm.revision ? ` --revision ${arm.revision}` : ""}` : "";
-      const recipes = Array.isArray(arm.recipes) ? arm.recipes : [];
+      const recipes = (Array.isArray(arm.recipes) ? arm.recipes : []).filter(r => !r.is_alternative);
 
       const downloadCard = repoUrl
         ? `<div class="download-card">
@@ -4158,13 +4600,11 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         ? `<div class="recipe-list">${recipes.map(r => {
             const tessCls = r.is_tessera ? " is-tessera" : "";
             const badgeCls = r.is_tessera ? " tessera" : "";
-            const altBadge = r.is_alternative ? '<span class="recipe-badge alt">EXLR8 Alternative</span>' : "";
             return `
               <div class="recipe-card${tessCls}">
                 <div class="recipe-head">
                   <div class="recipe-title-row">
                     <span class="recipe-badge${badgeCls}">${esc(r.engine || "Recipe")}</span>
-                    ${altBadge}
                     <span class="recipe-title">${esc(r.title || "")}</span>
                   </div>
                   ${r.hardware ? `<span class="recipe-hw">${esc(r.hardware)}</span>` : ""}
@@ -4219,8 +4659,17 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       const worst = wf && wf.label
         ? `<p class="note">Weakest domain: <strong>${esc(wf.label)}</strong> at ${fmtFid(wf.fidelity_pct)} (KL ${fmtNum(wf.mean_kl, 5)}${isNum(wf.floor_ratio) ? `, ${Number(wf.floor_ratio).toFixed(2)}× the macro KL` : ""}).</p>`
         : "";
+      const eKl = exclRmKl(s);
+      const eFid = exclRmFid(s);
+      const qStripBits = [
+        `<span data-tip="macro_kl">Macro KL (10): <strong>${fmtNum(s.macro_all_kl, 5)}</strong> (${fmtFid(s.fidelity_pct)})</span>`,
+        ...(eKl !== null ? [`<span data-tip="excl_realmark">Excl. RealMark (9): <strong>${fmtNum(eKl, 5)}</strong> (${fmtFid(eFid)})</span>`] : []),
+        ...(isNum(s.nkl) ? [`<span data-tip="nkl_control">NKL: <strong>${(Number(s.nkl) * 100).toFixed(2)}%</strong></span>`] : []),
+        ...(isNum(s.realmark_share_pct) ? [`<span>RealMark share: <strong>${Number(s.realmark_share_pct).toFixed(1)}%</strong></span>`] : []),
+      ];
       body.innerHTML = `
         ${drawerTipBanner()}
+        <div class="quality-strip">${qStripBits.join(" · ")}</div>
         <div class="sub-h" data-tip="core_domains" tabindex="0">Core Domains (${core.length}) · Macro KL ${fmtNum(s.macro_core_kl, 5)}</div>
         ${head}${domRowsHtml(s.by_domain, core, gapCol)}
         ${canary.length ? `
@@ -4238,11 +4687,16 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         return;
       }
       const legacyCvar = s.cvar5_method && s.cvar5_method !== "global_token_tail_fp64";
+      const nulledLegacyCvar = isNulledLegacyCvar(s);
+      const cvarValTxt = isNum(s.cvar5_kl) ? fmtNum(s.cvar5_kl, 4) : (nulledLegacyCvar ? "Excluded" : "-");
+      const cvarSubTxt = nulledLegacyCvar
+        ? "excluded (legacy row-avg, awaiting global re-emit)"
+        : (legacyCvar ? "legacy row-tail, no raw arrays" : "mean KL of the worst 5% of tokens");
       const tail = `
         ${drawerTipBanner()}
         <div class="sub-h" data-tip="cvar5" tabindex="0">Tail Risk</div>
         <div class="kv-grid kv-3">
-          ${kv("CVaR-5% tail KL", isNum(s.cvar5_kl) ? fmtNum(s.cvar5_kl, 4) : "-", legacyCvar ? "legacy row-tail, no raw arrays" : "mean KL of the worst 5% of tokens", "cvar5")}
+          ${kv("CVaR-5% tail KL", cvarValTxt, cvarSubTxt, "cvar5")}
           ${kv("Cliff@1 rate", isNum(s.cliff_rate_1) ? fmtPct3(s.cliff_rate_1) : "-", "tokens above 1 nat", "cliff1")}
           ${kv("Cliff@2 rate", isNum(s.cliff_rate_2) ? fmtPct3(s.cliff_rate_2) : "-", "tokens above 2 nats", "cliff2")}
           ${kv("Clean run (1-nat)", isNum(s.expected_clean_run) ? Number(s.expected_clean_run).toLocaleString(undefined, { maximumFractionDigits: 0 }) + " tok" : "-", "expected tokens between cliffs", "clean_run")}
@@ -4316,19 +4770,23 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         </div>
         ${kv("Flagged domains", flaggedTxt, null, "priv_vs_pub")}`;
 
-      const isF = s.is_pareto_optimal === true;
-      let dTxt = "-", dSub = "No frontier reference at this KL.";
-      if (isNum(s.delta_bpw_eq) && isNum(s.ref_bpw_at_kl)) {
-        const dv = Number(s.delta_bpw_eq);
-        dTxt = `${fmtSigned(dv, 3)} bpw`;
-        dSub = `${isF ? "The rest of the frontier" : "The frontier"} needs ${Number(s.ref_bpw_at_kl).toFixed(3)} bpw at this KL; this quant uses ${isNum(arm.bpw_for_plot) ? Number(arm.bpw_for_plot).toFixed(3) : "-"} bpw.`
-          + (dv > 0 ? ` It saves ${dv.toFixed(3)} bpw at equal KL.` : (dv < 0 ? ` It uses ${Math.abs(dv).toFixed(3)} more bpw at equal KL.` : ""));
+      const isF = isParetoActive(arm, s);
+      const dvRaw = activeDeltaBpw(arm, s);
+      const refRaw = activeRefBpw(arm, s);
+      const curBpw = activeBpwVal(arm);
+      const qLbl = qualityModeLbl();
+      const parScopeLbl = `${state.sizeMode === "total" ? "Total footprint (Total GiB / Total BPW)" : "GPU VRAM (GPU VRAM / GPU BPW)"} · ${qLbl}`;
+      let dTxt = "-", dSub = `No ${state.sizeMode === "total" ? "Total" : "GPU VRAM"} frontier reference at this ${qLbl}.`;
+      if (dvRaw !== null && refRaw !== null) {
+        dTxt = `${fmtSigned(dvRaw, 3)} bpw`;
+        dSub = `${isF ? "The rest of the frontier" : "The frontier"} needs ${refRaw.toFixed(3)} ${state.sizeMode === "total" ? "total" : "GPU"} bpw at this ${qLbl}; this quant uses ${curBpw !== null ? curBpw.toFixed(3) : "-"} bpw.`
+          + (dvRaw > 0 ? ` It saves ${dvRaw.toFixed(3)} bpw at equal ${qLbl}.` : (dvRaw < 0 ? ` It uses ${Math.abs(dvRaw).toFixed(3)} more bpw at equal ${qLbl}.` : ""));
       }
       const par = `
-        <div class="sub-h" data-tip="pareto" tabindex="0">Pareto Position</div>
-        <div class="kv-grid">
-          ${kv("Frontier", isF ? `<span class="frontier-badge" data-tip="pareto">&#9670; On frontier</span>` : "Not on frontier", isF ? "No other quant of this model is both smaller and closer to the teacher." : "At least one other quant is both smaller and closer to the teacher.", "pareto")}
-          ${kv("BPW-equivalent gap", dTxt, dSub, "bpw_eq_gap")}
+        <div class="sub-h" data-tip="pareto" tabindex="0">Pareto Position · ${esc(parScopeLbl)}</div>
+        <div class="kv-grid" data-drawer-pareto-scope="${esc(state.sizeMode)}" data-drawer-pareto-qmode="${esc(state.qualityMode)}">
+          ${kv("Frontier", isF ? `<span class="frontier-badge" data-tip="pareto" data-pareto-scope="${esc(state.sizeMode)}" data-pareto-qmode="${esc(state.qualityMode)}">&#9670; On frontier</span>` : "Not on frontier", isF ? `No other quant of this model is both smaller (${state.sizeMode === "total" ? "Total" : "GPU VRAM"}) and better on ${qLbl}.` : `At least one other quant is both smaller (${state.sizeMode === "total" ? "Total" : "GPU VRAM"}) and better on ${qLbl}.`, "pareto")}
+          ${kv(`BPW-equivalent gap (${state.sizeMode === "total" ? "Total" : "VRAM"})`, dTxt, dSub, "bpw_eq_gap")}
         </div>`;
 
       body.innerHTML = tail + long + l2 + bm + par;
@@ -4376,7 +4834,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         ? ((Number(s.macro_all_kl) - Number(ps.macro_all_kl)) / Number(ps.macro_all_kl)) * 100
         : null;
       const sizeDelta = (isNum(sizeVal(arm)) && isNum(sizeVal(peer))) ? (sizeVal(arm) - sizeVal(peer)) : null;
-      const bpwDelta = (isNum(arm.bpw_for_plot) && isNum(peer.bpw_for_plot)) ? (Number(arm.bpw_for_plot) - Number(peer.bpw_for_plot)) : null;
+      const bpwDelta = (activeBpwVal(arm) !== null && activeBpwVal(peer) !== null) ? (activeBpwVal(arm) - activeBpwVal(peer)) : null;
 
       const forwardDiff = !incomparable ? (RAW.paired_diffs || []).find(d =>
         d.candidate_slug === arm.slug && d.baseline_slug === peer.slug && receiptMatchesEndpoints(d, arm, peer)
@@ -4500,7 +4958,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
             <div class="kpi-val">${sizeDelta !== null ? (sizeDelta >= 0 ? "+" : "") + sizeDelta.toFixed(1) + " GiB" : "-"}</div>
           </div>
           <div class="kpi-box">
-            <div class="kpi-lbl" data-tip="eff_bpw" tabindex="0">BPW Delta</div>
+            <div class="kpi-lbl" data-tip="${state.sizeMode === "total" ? "total_bpw" : "gpu_bpw"}" tabindex="0">${state.sizeMode === "total" ? "Total BPW Delta" : "GPU BPW Delta"}</div>
             <div class="kpi-val">${bpwDelta !== null ? fmtSigned(bpwDelta, 2) + " bpw" : "-"}</div>
           </div>
         </div>
@@ -4557,7 +5015,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         : "-";
       const cvar5Html = (s && s.cvar5_kl != null)
         ? `${fmtNum(s.cvar5_kl, 4)}${(s.cvar5_method && s.cvar5_method !== "global_token_tail_fp64") ? " (legacy row-tail, no raw arrays)" : ""}`
-        : "-";
+        : (isNulledLegacyCvar(s) ? "excluded (legacy row-avg, awaiting global re-emit)" : "-");
       const pleBits = [];
       if (arm.ple_container) pleBits.push(arm.ple_container);
       else if (arm.ple_mode) pleBits.push(arm.ple_mode);
@@ -4622,11 +5080,16 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         <div class="kv-grid">
           <div class="kv-item"><div class="kv-k" data-tip="hf_pin" tabindex="0">HuggingFace Repo / Commit</div><div class="kv-v">${repoHtml}</div></div>
           <div class="kv-item"><div class="kv-k">File / Manifest</div><div class="kv-v">${manifestHtml}</div></div>
-          <div class="kv-item"><div class="kv-k" data-tip="routed_bpw" tabindex="0">Effective / Routed BPW</div><div class="kv-v">${arm.effective_bpw != null ? Number(arm.effective_bpw).toFixed(3) : "-"} eff. / ${arm.routed_bpw != null ? Number(arm.routed_bpw).toFixed(3) : "-"} routed</div></div>
+          <div class="kv-item"><div class="kv-k" data-tip="routed_bpw" tabindex="0">GPU BPW (excl. host table) / Total / Routed</div><div class="kv-v">${gpuBpwVal(arm) !== null ? gpuBpwVal(arm).toFixed(3) : "-"} GPU / ${totalBpwVal(arm) !== null ? totalBpwVal(arm).toFixed(3) : "-"} total / ${arm.routed_bpw != null ? Number(arm.routed_bpw).toFixed(3) : "-"} routed</div></div>
           <div class="kv-item"><div class="kv-k" data-tip="scoring_mode" tabindex="0">Scoring Mode</div><div class="kv-v">${esc(scoringModeLabel)}</div></div>
+          ${arm.tail_bound_method ? `<div class="kv-item"><div class="kv-k" data-tip="scoring_mode" tabindex="0">Top-K Tail Bound</div><div class="kv-v">${esc(arm.tail_bound_method)}</div></div>` : ""}
+          ${(arm.topk_coverage_rate != null || arm.topk_mass_coverage != null) ? `<div class="kv-item"><div class="kv-k" data-tip="scoring_mode" tabindex="0">Top-K Overlap Coverage</div><div class="kv-v">${arm.topk_coverage_rate != null ? (Number(arm.topk_coverage_rate) * 100).toFixed(1) + "% slots" : "-"}${arm.topk_mass_coverage != null ? " · " + (Number(arm.topk_mass_coverage) * 100).toFixed(1) + "% teacher mass" : ""}</div></div>` : ""}
           <div class="kv-item"><div class="kv-k" data-tip="corpus_sha" tabindex="0">Corpus Pack SHA256</div><div class="kv-v">${esc(arm.pack_sha256 ? arm.pack_sha256.slice(0, 16) : "-")}</div></div>
+          ${arm.corpus_tokens_sha256 ? `<div class="kv-item"><div class="kv-k" data-tip="corpus_sha" tabindex="0">Corpus Tokens SHA256</div><div class="kv-v">${esc(arm.corpus_tokens_sha256.slice(0, 16))}${arm.pack_sha_note ? ` <span style="color:var(--muted);font-weight:400" title="${esc(arm.pack_sha_note)}">(verified identical tokens)</span>` : ""}</div></div>` : ""}
           <div class="kv-item"><div class="kv-k" data-tip="l2_proc" tabindex="0">Procedural Pack SHA256</div><div class="kv-v">${esc(arm.procedural_pack_sha256 ? arm.procedural_pack_sha256.slice(0, 16) : "-")}</div></div>
           <div class="kv-item"><div class="kv-k">Hardware / Eval Backend</div><div class="kv-v">${esc(arm.hardware || "-")} · ${esc(arm.eval_backend || "-")}</div></div>
+          <div class="kv-item"><div class="kv-k" data-tip="act_quant_w4a4" tabindex="0">Activation Quant</div><div class="kv-v">${esc(arm.activation_quant || "W*A16 (BF16 acts)")}</div></div>
+          <div class="kv-item"><div class="kv-k" data-tip="qat_disclosure" tabindex="0">Weight Lineage</div><div class="kv-v">${arm.is_qat === true ? "QAT (retrained - non-comparable to PTQ KL)" : "PTQ (unmodified base weights)"}</div></div>
           <div class="kv-item"><div class="kv-k" data-tip="teacher_prec" tabindex="0">Teacher Precision</div><div class="kv-v">${esc(teacherPrecDisp)}</div></div>
           <div class="kv-item"><div class="kv-k" data-tip="corpus_sha" tabindex="0">Artifact / Manifest SHA256</div><div class="kv-v">${esc(arm.file_sha256 ? arm.file_sha256.slice(0, 16) : "-")}${arm.file_sha256 && arm.file_sha256_scope ? ` <span style="color:var(--muted);font-weight:400">(${esc(arm.file_sha256_scope)})</span>` : ""}</div></div>
           <div class="kv-item"><div class="kv-k">Shareable Card</div><div class="kv-v">${cardLink}</div></div>
@@ -4637,8 +5100,11 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
           ${bpwConsHtml}
         </div>
 
-        <div class="sub-h">1-Line Reproduction Command</div>
-        <div class="code-box">${esc(arm.repro_cmd)}<button class="copy-btn" type="button" data-copy="${esc(arm.repro_cmd)}">Copy</button></div>`;
+        ${arm.repro_cmd ? `<div class="sub-h">OpenAI-API Public Teacher-Pack Scoring Command</div>
+        <div class="code-box">${esc(arm.repro_cmd)}<button class="copy-btn" type="button" data-copy="${esc(arm.repro_cmd)}">Copy</button></div>` : ""}
+        ${arm.seal_receipt_cmd ? `<div class="sub-h">Seal Precomputed Receipt Command (Does Not Run Inference)</div>
+        <p style="margin:0 0 8px;color:var(--muted);font-size:12px;">Packages an existing local <code>scores/summary.json</code> into a signed community submission JSON without running model inference.</p>
+        <div class="code-box">${esc(arm.seal_receipt_cmd)}<button class="copy-btn" type="button" data-copy="${esc(arm.seal_receipt_cmd)}">Copy</button></div>` : ""}`;
       wireCopyButtons(body);
     }
     function wireCopyButtons(root) {
@@ -4781,11 +5247,29 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       });
       document.querySelectorAll("[data-xmetric]").forEach(btn => {
         btn.addEventListener("click", () => {
-          state.xMetric = btn.dataset.xmetric;
+          const nextX = btn.dataset.xmetric;
+          const targetMode = (nextX === "total" || nextX === "total_bpw") ? "total" : "vram";
+          if (targetMode !== state.sizeMode) {
+            setSizeMode(targetMode, nextX);
+            return;
+          }
+          state.xMetric = nextX;
           setSegActive("[data-xmetric]", "xmetric", state.xMetric);
           paretoZoom = null;
-          if (state.xMetric !== "bpw" && state.xMetric !== state.sizeMode) { setSizeMode(state.xMetric); return; }
           renderPareto();
+        });
+      });
+      document.querySelectorAll("#quality-group [data-qmode]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.qualityMode = btn.dataset.qmode;
+          setSegActive("#quality-group [data-qmode]", "qmode", state.qualityMode);
+          paretoZoom = null;
+          renderHeroKpis();
+          renderFeatureStats();
+          renderModelPicker();
+          renderTable();
+          renderPareto();
+          if (state.activeSlug) renderDrawer();
         });
       });
       document.querySelectorAll("[data-ymetric]").forEach(btn => {
@@ -4976,7 +5460,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         const models = RAW.models || [];
         const firstActive = models.find(m => m.arms_count > 0) || models[0];
         state.model = firstActive ? firstActive.key : null;
-        const hm = hashParam("model");
+        const hm = hashParam("model") || new URLSearchParams(window.location.search).get("model");
         if (hm && models.some(m => m.key === hm)) state.model = hm;
         const hq = hashParam("quant");
         const hTab = hashParam("tab");

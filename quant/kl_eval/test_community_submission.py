@@ -158,8 +158,12 @@ def test_openai_compatible_eval_validator_and_leaderboard_ingestion(tmp_path: Pa
                 "--quant", "unsloth/Qwen4-35B-A3B-GGUF",
                 "--format", "openai-api", "--quant-format", "gguf",
                 "--file", "UD-Q4_K_XL",
+                "--commit-sha", "a" * 40,
                 "--disk-size-gib", "33.75",
-                "--effective-bpw", "5.14",
+                "--gpu-vram-gib", "22.98",
+                "--ram-offload-gib", "10.77",
+                "--offload-note", "PLE in System RAM",
+                "--effective-bpw", "5.63",
                 "--teacher-pack", str(pack_dir),
                 "--api-base", f"http://127.0.0.1:{port}/v1",
                 "--submitter", "tester",
@@ -223,12 +227,25 @@ def test_openai_compatible_eval_validator_and_leaderboard_ingestion(tmp_path: Pa
     f_errs = vs.validate_submission_dict(fitq_bad, where="fitq_bad.json")
     assert any("un-whitelisted" in e.lower() or "public scrub violation" in e.lower() for e in f_errs)
 
-    # Verified third-party FITQ repo containing an internal S05 term is STILL rejected
-    fitq_s05 = dict(fitq_ok)
-    fitq_s05["display_label"] = "aktor-lab FITQ " + "q" + "heal"
-    fitq_s05["run_digest_sha256"] = vs.compute_run_digest(fitq_s05)
-    s_errs = vs.validate_submission_dict(fitq_s05, where="fitq_s05.json")
-    assert any("public scrub violation" in e.lower() for e in s_errs)
+    # Uncensored / modified-base variant fails clean-base check even on valid format
+    uncens = json.loads(sub_out.read_text(encoding="utf-8"))
+    uncens["display_label"] = "Qwen4-35B-A3B uncensored Q4_K_XL"
+    uncens["run_digest_sha256"] = vs.compute_run_digest(uncens)
+    u_errs = vs.validate_submission_dict(uncens, where="uncens.json")
+    assert any("abliterated" in e.lower() or "uncensored" in e.lower() for e in u_errs)
+
+    # Verified third-party FITQ repo containing a private/scrub-banned token is STILL rejected
+    fitq_priv = dict(fitq_ok)
+    fitq_priv["display_label"] = "aktor-lab FITQ private_vault"
+    fitq_priv["run_digest_sha256"] = vs.compute_run_digest(fitq_priv)
+    p_errs = vs.validate_submission_dict(fitq_priv, where="fitq_priv.json")
+    assert any("public scrub violation" in e.lower() for e in p_errs)
+
+    fitq_code = dict(fitq_ok)
+    fitq_code["display_label"] = "aktor-lab FITQ c001"
+    fitq_code["run_digest_sha256"] = vs.compute_run_digest(fitq_code)
+    c_errs = vs.validate_submission_dict(fitq_code, where="fitq_code.json")
+    assert any("public scrub violation" in e.lower() for e in c_errs)
 
 
 def _api_pack(tmp_path):
@@ -259,18 +276,21 @@ def _seal(root, m):
 
 def test_echo_alignment_and_support():
     echo = {"token_ids": [0, 1, 2], "top_logprobs": [None, {"10": math.log(.49)}, {"11": math.log(.51)}]}
-    def score(block):
-        return ce._echo_probs(block, [0,1,2], np.array([1,0]), np.array([[10],[11]]))
-    lp, hits = score(echo)
-    assert hits == 1 and np.exp(lp[0,0]) == pytest.approx(.49)
-    for bad in ([0,0,1,2], [1,0,2], [0,1]):
+    def score(block, tokenizer=None):
+        return ce._echo_probs(block, [0, 1, 2], np.array([1, 0]), np.array([[10], [11]]), tokenizer=tokenizer)
+    lp, known, q_extra, hits = score(echo)
+    assert hits == 1 and bool(known[0, 0]) is True and np.exp(lp[0, 0]) == pytest.approx(.49) and q_extra[0] == pytest.approx(0.0)
+    # Missing teacher token ID must NOT crash: marked unknown and student mass goes to q_extra.
+    lp_miss, known_miss, q_extra_miss, hits_miss = score(dict(echo, top_logprobs=[None, {"11": math.log(.51)}, None]))
+    assert bool(known_miss[0, 0]) is False and np.isneginf(lp_miss[0, 0]) and q_extra_miss[0] == pytest.approx(.51) and hits_miss == 0
+    for bad in ([0, 0, 1, 2], [1, 0, 2], [0, 1]):
         with pytest.raises(ValueError):
             score(dict(echo, token_ids=bad))
-    for bad in ({"11": math.log(.51)}, {"decoded": math.log(.49)}, None):
+    for bad in ({"decoded": math.log(.49)}, None, {}, {"10": 0.1}, {"10": math.log(.6), "11": math.log(.5)}):
         with pytest.raises(ValueError):
-            score(dict(echo, top_logprobs=[None,bad,None]))
+            score(dict(echo, top_logprobs=[None, bad, None]))
     with pytest.raises(ValueError):
-        score(dict(echo, top_logprobs=[None]+echo["top_logprobs"]))
+        score(dict(echo, top_logprobs=[None] + echo["top_logprobs"]))
 
 
 def test_private_stale_or_mislabeled_pack(tmp_path):
@@ -301,10 +321,11 @@ def valid_submission():
     return ce.build_submission_payload(model_family="qwen4", teacher_repo=repo, teacher_dtype=dtype,
         teacher_revision=rev, tokenizer_hash="b"*64, slice_name="fast_core", slug="qwen4-gguf",
         display_label="Qwen test", provider="Unsloth", fmt="gguf", hf_repo="unsloth/Qwen4-GGUF",
-        commit_sha="a"*40, quant_file="q.gguf", file_sha256="e"*64, disk_size_gib=20.,
-        effective_bpw=4.5, routed_bpw=4., corpus_version=vs.CORPUS_VERSION, corpus_sha256="d"*64,
+        commit_sha="a"*40, quant_file="q.gguf", file_sha256="e"*64, disk_size_gib=33.75,
+        effective_bpw=5.63, routed_bpw=4., corpus_version=vs.CORPUS_VERSION, corpus_sha256="d"*64,
         kl_mode="topk_api_k4", runner="openai_compatible_api", hardware="cpu", submitter="tester",
-        by_domain={d:dict(rows=7, scored_tokens=70, mean_kl=.2) for d in vs.DOMAINS}, top1_match_rate=.9)
+        by_domain={d:dict(rows=7, scored_tokens=70, mean_kl=.2) for d in vs.DOMAINS}, top1_match_rate=.9,
+        gpu_vram_gib=22.98, ram_offload_gib=10.77, offload_note="PLE in System RAM")
 
 
 def reseal(data):
@@ -462,15 +483,18 @@ def test_openai_api_near_certain_float64_tail_and_true_divergence(tmp_path: Path
         assert top1 == pytest.approx(1.0)
         assert all(math.isfinite(d["mean_kl"]) and d["mean_kl"] < 1e-8 for d in by_dom.values())
 
-        # Genuine divergence (large teacher tail 0.10 against zero student tail) must still raise
+        # Legitimate divergent FP32 student (large teacher tail 0.10 against FP32-saturated top-K)
+        # yields a large, finite lower bound rather than falsely aborting; true support collapse
+        # (s=-inf on positive teacher mass) still raises fail-closed.
         (tmp_path / "div").mkdir()
         div_root = _api_pack(tmp_path / "div")
-        with pytest.raises(ValueError, match="Divergent or unrepresentable student tail"):
-            ce.score_openai_compatible_server(
-                teacher_pack_dir=div_root,
-                api_base=f"http://127.0.0.1:{port}/v1",
-                model_name="student-divergent",
-            )
+        div_by_dom, div_top1, _ = ce.score_openai_compatible_server(
+            teacher_pack_dir=div_root,
+            api_base=f"http://127.0.0.1:{port}/v1",
+            model_name="student-divergent",
+        )
+        assert div_top1 == pytest.approx(1.0)
+        assert all(math.isfinite(d["mean_kl"]) and d["mean_kl"] > 5.0 for d in div_by_dom.values())
     finally:
         srv.shutdown()
         srv.server_close()
@@ -481,7 +505,8 @@ def test_validate_check_hf_requires_commit_sha_and_provider_inference(monkeypatc
     good = valid_submission()
     assert vs.validate_submission_dict(good, check_hf=True) == []
     no_sha = reseal(dict(good, commit_sha=""))
-    assert vs.validate_submission_dict(no_sha, check_hf=False) == []
+    errs_local = vs.validate_submission_dict(no_sha, check_hf=False)
+    assert any("commit_sha" in e for e in errs_local)
     errs = vs.validate_submission_dict(no_sha, check_hf=True)
     assert any("commit_sha" in e for e in errs)
 
@@ -550,8 +575,8 @@ def test_community_host_ram_offload_declaration_end_to_end(tmp_path: Path, monke
     bad_sum = reseal({**sub_24, "gpu_vram_gib": 19.00, "ram_offload_gib": 38.15})
     assert any("within 0.1 GiB" in e for e in vs.validate_submission_dict(bad_sum))
 
-    half_only = reseal({**base, "gpu_vram_gib": 19.48})
-    assert any("both be provided together" in e for e in vs.validate_submission_dict(half_only))
+    half_only = reseal({k: v for k, v in base.items() if k not in ("ram_offload_gib", "offload_note")} | {"gpu_vram_gib": 19.48})
+    assert any("requires both" in e or "both be provided together" in e for e in vs.validate_submission_dict(half_only))
 
     neg_ram = reseal({**base, "gpu_vram_gib": 58.63, "ram_offload_gib": -1.0})
     assert any("ram_offload_gib" in e for e in vs.validate_submission_dict(neg_ram))
@@ -562,23 +587,54 @@ def test_community_host_ram_offload_declaration_end_to_end(tmp_path: Path, monke
     inf_vram = dict(base, gpu_vram_gib=float("inf"), ram_offload_gib=38.15)
     assert any("gpu_vram_gib" in e for e in vs.validate_submission_dict(inf_vram))
 
-    orphan_note = reseal({**base, "offload_note": "PLE in System RAM"})
+    # Non-offloaded family (qwen38) rejects orphan offload_note without split
+    q38_repo, q38_rev, q38_dt = vs.TEACHERS["qwen38"]
+    q38_base = {
+        k: v for k, v in base.items() if k not in ("gpu_vram_gib", "ram_offload_gib", "offload_note")
+    } | {
+        "model_family": "qwen38",
+        "teacher_repo": q38_repo,
+        "teacher_revision": q38_rev,
+        "teacher_dtype": q38_dt,
+        "disk_size_gib": 16.4,
+    }
+    orphan_note = reseal({**q38_base, "offload_note": "PLE in System RAM"})
     assert any("offload_note requires" in e for e in vs.validate_submission_dict(orphan_note))
 
-    # 3. Fail-closed validate_leaderboard_invariants STILL blocks unsplit 57.63 GiB Qwen4 & out-of-bounds RAM
-    unsplit_p = tmp_path / "unsplit.json"
-    unsplit_p.write_text(json.dumps(reseal(base)), encoding="utf-8")
-    rec_unsplit = bl.load_community_submission(unsplit_p, public=True)
-    assert rec_unsplit is not None
-    unsplit_errs = bl.validate_leaderboard_invariants({"arms": [rec_unsplit]})
-    assert any("appears to bundle host table" in e for e in unsplit_errs)
+    # 3. Fail-closed validate_submission_dict AND validate_leaderboard_invariants block unsplit & out-of-bounds Qwen4
+    unsplit_raw = {k: v for k, v in base.items() if k not in ("gpu_vram_gib", "ram_offload_gib", "offload_note")}
+    assert any("offloaded family" in e for e in vs.validate_submission_dict(reseal(unsplit_raw)))
+    unsplit_errs = bl.validate_leaderboard_invariants({
+        "arms": [{
+            "arm": "qwen4-unsplit-comm",
+            "family_key": "qwen4",
+            "trust_tier": "community",
+            "gpu_vram_gib": 57.63,
+            "ram_offload_gib": 0.0,
+            "total_footprint_gib": 57.63,
+            "effective_bpw": 14.13,
+            "vram_split_recorded": False,
+        }]
+    })
+    assert any("appears to bundle host table" in e or "vram_split_recorded=True" in e for e in unsplit_errs)
 
     oob_ram = reseal({**base, "disk_size_gib": 119.48, "gpu_vram_gib": 19.48, "ram_offload_gib": 100.0})
-    oob_p = tmp_path / "oob.json"
-    oob_p.write_text(json.dumps(oob_ram), encoding="utf-8")
-    rec_oob = bl.load_community_submission(oob_p, public=True)
-    assert rec_oob is not None
-    assert any("outside canonical bounds" in e for e in bl.validate_leaderboard_invariants({"arms": [rec_oob]}))
+    assert any("must be within" in e for e in vs.validate_submission_dict(oob_ram))
+    assert any(
+        "outside canonical bounds" in e
+        for e in bl.validate_leaderboard_invariants({
+            "arms": [{
+                "arm": "qwen4-oob-comm",
+                "family_key": "qwen4",
+                "trust_tier": "community",
+                "gpu_vram_gib": 19.48,
+                "ram_offload_gib": 100.0,
+                "total_footprint_gib": 119.48,
+                "effective_bpw": 4.776,
+                "vram_split_recorded": True,
+            }]
+        })
+    )
 
     # 4. CLI flags (--gpu-vram-gib, --ram-offload-gib, --offload-note) round-trip
     (tmp_path / "pack").mkdir()
@@ -595,6 +651,9 @@ def test_community_host_ram_offload_declaration_end_to_end(tmp_path: Path, monke
             **m,
             "tokenizer_hash": m["tokenizer_hash"],
             "kl_mode": "topk_api_k20",
+            "tail_bound_method": ce.TAIL_BOUND_METHOD,
+            "topk_coverage_rate": 0.95,
+            "topk_mass_coverage": 0.985,
         }),
     )
     out_json = tmp_path / "cli_out.json"
@@ -622,4 +681,614 @@ def test_community_host_ram_offload_declaration_end_to_end(tmp_path: Path, monke
     rec_cli = bl.load_community_submission(out_json, public=True)
     assert rec_cli is not None and rec_cli["vram_split_recorded"] is True
     assert bl.validate_leaderboard_invariants({"arms": [rec_cli]}) == []
+
+
+def test_p0_6_partial_overlap_two_bin_lower_bound_and_decoded_string_keys(tmp_path: Path) -> None:
+    """P0-6: Partial top-K overlap, catastrophic collapse detection, Monte-Carlo lower-bound proof, and decoded-string keys."""
+    # 1. Exact Monte-Carlo proof over 250 random full-vocab distributions:
+    #    0 <= _compute_intersection_tail_kl_lower_bound <= exact_kl + 1e-12
+    rng = np.random.default_rng(20261220)
+    V, K = 64, 20
+    t_logits = rng.normal(0.0, 2.2, size=(250, V))
+    s_logits = t_logits + rng.normal(0.0, 1.8, size=(250, V))
+    # Add 25 severe shifted rows where student diverges strongly from teacher
+    s_logits[:25] = rng.normal(0.0, 3.0, size=(25, V))
+    t_lp_full = t_logits - np.log(np.exp(t_logits - t_logits.max(axis=1, keepdims=True)).sum(axis=1, keepdims=True)) - t_logits.max(axis=1, keepdims=True)
+    s_lp_full = s_logits - np.log(np.exp(s_logits - s_logits.max(axis=1, keepdims=True)).sum(axis=1, keepdims=True)) - s_logits.max(axis=1, keepdims=True)
+    t_p_full = np.exp(t_lp_full)
+    s_p_full = np.exp(s_lp_full)
+    exact_kl = np.sum(t_p_full * (t_lp_full - s_lp_full), axis=1)
+
+    t_topk_idx = np.argsort(-t_lp_full, axis=1)[:, :K]
+    s_topk_idx = np.argsort(-s_lp_full, axis=1)[:, :K]
+    t_topk_lp = np.take_along_axis(t_lp_full, t_topk_idx, axis=1)
+    t_tail = np.maximum(0.0, 1.0 - np.exp(t_topk_lp).sum(axis=1))
+
+    s_topk_lp = np.full((250, K), -np.inf, dtype=np.float64)
+    known = np.zeros((250, K), dtype=bool)
+    q_extra = np.zeros((250,), dtype=np.float64)
+    for i in range(250):
+        s_set = set(s_topk_idx[i].tolist())
+        t_set = set(t_topk_idx[i].tolist())
+        for j, tid in enumerate(t_topk_idx[i].tolist()):
+            if tid in s_set:
+                known[i, j] = True
+                s_topk_lp[i, j] = s_lp_full[i, tid]
+        q_extra[i] = sum(float(s_p_full[i, tid]) for tid in s_set if tid not in t_set)
+
+    lb = ce._compute_intersection_tail_kl_lower_bound(t_topk_lp, s_topk_lp, t_tail, known, q_extra)
+    assert np.all(np.isfinite(lb))
+    assert np.all(lb >= 0.0)
+    assert np.all(lb <= exact_kl + 1e-12)
+    # Confirm partial overlap actually occurred and 2-bin bound strictly beats 1-bin when student puts mass outside T
+    assert not np.all(known)
+    one_bin_same_prec = ce._compute_intersection_tail_kl_lower_bound(
+        t_topk_lp, s_topk_lp, t_tail, known, np.zeros_like(q_extra)
+    )
+    assert np.all(lb + 1e-15 >= one_bin_same_prec)
+    assert float(np.max(lb - one_bin_same_prec)) > 0.1
+    one_bin = tp.compute_topk_kl_with_tail(t_topk_lp, s_topk_lp, t_tail, known_mask=known)
+    assert float(np.max(lb - one_bin)) > 0.1
+
+    # FP32-quantized Monte-Carlo check: 0 <= lb_fp32 <= exact_kl with ZERO overshoot across all 250 rows
+    s_topk_lp_fp32 = np.where(known, s_topk_lp.astype(np.float32).astype(np.float64), -np.inf)
+    q_extra_fp32 = np.zeros_like(q_extra)
+    for i in range(250):
+        s_set = set(s_topk_idx[i].tolist())
+        t_set = set(t_topk_idx[i].tolist())
+        q_extra_fp32[i] = sum(
+            math.exp(float(np.float32(s_lp_full[i, tid]))) for tid in s_set if tid not in t_set
+        )
+    lb_fp32 = ce._compute_intersection_tail_kl_lower_bound(t_topk_lp, s_topk_lp_fp32, t_tail, known, q_extra_fp32)
+    assert np.all(np.isfinite(lb_fp32)) and np.all(lb_fp32 >= 0.0) and np.all(lb_fp32 <= exact_kl)
+
+    # 2. Catastrophic zero-overlap collapse: I = empty, p_tail = 0.05, q_extra = 0.99 -> huge positive KL (~4.18 nats)
+    cat_t_lp = np.log([[0.50, 0.25, 0.15, 0.05]])
+    cat_s_lp = np.full((1, 4), -np.inf)
+    cat_known = np.zeros((1, 4), dtype=bool)
+    cat_kl = ce._compute_intersection_tail_kl_lower_bound(cat_t_lp, cat_s_lp, np.array([0.05]), cat_known, np.array([0.99]))
+    assert float(cat_kl[0]) > 4.0 and float(cat_kl[0]) == pytest.approx(
+        0.05 * math.log(0.05 / 0.99) + 0.95 * math.log(0.95 / 0.01), rel=1e-4
+    )
+
+    # 3. Decoded-string keys via tokenizer: digit string "1" must map via tokenizer (NOT token ID 1!),
+    #    vLLM "token_id:<N>" supported, ambiguous strings stay conservative, extra BOS rejected.
+    tok_map = {0: "alpha", 1: "beta", 2: "gamma", 10: "ten", 11: "eleven", 99: "1", 100: "dup", 101: "dup"}
+    str_block = {
+        "tokens": ["alpha", "beta", "gamma"],
+        "top_logprobs": [
+            None,
+            {"ten": math.log(0.40), "1": math.log(0.35), "dup": math.log(0.15), "token_id:11": math.log(0.05)},
+            None,
+        ],
+    }
+    # Missing tokenizer raises ValueError
+    with pytest.raises(ValueError, match="tokenizer"):
+        ce._echo_probs(str_block, [0, 1, 2], np.array([1, 0]), np.array([[1, 10, 11, 100], [1, 10, 11, 100]]), tokenizer=None)
+
+    s_lp_str, known_str, qe_str, hits_str = ce._echo_probs(
+        str_block, [0, 1, 2], np.array([1, 0]), np.array([[1, 10, 11, 100], [1, 10, 11, 100]]), tokenizer=tok_map
+    )
+    # "1" mapped to token 99 (NOT teacher ID 1!), "ten"->10, "token_id:11"->11, "dup"->ambiguous(None, NOT in q_extra!)
+    assert known_str[0].tolist() == [False, True, True, False]
+    assert np.exp(s_lp_str[0, 1]) == pytest.approx(0.40)
+    assert np.exp(s_lp_str[0, 2]) == pytest.approx(0.05)
+    assert qe_str[0] == pytest.approx(0.35)  # only token 99 ("1"), NOT ambiguous "dup"
+    assert hits_str == 0  # student argmax is "ten" (10), teacher top-1 is 1
+
+    # Added BOS in decoded-string mode rejected
+    bos_block = {
+        "tokens": ["<bos>", "alpha", "beta", "gamma"],
+        "top_logprobs": [None, None, {"ten": math.log(0.5)}, None],
+    }
+    with pytest.raises(ValueError):
+        ce._echo_probs(bos_block, [0, 1, 2], np.array([1, 0]), np.array([[10], [11]]), tokenizer=tok_map)
+
+    # 4. End-to-end mock OpenAI server with K=20 teacher pack returning only 14/20 overlapping teacher IDs
+    #    + 6 off-support student IDs -> CLI succeeds, records coverage + tail_bound_method, passes validator!
+    pack_dir = tmp_path / "k20_pack"
+    pack_dir.mkdir()
+    rows = [
+        {"row_id": f"{i}:{d}", "tier": "public", "domain": d, "slice": "fast_core", "scored_tokens": 2}
+        for d in vs.DOMAINS for i in range(7)
+    ]
+    n = len(rows)
+    (pack_dir / "public_rows.json").write_text(json.dumps(rows))
+    np.save(pack_dir / "public_tokens.npy", np.arange(n * 3, dtype=np.int32).reshape(n, 3))
+    np.save(pack_dir / "public_mask.npy", np.ones((n, 2), dtype=bool))
+    t_ids_20 = np.tile(np.arange(100, 120, dtype=np.int32), (n, 2, 1))
+    probs_20 = np.array([0.40, 0.20, 0.10, 0.06, 0.04, 0.03, 0.02, 0.015, 0.012, 0.010,
+                         0.009, 0.008, 0.007, 0.006, 0.005, 0.004, 0.003, 0.002, 0.0015, 0.001], dtype=np.float64)
+    np.save(pack_dir / "teacher_topk_ids.npy", t_ids_20)
+    np.save(pack_dir / "teacher_topk_logprobs.npy", np.tile(np.log(probs_20), (n, 2, 1)))
+    np.save(pack_dir / "teacher_tail_mass.npy", np.full((n, 2), 1.0 - float(probs_20.sum()), dtype=np.float64))
+    repo, rev, dtype = vs.TEACHERS["mistral5-nano"]
+    m20 = dict(
+        teacher_repo=repo, teacher_revision=rev, teacher_dtype=dtype, tokenizer_hash="a" * 64,
+        private_vault_excluded=True, tier="public_only", split="fast_core", public_rows=n,
+        scored_tokens=2 * n, kl_mode="topk_lumped_lower_bound", topk_k=20,
+    )
+    _seal(pack_dir, m20)
+
+    # Server returns 14 teacher IDs (100..113) using vLLM "token_id:<N>" format + 6 extra non-teacher IDs (500..505)
+    s_map_partial = {f"token_id:{100 + j}": math.log(probs_20[j] * 0.92) for j in range(14)}
+    for j in range(6):
+        s_map_partial[f"token_id:{500 + j}"] = math.log(0.012)
+
+    class MockPartialHandler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length", "0"))
+            req = json.loads(self.rfile.read(length).decode("utf-8"))
+            resp = {"choices": [{"logprobs": {
+                "token_ids": req["prompt"],
+                "top_logprobs": [None] + [s_map_partial] * (len(req["prompt"]) - 1),
+            }}]}
+            raw = json.dumps(resp).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def log_message(self, *args):
+            pass
+
+    srv = socketserver.TCPServer(("127.0.0.1", 0), MockPartialHandler)
+    port = srv.server_address[1]
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    try:
+        out_sub = tmp_path / "submissions" / "mistral5-nano" / "community" / "partial-k20.json"
+        rc_code = ce.main([
+            "--model", repo,
+            "--quant", "community/NemoChonk-Nano-95B-GGUF",
+            "--quant-format", "gguf",
+            "--format", "openai-api",
+            "--api-base", f"http://127.0.0.1:{port}/v1",
+            "--teacher-pack", str(pack_dir),
+            "--disk-size-gib", "50.0",
+            "--commit-sha", "b" * 40,
+            "--out", str(out_sub),
+        ])
+        assert rc_code == 0
+        sub_obj = json.loads(out_sub.read_text(encoding="utf-8"))
+        assert sub_obj["model_family"] == "mistral5-nano"
+        assert sub_obj["kl_mode"] == "topk_api_k20"
+        assert sub_obj["tail_bound_method"] == ce.TAIL_BOUND_METHOD
+        assert sub_obj["topk_coverage_rate"] == pytest.approx(14.0 / 20.0, abs=1e-5)
+        assert sub_obj["topk_mass_coverage"] == pytest.approx(float(probs_20[:14].sum() / probs_20.sum()), abs=1e-5)
+        assert sub_obj["macro_all_kl"] > 0.0
+        assert vs.validate_submission_dict(sub_obj, where=str(out_sub)) == []
+        # B4: verify coverage & tail_bound_method survive into leaderboard record
+        lb_rec = bl.load_community_submission(out_sub, public=True)
+        assert lb_rec is not None
+        assert lb_rec["tail_bound_method"] == ce.TAIL_BOUND_METHOD
+        assert lb_rec["topk_coverage_rate"] == pytest.approx(14.0 / 20.0, abs=1e-5)
+        assert lb_rec["topk_mass_coverage"] == pytest.approx(float(probs_20[:14].sum() / probs_20.sum()), abs=1e-5)
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_b3_all_published_quickstarts_pass_end_to_end_and_fail_fast(tmp_path: Path) -> None:
+    """B3 regression: every published OpenAI-API Quickstart (README, CONTRIBUTING, site HTML + modal) runs & validates."""
+    import html as html_mod
+    import re
+    import shlex
+
+    repo_root = Path(__file__).resolve().parents[2]
+    readme_txt = (repo_root / "README.md").read_text(encoding="utf-8")
+    contrib_txt = (repo_root / "CONTRIBUTING.md").read_text(encoding="utf-8")
+
+    # Render fresh site HTML from build_leaderboard template to verify generated index.html inline + modal + data-copy
+    res = tmp_path / "empty_res"
+    res.mkdir()
+    site_out = tmp_path / "site_b3"
+    bl.build_leaderboard(res, site_out, public=True, skip_cards=True, assets_src=tmp_path / "none", allow_empty=True)
+    index_html = (site_out / "index.html").read_text(encoding="utf-8")
+
+    def _extract_md_cmd(md: str) -> list[str]:
+        m = re.search(
+            r"(?:quantmark|python3 -m quant\.kl_eval)\s+eval\s+\\(?:(?!--from-summary).)*?--format\s+openai-api.*?--out\s+\S+",
+            md,
+            re.S,
+        )
+        assert m is not None, "Could not locate openai-api eval quickstart in markdown"
+        joined = re.sub(r"\\\s*\n\s*", " ", m.group(0))
+        toks = shlex.split(joined)
+        if toks[:3] == ["python3", "-m", "quant.kl_eval"]:
+            assert toks[3] == "eval"
+            return toks[4:]
+        assert toks[:2] == ["quantmark", "eval"]
+        return toks[2:]
+
+    # Collect all 6 published command variants: README, CONTRIBUTING, inline visible, inline copy, modal visible, modal copy
+    cmds: dict[str, list[str]] = {
+        "README.md": _extract_md_cmd(readme_txt),
+        "CONTRIBUTING.md": _extract_md_cmd(contrib_txt),
+    }
+
+    # data-copy attributes containing "quantmark eval"
+    copy_attrs = re.findall(r'data-copy="([^"]*quantmark eval[^"]*)"', index_html)
+    assert len(copy_attrs) == 2, f"Expected 2 data-copy quickstarts (inline + modal), got {len(copy_attrs)}"
+    for idx, attr in enumerate(copy_attrs):
+        lines = [ln.strip() for ln in html_mod.unescape(attr).splitlines() if ln.strip().startswith("quantmark eval")]
+        assert len(lines) == 1
+        cmds[f"index_copy_{idx}"] = shlex.split(lines[0])[2:]
+
+    # Visible code blocks containing "quantmark eval"
+    code_boxes = re.findall(r'<div class="code-box">(.*?)</div>', index_html, re.S)
+    vis_idx = 0
+    for box in code_boxes:
+        box_no_btn = re.sub(r"<button[^>]*>.*?</button>", "", box, flags=re.S)
+        plain = html_mod.unescape(re.sub(r"<[^>]+>", "", box_no_btn))
+        m = re.search(r"quantmark eval\b.*?--out\s+\S+", plain, re.S)
+        if m:
+            joined = re.sub(r"\\\s*\n\s*", " ", m.group(0))
+            cmds[f"index_visible_{vis_idx}"] = shlex.split(joined)[2:]
+            vis_idx += 1
+    assert vis_idx == 2, f"Expected 2 visible quickstarts in index.html (inline + modal), got {vis_idx}"
+
+    # Mock OpenAI server + synthetic qwen4 public teacher pack
+    pack_root = tmp_path / "public_teacher_packs"
+    pack_root.mkdir(parents=True)
+    pack_dir = _api_pack(pack_root)
+
+    class MockQuickstartHandler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length", "0"))
+            req = json.loads(self.rfile.read(length).decode("utf-8"))
+            probs = {"10": math.log(0.42), "11": math.log(0.28), "12": math.log(0.16), "13": math.log(0.06)}
+            resp = {"choices": [{"logprobs": {
+                "token_ids": req["prompt"],
+                "top_logprobs": [None] + [probs] * (len(req["prompt"]) - 1),
+            }}]}
+            raw = json.dumps(resp).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def log_message(self, *args):
+            pass
+
+    srv = socketserver.TCPServer(("127.0.0.1", 0), MockQuickstartHandler)
+    port = srv.server_address[1]
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    try:
+        for name, argv in cmds.items():
+            # Redirect only --api-base, --teacher-pack, and --out to local test paths; keep ALL other flags verbatim!
+            rewritten = list(argv)
+            for flag, new_val in (
+                ("--api-base", f"http://127.0.0.1:{port}/v1"),
+                ("--teacher-pack", str(pack_dir)),
+                ("--out", str(tmp_path / f"out_{name.replace('.', '_')}.json")),
+            ):
+                i = rewritten.index(flag)
+                rewritten[i + 1] = new_val
+            rc_code = ce.main(rewritten)
+            assert rc_code == 0, f"Quickstart {name} failed with rc={rc_code}"
+            written = json.loads((tmp_path / f"out_{name.replace('.', '_')}.json").read_text(encoding="utf-8"))
+            assert vs.validate_submission_dict(written, where=name) == []
+            assert written["effective_bpw"] == pytest.approx(5.63)
+            assert written["gpu_vram_gib"] == pytest.approx(22.97)
+            assert written["ram_offload_gib"] == pytest.approx(10.77)
+
+        # Fail-fast check: missing --commit-sha or missing --gpu-vram-gib/--ram-offload-gib on qwen4 MUST
+        # fail via SystemExit BEFORE any HTTP call to an unreachable port!
+        with pytest.raises(SystemExit):
+            ce.main([
+                "--model", "Qwen/Qwen4-35B-A3B",
+                "--quant", "unsloth/Qwen4-35B-A3B-GGUF",
+                "--quant-format", "gguf",
+                "--format", "openai-api",
+                "--api-base", "http://127.0.0.1:1/v1",
+                "--disk-size-gib", "33.75",
+                "--teacher-pack", str(pack_dir),
+                "--out", str(tmp_path / "never1.json"),
+            ])
+        with pytest.raises(SystemExit):
+            ce.main([
+                "--model", "Qwen/Qwen4-35B-A3B",
+                "--quant", "unsloth/Qwen4-35B-A3B-GGUF",
+                "--quant-format", "gguf",
+                "--format", "openai-api",
+                "--api-base", "http://127.0.0.1:1/v1",
+                "--commit-sha", "3260a77d6f04ad2a5b227b1915b6a1d148140fad",
+                "--disk-size-gib", "33.75",
+                "--teacher-pack", str(pack_dir),
+                "--out", str(tmp_path / "never2.json"),
+            ])
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_b4_decoded_key_ambiguity_all_unmapped_and_coverage_gates() -> None:
+    """B4 regression: Astra's exact decoded-digit + token_ids counterexample, ambiguous digit keys, all-unmapped, and coverage validation."""
+    # 1. Exact counterexample: tokenizer 20->"1", 21->"2", P=Q=(0.6 on 20, 0.3 on 21, 0.1 tail)
+    tok = {0: "bos", 20: "1", 21: "2"}
+    seq = [0, 20]
+    mask = np.array([1], dtype=bool)
+    t_ids = np.array([[20, 21]], dtype=np.int32)
+    t_lp = np.log([[0.6, 0.3]])
+    t_tail = np.array([0.1], dtype=np.float64)
+
+    # Decoded tokens WITHOUT token_ids -> LB=0, hit=1
+    blk_str_only = {
+        "tokens": ["bos", "1"],
+        "top_logprobs": [None, {"1": math.log(0.6), "2": math.log(0.3)}],
+    }
+    s1, k1, qe1, h1 = ce._echo_probs(blk_str_only, seq, mask, t_ids, tokenizer=tok)
+    lb1 = ce._compute_intersection_tail_kl_lower_bound(t_lp, s1, t_tail, k1, qe1)
+    assert h1 == 1 and k1.all() and float(qe1[0]) == 0.0 and float(lb1[0]) == pytest.approx(0.0, abs=1e-12)
+
+    # Decoded tokens WITH matching token_ids -> MUST ALSO bind decoded_string (LB=0, hit=1, NOT 1.7577!)
+    blk_both = {
+        "token_ids": seq,
+        "tokens": ["bos", "1"],
+        "top_logprobs": [None, {"1": math.log(0.6), "2": math.log(0.3)}],
+    }
+    s2, k2, qe2, h2 = ce._echo_probs(blk_both, seq, mask, t_ids, tokenizer=tok)
+    lb2 = ce._compute_intersection_tail_kl_lower_bound(t_lp, s2, t_tail, k2, qe2)
+    assert h2 == 1 and k2.all() and float(qe2[0]) == 0.0 and float(lb2[0]) == pytest.approx(0.0, abs=1e-12)
+
+    # 2. Ambiguous digit-only keys WITH token_ids + tokenizer (no `tokens` field) -> MUST fail closed under auto!
+    blk_ambig = {
+        "token_ids": seq,
+        "top_logprobs": [None, {"1": math.log(0.6), "2": math.log(0.3)}],
+    }
+    with pytest.raises(ValueError, match="Ambiguous digit-only logprob key"):
+        ce._echo_probs(blk_ambig, seq, mask, t_ids, tokenizer=tok, key_encoding="auto")
+    # Explicit key_encoding="decoded_string" resolves cleanly to LB=0, hit=1
+    s3, k3, qe3, h3 = ce._echo_probs(blk_ambig, seq, mask, t_ids, tokenizer=tok, key_encoding="decoded_string")
+    assert h3 == 1 and k3.all() and float(qe3[0]) == 0.0
+
+    # 3. All-unmapped keys MUST fail closed instead of returning KL=0
+    blk_unmapped = {
+        "tokens": ["bos", "1"],
+        "top_logprobs": [None, {"<unmapped_a>": math.log(0.6), "<unmapped_b>": math.log(0.3)}],
+    }
+    with pytest.raises(ValueError, match="All top_logprobs keys unmapped"):
+        ce._echo_probs(blk_unmapped, seq, mask, t_ids, tokenizer=tok)
+
+    # 4. Validator requires positive topk_coverage_rate & topk_mass_coverage when tail_bound_method is set
+    good = valid_submission()
+    sub_cov_ok = reseal({
+        **good,
+        "tail_bound_method": ce.TAIL_BOUND_METHOD,
+        "topk_coverage_rate": 0.75,
+        "topk_mass_coverage": 0.92,
+    })
+    assert vs.validate_submission_dict(sub_cov_ok) == []
+
+    sub_cov_missing = reseal({**good, "tail_bound_method": ce.TAIL_BOUND_METHOD})
+    errs_miss = vs.validate_submission_dict(sub_cov_missing)
+    assert any("topk_coverage_rate" in e for e in errs_miss) and any("topk_mass_coverage" in e for e in errs_miss)
+
+    sub_cov_zero = reseal({**good, "tail_bound_method": ce.TAIL_BOUND_METHOD, "topk_coverage_rate": 0.0, "topk_mass_coverage": 0.0})
+    errs_zero = vs.validate_submission_dict(sub_cov_zero)
+    assert any("strictly positive" in e for e in errs_zero)
+
+
+def test_m1_fp32_logprob_sum_overshoot_conservative_and_true_divergence_rejected() -> None:
+    """M1 regression: FP32-rounded self-student sum=1.00000003 succeeds with near-zero finite KL; true divergence still fails."""
+    # Exact teacher distribution with small tail p_rem = 1e-8
+    p_known = np.array([[0.99999995, 2e-8, 1e-8, 1e-8]], dtype=np.float64)
+    p_tail = np.array([1.0 - float(p_known.sum())], dtype=np.float64)
+    assert 0.0 < float(p_tail[0]) < 1e-7
+    t_lp = np.log(p_known)
+
+    # Simulate FP32 rounding overshoot where sum(exp(s)) = 1.00000003 (> 1 + 1e-8, <= 1 + 1e-5)
+    s_lp = np.array([[math.log(0.99999999), math.log(2e-8), math.log(1e-8), math.log(1e-8)]], dtype=np.float64)
+    assert sum(math.exp(v) for v in s_lp[0]) > 1.0 + 1e-8
+    known = np.ones((1, 4), dtype=bool)
+    qe = np.zeros((1,), dtype=np.float64)
+
+    # _echo_probs accepts FP32 overshoot <= 1 + 1e-5
+    blk = {
+        "token_ids": [0, 10],
+        "top_logprobs": [None, {"10": float(s_lp[0, 0]), "11": float(s_lp[0, 1]), "12": float(s_lp[0, 2]), "13": float(s_lp[0, 3])}],
+    }
+    s_out, k_out, qe_out, hits_out = ce._echo_probs(blk, [0, 10], np.array([1], dtype=bool), np.array([[10, 11, 12, 13]]))
+    assert hits_out == 1 and k_out.all()
+    kl = ce._compute_intersection_tail_kl_lower_bound(t_lp, s_out, p_tail, k_out, qe_out)
+    assert np.all(np.isfinite(kl)) and float(kl[0]) < 1e-7
+
+    # Legitimate divergent FP32 student (teacher tail = 0.10 while FP32 student top-K sums slightly > 1.0)
+    # must NOT falsely abort: returns a large, finite lower bound independent of teacher tail mass.
+    t_lp_div = np.log([[0.50, 0.20, 0.15, 0.05]])
+    kl_div = ce._compute_intersection_tail_kl_lower_bound(t_lp_div, s_lp, np.array([0.10]), known, qe)
+    assert np.all(np.isfinite(kl_div)) and float(kl_div[0]) > 5.0
+
+    # Astra M4 exact counterexample: P=(0.51, 0.48, 0.01 tail), Q=(0.51, 0.489999999, 1e-9 tail),
+    # FP32-rounded student top-2 sums to 1.0000000048347228 > 1.0 while true KL is finite (~0.15128 nats).
+    p_astra = np.array([[0.51, 0.48]], dtype=np.float64)
+    p_astra_tail = np.array([0.01], dtype=np.float64)
+    q_astra_true = np.array([0.51, 0.489999999], dtype=np.float64)
+    q_astra_tail = 1e-9
+    true_kl_astra = (
+        0.51 * math.log(0.51 / 0.51)
+        + 0.48 * math.log(0.48 / 0.489999999)
+        + 0.01 * math.log(0.01 / q_astra_tail)
+    )
+    s_astra_fp32 = np.log(q_astra_true).astype(np.float32).astype(np.float64)[None, :]
+    assert float(np.exp(s_astra_fp32).sum()) > 1.0
+    kl_astra = ce._compute_intersection_tail_kl_lower_bound(
+        np.log(p_astra), s_astra_fp32, p_astra_tail, np.ones((1, 2), dtype=bool), np.zeros((1,), dtype=np.float64)
+    )
+    assert np.all(np.isfinite(kl_astra))
+    assert 0.05 < float(kl_astra[0]) <= true_kl_astra + 1e-12
+
+    # True support divergence (s = -inf on a known positive-mass teacher token) MUST still raise!
+    s_zero_supp = np.array([[math.log(0.50), -np.inf, math.log(0.25), math.log(0.15)]], dtype=np.float64)
+    with pytest.raises(ValueError, match="Divergent or unrepresentable student tail"):
+        ce._compute_intersection_tail_kl_lower_bound(t_lp_div, s_zero_supp, np.array([0.10]), known, qe)
+
+    # Grossly unnormalized student (sum = 1.01 > 1 + 1e-5) MUST still raise!
+    s_bad = np.array([[0.0, math.log(0.01), -40.0, -41.0]], dtype=np.float64)
+    with pytest.raises(ValueError, match="Top-K probabilities exceed unit mass"):
+        ce._compute_intersection_tail_kl_lower_bound(t_lp, s_bad, p_tail, known, qe)
+
+
+def test_r4_m4_fp32_interval_uncertainty_above_1e5_residual_and_direct_sum_check(tmp_path: Path) -> None:
+    """R4-M4 + Grumpy m4: FP32 interval slack holds across 1e-5 residual threshold & direct callers validate total mass."""
+    # 1. Astra R3 exact counterexample: K=20, all IDs shared, coverage=1;
+    #    P = 20 heads 0.9/20 + 100 tails 0.1/100; Q = 20 heads (1-1.01e-5)/20 + 100 tails 1.01e-5/100.
+    k_val = 20
+    p_head = np.full((1, k_val), 0.9 / k_val, dtype=np.float64)
+    p_tail = np.array([0.1], dtype=np.float64)
+    q_tail_true = 1.01e-5
+    q_head_true = np.full((1, k_val), (1.0 - q_tail_true) / k_val, dtype=np.float64)
+    exact_kl = float(
+        np.sum(p_head * np.log(p_head / q_head_true))
+        + 100 * (0.1 / 100.0) * math.log((0.1 / 100.0) / (q_tail_true / 100.0))
+    )
+    assert exact_kl == pytest.approx(0.8252236300662, abs=1e-10)
+
+    s_fp32_val = float(np.float32(math.log((1.0 - q_tail_true) / k_val)))
+    assert s_fp32_val == pytest.approx(-2.9957423210144043, abs=1e-12)
+    s_fp32 = np.full((1, k_val), s_fp32_val, dtype=np.float64)
+    inferred_rem = 1.0 - float(np.exp(s_fp32).sum())
+    assert inferred_rem > 1e-5  # above _FP32_SUM_TOL threshold!
+
+    lb_direct = ce._compute_intersection_tail_kl_lower_bound(
+        np.log(p_head),
+        s_fp32,
+        p_tail,
+        np.ones((1, k_val), dtype=bool),
+        np.zeros((1,), dtype=np.float64),
+    )
+    assert np.all(np.isfinite(lb_direct))
+    assert 0.80 < float(lb_direct[0]) <= exact_kl
+
+    # 2. Verify end-to-end via score_openai_compatible_server on the exact same K=20 counterexample
+    pack_dir = tmp_path / "pack_astra_r3"
+    pack_dir.mkdir()
+    min_rows = vs.MIN_ROWS["fast_core"]
+    pub_rows = [
+        {
+            "row_id": f"fast_core:{dom}:{idx}",
+            "domain": dom,
+            "slice": "fast_core",
+            "tier": "public",
+            "scored_tokens": 1,
+        }
+        for dom in sorted(vs.DOMAINS)
+        for idx in range(min_rows)
+    ]
+    n_rows = len(pub_rows)
+    tokens = np.tile(np.array([[0, 1]], dtype=np.int32), (n_rows, 1))
+    mask = np.ones((n_rows, 1), dtype=np.uint8)
+    tk_ids = np.broadcast_to(np.arange(1, k_val + 1, dtype=np.int32).reshape(1, 1, k_val), (n_rows, 1, k_val)).copy()
+    tk_lp = np.broadcast_to(np.log(p_head).reshape(1, 1, k_val), (n_rows, 1, k_val)).copy()
+    t_tail_arr = np.full((n_rows, 1), float(p_tail[0]), dtype=np.float64)
+    np.save(pack_dir / "public_tokens.npy", tokens)
+    np.save(pack_dir / "public_mask.npy", mask)
+    np.save(pack_dir / "teacher_topk_ids.npy", tk_ids)
+    np.save(pack_dir / "teacher_topk_logprobs.npy", tk_lp)
+    np.save(pack_dir / "teacher_tail_mass.npy", t_tail_arr)
+    (pack_dir / "public_rows.json").write_text(json.dumps(pub_rows), encoding="utf-8")
+    arts = {
+        fn: hashlib.sha256((pack_dir / fn).read_bytes()).hexdigest()
+        for fn in (
+            "public_tokens.npy",
+            "public_mask.npy",
+            "teacher_topk_ids.npy",
+            "teacher_topk_logprobs.npy",
+            "teacher_tail_mass.npy",
+            "public_rows.json",
+        )
+    }
+    pub_pack_sha = hashlib.sha256(json.dumps(arts, sort_keys=True).encode("utf-8")).hexdigest()
+    teacher_repo, teacher_rev, teacher_dtype = vs.TEACHERS["qwen4"]
+    manifest = {
+        "schema_version": "quantmark-public-teacher-pack-v1.0",
+        "teacher_repo": teacher_repo,
+        "teacher_revision": teacher_rev,
+        "teacher_dtype": teacher_dtype,
+        "tokenizer_fingerprint_sha256": "a" * 64,
+        "split": "fast_core",
+        "tier": "public_only",
+        "private_vault_excluded": True,
+        "public_rows": n_rows,
+        "excluded_private_rows": 0,
+        "scored_tokens": n_rows,
+        "domains": sorted(vs.DOMAINS),
+        "kl_mode": "topk_lumped_lower_bound",
+        "topk_k": k_val,
+        "source_pack_sha256": "b" * 64,
+        "public_pack_sha256": pub_pack_sha,
+        "artifacts_sha256": arts,
+    }
+    (pack_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    top_map = {str(tid): s_fp32_val for tid in range(1, k_val + 1)}
+
+    class _AstraR3Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_POST(self):
+            ln = int(self.headers.get("Content-Length", "0"))
+            _ = self.rfile.read(ln)
+            resp = {
+                "choices": [
+                    {
+                        "logprobs": {
+                            "token_ids": [0, 1],
+                            "top_logprobs": [None, top_map],
+                        }
+                    }
+                ]
+            }
+            raw = json.dumps(resp).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+    srv = http.server.HTTPServer(("127.0.0.1", 0), _AstraR3Handler)
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    try:
+        by_dom, top1, extra = ce.score_openai_compatible_server(
+            teacher_pack_dir=pack_dir,
+            api_base=f"http://127.0.0.1:{srv.server_address[1]}/v1",
+            model_name="astra-r3-fp32",
+        )
+        assert extra["topk_coverage_rate"] == pytest.approx(1.0)
+        assert 0.80 < by_dom["code"]["mean_kl"] <= exact_kl
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+    # 3. Sweep FP32 residuals across 1e-12..0.5 and K in (2, 5, 20, 64): NEVER overshoots exact KL
+    for k_sweep in (2, 5, 20, 64):
+        for qt in (1e-12, 1e-9, 1e-6, 9.9e-6, 1.0e-5, 1.01e-5, 5e-5, 1e-3, 0.1):
+            ph = np.full((1, k_sweep), 0.9 / k_sweep, dtype=np.float64)
+            qh = np.full((1, k_sweep), (1.0 - qt) / k_sweep, dtype=np.float64)
+            ex = float(np.sum(ph * np.log(ph / qh)) + 0.1 * math.log(0.1 / qt))
+            sf = np.log(qh).astype(np.float32).astype(np.float64)
+            lb_s = ce._compute_intersection_tail_kl_lower_bound(
+                np.log(ph), sf, np.array([0.1]), np.ones((1, k_sweep), dtype=bool), np.zeros((1,))
+            )
+            assert np.all(np.isfinite(lb_s)) and 0.0 <= float(lb_s[0]) <= ex
+
+    # 4. Grumpy m4: Direct callers passing exp(s_known_lse) + q_extra > 1 + _FP32_SUM_TOL MUST fail closed
+    t_small = np.log([[0.50, 0.30, 0.15]])
+    s_small = np.array([[math.log(0.60), math.log(0.20), -np.inf]], dtype=np.float64)
+    known_small = np.array([[True, True, False]], dtype=bool)
+    with pytest.raises(ValueError, match="Top-K probabilities exceed unit mass"):
+        ce._compute_intersection_tail_kl_lower_bound(
+            t_small, s_small, np.array([0.05]), known_small, np.array([0.25])  # 0.80 + 0.25 = 1.05 > 1 + 1e-5
+        )
+    # Just above tolerance (0.80 + 0.2001 = 1.0001 > 1 + 1e-5) also fails closed
+    with pytest.raises(ValueError, match="Top-K probabilities exceed unit mass"):
+        ce._compute_intersection_tail_kl_lower_bound(
+            t_small, s_small, np.array([0.05]), known_small, np.array([0.2001])
+        )
 

@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-"""QuantMark Campfire Eval Mode v1: distributed public + procedural KL evaluation coordinator.
+"""QuantMark Distributed Eval Mode v1: distributed public + procedural KL evaluation coordinator.
 
-Models Campfire's unmodified `mode: "batch"` D1 control plane (`campfire/migrations/0018_runs.sql`
-+ `campfire/migrations/0025_run_dense.sql` for `held_at`/`hold_reason`) with zero D1 schema
+Models a `mode: "batch"` SQLite batch control plane (`eval_*` tables with `held_at`/`hold_reason`) with zero schema
 migrations while keeping coordinator-only metadata and `private_vault` airgap enforcement in
 separate coordinator state:
 
   - `private_vault` (50% held-out tier) is NEVER sharded, uploaded, dispatched, written to gold
-    references, or aggregated by Campfire Eval Mode. Canonical `tier_id_map` (`public=0`,
+    references, or aggregated by Distributed Eval Mode. Canonical `tier_id_map` (`public=0`,
     `private_vault=1`) is strictly enforced, conflicting tier/domain maps are rejected outright,
     and mixed-pack export plus `create_run()` registration require an independent public-only
     pack or pinned public row/hash binding.
@@ -18,18 +17,18 @@ separate coordinator state:
   - Same-hardware digest mismatches never take the cross-hardware tolerant path.
   - 2-way quorum splits hold both leases, keep `run_units.state = 'open'`, and raise
     `quorum_required = 3` for a 3rd distinct contributor tie-breaker. On a unique agreeing pair
-    among 3 submissions, D1 `quorum_required` is lowered to `2` FIRST (closing any claim window),
+    among 3 submissions, `quorum_required` is lowered to `2` FIRST (closing any claim window),
     the outlier is rejected with a once-per-lease strike, and the 2 agreeing leases are accepted
-    (transitioning `run_units.state = 'done'` per Campfire `runs.ts` batch completion rules).
+    (transitioning `run_units.state = 'done'` per batch completion rules).
     Ambiguous non-transitive tie-breaks (2 agreeing pairs, no unique outlier) and 3-way total
     splits disable `run_units.state = 'disabled'` FIRST before cancelling or rejecting leases.
   - Accepted public shards aggregate into a `compare_kl.py`-compatible JSON artifact plus unified
     model and contributor leaderboards, enforcing exact unit and row completeness.
 
 Usage:
-  python3 quant/kl_eval/campfire_eval.py shard --packed-dir DIR --public-pack-dir PUB_DIR --slice fast_core --run-id RUN --out STORE
-  python3 quant/kl_eval/campfire_eval.py aggregate --db eval.sqlite --store STORE --run-id RUN --out-kl kl.json --out-leaderboard lb.json
-  python3 quant/kl_eval/campfire_eval.py demo-e2e --seed 101 --out ./campfire_eval_demo
+  python3 quant/kl_eval/distributed_eval.py shard --packed-dir DIR --public-pack-dir PUB_DIR --slice fast_core --run-id RUN --out STORE
+  python3 quant/kl_eval/distributed_eval.py aggregate --db eval.sqlite --store STORE --run-id RUN --out-kl kl.json --out-leaderboard lb.json
+  python3 quant/kl_eval/distributed_eval.py demo-e2e --seed 101 --out ./distributed_eval_demo
 """
 from __future__ import annotations
 
@@ -71,7 +70,7 @@ else:
         TIER_TO_ID,
     )
 
-EVAL_MODE_VERSION = "campfire-eval-v1"
+EVAL_MODE_VERSION = "distributed-eval-v1"
 GOLD_FORMAT_VERSION = "quantmark-gold-v1"
 PUBLIC_TIER_ID = TIER_TO_ID["public"]
 PRIVATE_VAULT_TIER_ID = TIER_TO_ID["private_vault"]
@@ -203,7 +202,7 @@ def _assert_public_only_tier_ids(tier_ids: np.ndarray, context: str) -> None:
     if len(bad) > 0:
         raise ValueError(
             f"{context}: private_vault airgap violation: found {len(bad)} non-public row(s) "
-            f"(first tier_id={int(arr[int(bad[0])])}); Campfire Eval Mode only accepts public rows"
+            f"(first tier_id={int(arr[int(bad[0])])}); Distributed Eval Mode only accepts public rows"
         )
 
 
@@ -214,7 +213,7 @@ def _assert_public_only_tiers(tiers: list[str], context: str) -> None:
     if bad:
         raise ValueError(
             f"{context}: private_vault airgap violation: found non-public tier {bad[0]!r}; "
-            "private_vault rows are strictly internal and forbidden on Campfire"
+            "private_vault rows are strictly internal and forbidden in distributed eval"
         )
 
 
@@ -257,7 +256,7 @@ def select_quorum_unit_ids(
         raise ValueError(f"num_units must be > 0, got {num_units}")
     if not (MIN_QUORUM_RATE <= quorum_rate <= MAX_QUORUM_RATE):
         raise ValueError(
-            f"quorum_rate must be in [{MIN_QUORUM_RATE}, {MAX_QUORUM_RATE}] for Campfire Eval Mode v1, got {quorum_rate}"
+            f"quorum_rate must be in [{MIN_QUORUM_RATE}, {MAX_QUORUM_RATE}] for Distributed Eval Mode v1, got {quorum_rate}"
         )
     k = min(num_units, max(1, math.ceil(num_units * quorum_rate)))
     if secret is not None:
@@ -309,7 +308,7 @@ def _resolve_pack_maps(manifest: dict[str, Any], packed_dir: Path) -> tuple[int,
         if "public" not in tiers_list:
             raise ValueError(
                 f"{packed_dir}/pack_manifest.json tiers={tiers_list!r} does not include 'public'; "
-                "refusing to shard private_vault-only pack for Campfire"
+                "refusing to shard private_vault-only pack for distributed eval"
             )
         for t in tiers_list:
             if t not in TIER_TO_ID or t not in raw_tier_map:
@@ -475,7 +474,7 @@ def _extract_public_slice_from_pack(
     if len(pub_idx) == 0:
         raise ValueError(
             f"{packed_dir}/{slice_name}: 0 public rows found ({priv_count} private_vault / non-public rows rejected); "
-            "refusing to shard private_vault rows for Campfire"
+            "refusing to shard private_vault rows for distributed eval"
         )
 
     raw_pub_dom = arrs["domain_ids"][pub_idx]
@@ -802,7 +801,7 @@ def shard_public_packed_dir(
     """Shard ONLY canonical public rows (`tier_id == 0`) into `.npz` work units.
 
     Strictly strips and audits any `private_vault` / non-public rows so they NEVER touch the
-    Campfire store or leave internal infrastructure. Exporting ALWAYS requires provenance
+    distributed eval store or leave internal infrastructure. Exporting ALWAYS requires provenance
     authorization: an independent public-pack binding (`public_pack_dir` or `public_binding`,
     mandatory for any mixed pack) OR an independently pinned `expected_pack_manifest_sha256`
     on a strictly public-only pack (`tiers == ["public"]`, zero non-public rows).
@@ -879,7 +878,7 @@ def shard_public_packed_dir(
         raise ValueError("Public pack tokenizer mismatch")
     store_dir.mkdir(parents=True, exist_ok=True)
     if any(store_dir.iterdir()):
-        raise ValueError("Campfire needs an empty run store")
+        raise ValueError("Distributed eval needs an empty run store")
     inputs_dir = store_dir / "inputs"
     inputs_dir.mkdir(exist_ok=False)
     (store_dir / "outputs").mkdir(parents=True, exist_ok=True)
@@ -1785,14 +1784,13 @@ def _compare_quorum_pair(
     }
 
 
-# Local SQLite prototype schema models Campfire's unmodified D1 batch control plane
-# (`campfire/migrations/0018_runs.sql` plus `campfire/migrations/0025_run_dense.sql` for
-# `held_at`/`hold_reason`): `eval_*` preserves exact D1 state enums and uniqueness constraints
+# Local SQLite prototype schema models a SQLite batch control plane (`eval_*` tables with `held_at`/`hold_reason`),
+# preserving exact batch state enums and uniqueness constraints
 # (no `tier` columns, `eval_units.state` in open/done/disabled, `eval_leases.state` in
 # claimed/submitted/accepted/rejected/expired/cancelled) while omitting production worker-claim
-# columns (`stage`, `gpu_count`, `vram_gb`, `ckpt_version`, `reject_reason_admin`) that Campfire's
+# columns (`stage`, `gpu_count`, `vram_gb`, `ckpt_version`, `reject_reason_admin`) that the batch control plane's
 # Worker populates from worker requests. Eval-specific metadata and `tier = 'public'` enforcement
-# live in separate `coord_*` tables (zero Campfire D1 migration required).
+# live in separate `coord_*` tables (zero control-plane migration required).
 _SQLITE_SCHEMA = """
 PRAGMA foreign_keys = ON;
 
@@ -1871,7 +1869,7 @@ CREATE TABLE IF NOT EXISTS eval_strikes (
   PRIMARY KEY (run_id, user_id)
 );
 
--- Coordinator-only tables (stored in coordinator state, NOT Campfire D1).
+-- Coordinator-only tables (stored in coordinator state).
 CREATE TABLE IF NOT EXISTS coord_runs (
   run_id TEXT PRIMARY KEY REFERENCES eval_runs(run_id),
   corpus_kind TEXT NOT NULL,
@@ -1912,8 +1910,8 @@ CREATE TABLE IF NOT EXISTS coord_strike_leases (
 """
 
 
-class CampfireEvalStore:
-    """SQLite prototype modeling Campfire's D1 `runs` batch control plane + separate coordinator state."""
+class DistributedEvalStore:
+    """SQLite prototype modeling the batch `runs` control plane + separate coordinator state."""
 
     def __init__(self, db_path: Path, store_dir: Path) -> None:
         self.db_path = Path(db_path)
@@ -1929,7 +1927,7 @@ class CampfireEvalStore:
     def close(self) -> None:
         self.conn.close()
 
-    def __enter__(self) -> "CampfireEvalStore":
+    def __enter__(self) -> "DistributedEvalStore":
         return self
 
     def __exit__(self, *exc: Any) -> None:
@@ -2049,7 +2047,7 @@ class CampfireEvalStore:
             raw_q = u.get("quorum_required")
             if isinstance(raw_q, bool) or not isinstance(raw_q, int) or raw_q not in (1, 2):
                 raise ValueError(
-                    f"run {run_id} unit {u.get('unit_id')}: Campfire Eval Mode v1 bounds initial quorum_required "
+                    f"run {run_id} unit {u.get('unit_id')}: Distributed Eval Mode v1 bounds initial quorum_required "
                     f"to 1 or 2 (max 3 after 2-way split), got {raw_q!r}"
                 )
         q_units = sum(1 for u in units if int(u["quorum_required"]) == 2)
@@ -2068,7 +2066,7 @@ class CampfireEvalStore:
             if q_units < min_q:
                 raise ValueError(
                     f"run {run_id}: only {q_units}/{len(units)} quorum units; "
-                    f"Campfire Eval Mode v1 requires at least {min_q} (>= {int(MIN_QUORUM_RATE * 100)}%)"
+                    f"Distributed Eval Mode v1 requires at least {min_q} (>= {int(MIN_QUORUM_RATE * 100)}%)"
                 )
 
         # Validate every actual input .npz shard on disk, gold reference, and exact unit/row completeness.
@@ -2267,7 +2265,7 @@ class CampfireEvalStore:
         lease_seconds: int = 3600,
         now_ms: int | None = None,
     ) -> dict[str, Any] | None:
-        """Atomically claim one eligible public work unit (aligned with Campfire runs.ts:1481-1640)."""
+        """Atomically claim one eligible public work unit (atomic claim with quarantine and replay checks)."""
         now = int(time.time() * 1000) if now_ms is None else int(now_ms)
         deferred_exc: Exception | None = None
 
@@ -2282,14 +2280,14 @@ class CampfireEvalStore:
                 return None
 
             self._expire_stale_leases(run_id, now)
-            # Align with runs.ts:1481: check quarantine BEFORE idempotent request_id replay,
+            # check quarantine BEFORE idempotent request_id replay,
             # deferring the exception until after commit so expired leases stay persisted.
             try:
                 self._assert_not_quarantined(run_id, int(user_id))
             except PermissionError as exc:
                 deferred_exc = exc
 
-            # Align with runs.ts:1484-1502: only replay an active non-expired 'claimed' lease.
+            # only replay an active non-expired 'claimed' lease.
             if deferred_exc is None and request_id is not None:
                 prev = self.conn.execute(
                     "SELECT * FROM eval_leases WHERE user_id = ? AND request_id = ?",
@@ -2465,7 +2463,7 @@ class CampfireEvalStore:
             if int(lease["user_id"]) != int(user_id):
                 raise PermissionError("Lease belongs to another user")
             run_id = str(lease["run_id"])
-            # Align with runs.ts:1653: quarantined contributor cannot submit pending leases.
+            # quarantined contributor cannot submit pending leases.
             self._assert_not_quarantined(run_id, int(user_id))
             if lease["state"] != "claimed":
                 raise ValueError(f"Lease {lease_id} is in state {lease['state']!r}, expected 'claimed'")
@@ -2542,7 +2540,7 @@ class CampfireEvalStore:
         threshold: int,
         now_ms: int,
     ) -> dict[str, Any] | None:
-        """Atomically transition one submitted lease to rejected and record at most one strike (runs.ts:2551-2575)."""
+        """Atomically transition one submitted lease to rejected and record at most one strike."""
         cur = self.conn.execute(
             """UPDATE eval_leases
                SET state = 'rejected', verified_at = ?, reject_reason = ?
@@ -2561,7 +2559,7 @@ class CampfireEvalStore:
         if ins.rowcount != 1:
             return None
 
-        # Atomic SQL increment matching Campfire runs.ts:2559-2566.
+        # Atomic SQL increment atomic strike counter increment.
         self.conn.execute(
             """INSERT INTO eval_strikes (run_id, user_id, strikes, quarantined, last_reason, updated_at)
                VALUES (?, ?, 1, CASE WHEN 1 >= ? THEN 1 ELSE 0 END, ?, ?)
@@ -2577,7 +2575,7 @@ class CampfireEvalStore:
             (run_id, int(user_id)),
         ).fetchone()
         quarantined = bool(int(srow["quarantined"]))
-        # Align with runs.ts:2571-2575: immediately cancel all other claimed leases of a quarantined contributor.
+        # immediately cancel all other claimed leases of a quarantined contributor.
         if quarantined:
             self.conn.execute(
                 """UPDATE eval_leases
@@ -2739,7 +2737,7 @@ class CampfireEvalStore:
 
             # Multi-worker quorum unit (v1 bounded to quorum_required in {2, 3}): simple agreeing-pair check.
             if q_req not in (2, 3):
-                raise RuntimeError(f"unit {unit_id}: Campfire Eval Mode v1 bounds quorum_required to 1..3, got {q_req}")
+                raise RuntimeError(f"unit {unit_id}: Distributed Eval Mode v1 bounds quorum_required to 1..3, got {q_req}")
             distinct_users = {int(lrow["user_id"]) for lrow, _ in valid_subs}
             if len(distinct_users) < 2:
                 raise RuntimeError(f"unit {unit_id}: self-quorum invariant violated")
@@ -2796,7 +2794,7 @@ class CampfireEvalStore:
                         "strikes_issued": strikes_issued,
                     }
 
-                # 2-way disagreement: hold both leases, keep D1 unit 'open', raise D1 quorum_required = 3,
+                # 2-way disagreement: hold both leases, keep batch unit 'open', raise quorum_required = 3,
                 # and record coordinator state 'split' for a 3rd distinct tie-breaker.
                 for lrow, _ in valid_subs:
                     self.conn.execute(
@@ -2856,12 +2854,11 @@ class CampfireEvalStore:
 
             if len(agreeing_pairs) == 1:
                 # Unique agreeing pair (a, b) with 1 strictly disjoint outlier c.
-                # D1-safe sequencing (runs.ts:1522-1529, 1569-1573, 1623, 2524-2532, 2946-2965):
+                # Race-safe sequencing:
                 #   1. In ONE upsert, lower run_units.quorum_required = 2 AND set ready = 0 (ready=false)
                 #      FIRST while all 3 leases are still active. Setting ready = 0 closes BOTH new
                 #      claims and any interleaved claim that already cached quorum_required = 3 at
-                #      runs.ts:1522-1524 before outlier rejection, because the atomic claim INSERT at
-                #      runs.ts:1623 requires `state = 'open' AND ready = 1`.
+                #      before outlier rejection, because the atomic claim INSERT requires `state = 'open' AND ready = 1`.
                 #   2. Reject the outlier lease with once-per-lease strike (active drops 3 -> 2).
                 #   3. Accept the 2 agreeing leases so COUNT(accepted) == 2 >= 2 transitions state = 'done'.
                 pair = agreeing_pairs[0]
@@ -2922,8 +2919,8 @@ class CampfireEvalStore:
 
             if len(agreeing_pairs) == 2:
                 # Non-transitive ambiguity (A != B while C agrees with both A and B; no unique outlier):
-                # D1-safe sequencing: disable run_units (state = 'disabled', ready = 0) FIRST BEFORE
-                # cancelling leases so no new or interleaved claim is eligible (runs.ts:1522-1524, 1623).
+                # Race-safe sequencing: disable run_units (state = 'disabled', ready = 0) FIRST BEFORE
+                # cancelling leases so no new or interleaved claim is eligible.
                 # Zero strikes issued.
                 self.conn.execute(
                     "UPDATE eval_units SET state = 'disabled', ready = 0, updated_at = ? WHERE run_id = ? AND step = 0 AND unit_id = ?",
@@ -2956,8 +2953,8 @@ class CampfireEvalStore:
                 }
 
             # 0 agreeing pairs (3-way total disagreement):
-            # D1-safe sequencing: disable run_units (state = 'disabled', ready = 0) FIRST BEFORE
-            # rejecting leases so no new or interleaved claim is eligible (runs.ts:1522-1524, 1623).
+            # Race-safe sequencing: disable run_units (state = 'disabled', ready = 0) FIRST BEFORE
+            # rejecting leases so no new or interleaved claim is eligible.
             self.conn.execute(
                 "UPDATE eval_units SET state = 'disabled', ready = 0, updated_at = ? WHERE run_id = ? AND step = 0 AND unit_id = ?",
                 (now, run_id, int(unit_id)),
@@ -3182,7 +3179,7 @@ class CampfireEvalStore:
             sum(t * w for t, w in zip(row_top1, row_tokens)) / max(total_scored, 1)
         )
 
-        # Contributor leaderboard (mirrors Campfire unified campfire-score ledger).
+        # Contributor leaderboard (unified contributor score ledger).
         pts_per_unit = int(run["points_per_unit"])
         lease_rows = self.conn.execute(
             "SELECT user_id, state, quorum_mode FROM eval_leases WHERE run_id = ?",
@@ -3204,12 +3201,12 @@ class CampfireEvalStore:
                     "rejected_units": 0,
                     "strikes": strike_rows.get(u_id, {}).get("strikes", 0),
                     "quarantined": strike_rows.get(u_id, {}).get("quarantined", False),
-                    "campfire_points": 0,
+                    "contributor_points": 0,
                 },
             )
             if lr["state"] == "accepted":
                 entry["accepted_units"] += 1
-                entry["campfire_points"] += pts_per_unit
+                entry["contributor_points"] += pts_per_unit
                 if int(lr["quorum_mode"]) == 1:
                     entry["quorum_units_accepted"] += 1
             elif lr["state"] == "rejected":
@@ -3217,7 +3214,7 @@ class CampfireEvalStore:
 
         contributor_board = sorted(
             contrib.values(),
-            key=lambda x: (-x["campfire_points"], -x["accepted_units"], x["user_id"]),
+            key=lambda x: (-x["contributor_points"], -x["accepted_units"], x["user_id"]),
         )
 
         quorum_verified = agreement_counts.get("exact_digest", 0) + agreement_counts.get("tolerant_quorum_pass", 0)
@@ -3247,7 +3244,7 @@ class CampfireEvalStore:
             "pos_bucket_kl": pb_kl_out,
             "pos_bucket_tokens": pb_tok_out,
             "pos_bucket_rows": pb_rows_out,
-            "campfire_eval_audit": {
+            "distributed_eval_audit": {
                 "public_only": True,
                 "private_vault_excluded_rows": int(run_manifest["private_vault_excluded_rows"]),
                 "expected_units": len(expected_units),
@@ -3335,7 +3332,7 @@ def _make_synthetic_gold_and_candidate(
 
 
 def run_demo_e2e(out_dir: Path, *, seed: int = 101, quorum_rate: float = DEFAULT_QUORUM_RATE) -> dict[str, Any]:
-    """Run a complete CPU-only Campfire Eval Mode v1 simulation (claim -> score -> quorum -> leaderboard)."""
+    """Run a complete CPU-only Distributed Eval Mode v1 simulation (claim -> score -> quorum -> leaderboard)."""
     repo_root = str(Path(__file__).resolve().parents[2])
     if repo_root not in sys.path:
         sys.path.insert(0, repo_root)
@@ -3409,8 +3406,8 @@ def run_demo_e2e(out_dir: Path, *, seed: int = 101, quorum_rate: float = DEFAULT
         )
         cand_cache[uid] = (q_lp, c_top1)
 
-    db_path = out_dir / "campfire_eval.sqlite"
-    with CampfireEvalStore(db_path, store_dir) as store:
+    db_path = out_dir / "distributed_eval.sqlite"
+    with DistributedEvalStore(db_path, store_dir) as store:
         store.create_run(
             run_manifest,
             gold_metas,
@@ -3450,7 +3447,7 @@ def run_demo_e2e(out_dir: Path, *, seed: int = 101, quorum_rate: float = DEFAULT
         kl_json, lb_json = store.aggregate_run(run_id)
 
     kl_fp = out_dir / "quantmark_public_kl.json"
-    lb_fp = out_dir / "campfire_leaderboard.json"
+    lb_fp = out_dir / "distributed_leaderboard.json"
     kl_fp.write_text(json.dumps(kl_json, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     lb_fp.write_text(json.dumps(lb_json, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
@@ -3490,7 +3487,7 @@ def main(argv: list[str] | None = None) -> int:
     p_shard = sub.add_parser("shard", help="Shard public-only rows from a packed QuantMark directory")
     p_shard.add_argument("--packed-dir", type=Path, required=True, help="Directory containing pack_manifest.json and .npy files")
     p_shard.add_argument("--slice", choices=list(VALID_SHARD_SLICES), default="fast_core")
-    p_shard.add_argument("--run-id", type=str, required=True, help="Unique Campfire eval run identifier")
+    p_shard.add_argument("--run-id", type=str, required=True, help="Unique distributed eval run identifier")
     p_shard.add_argument("--out", type=Path, required=True, help="Output R2-mirror store directory")
     p_shard.add_argument("--shard-rows", type=int, default=10, help="Public rows per work unit (default 10)")
     p_shard.add_argument(
@@ -3533,8 +3530,8 @@ def main(argv: list[str] | None = None) -> int:
     p_bind.add_argument("--expected-public-pack-sha256", type=str, default=None, help="Optional pinned SHA-256 of pack_manifest.json")
     p_bind.add_argument("--out", type=Path, required=True, help="Output public binding JSON path")
 
-    p_agg = sub.add_parser("aggregate", help="Aggregate completed Campfire Eval Mode units into QuantMark JSON + leaderboard")
-    p_agg.add_argument("--db", type=Path, required=True, help="Path to SQLite Campfire eval DB")
+    p_agg = sub.add_parser("aggregate", help="Aggregate completed Distributed Eval Mode units into QuantMark JSON + leaderboard")
+    p_agg.add_argument("--db", type=Path, required=True, help="Path to SQLite distributed eval DB")
     p_agg.add_argument("--store", type=Path, required=True, help="Path to R2-mirror store directory")
     p_agg.add_argument("--run-id", type=str, required=True, help="Run ID to aggregate")
     p_agg.add_argument("--hardware-class", type=str, default=None, help="Optional hardware class filter")
@@ -3564,7 +3561,7 @@ def main(argv: list[str] | None = None) -> int:
             public_binding=args.public_binding,
         )
         print(
-            f"[campfire-eval] sharded run={man['run_id']} slice={man['slice']} "
+            f"[distributed-eval] sharded run={man['run_id']} slice={man['slice']} "
             f"public_rows={man['public_rows']} excluded_private_vault={man['private_vault_excluded_rows']} "
             f"units={man['total_units']} quorum_units={man['quorum_units']}"
         )
@@ -3579,20 +3576,20 @@ def main(argv: list[str] | None = None) -> int:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(binding, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         print(
-            f"[campfire-eval] bound public-only pack slice={binding['slice']} "
+            f"[distributed-eval] bound public-only pack slice={binding['slice']} "
             f"public_rows={binding['public_rows']} manifest_sha256={binding['public_pack_manifest_sha256'][:16]}..."
         )
         return 0
 
     if args.cmd == "aggregate":
-        with CampfireEvalStore(args.db, args.store) as store:
+        with DistributedEvalStore(args.db, args.store) as store:
             kl_json, lb_json = store.aggregate_run(args.run_id, hardware_class=args.hardware_class)
         args.out_kl.parent.mkdir(parents=True, exist_ok=True)
         args.out_leaderboard.parent.mkdir(parents=True, exist_ok=True)
         args.out_kl.write_text(json.dumps(kl_json, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         args.out_leaderboard.write_text(json.dumps(lb_json, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         print(
-            f"[campfire-eval] aggregated run={args.run_id} rows={len(kl_json['row_kl'])} "
+            f"[distributed-eval] aggregated run={args.run_id} rows={len(kl_json['row_kl'])} "
             f"macro_kl={lb_json['model_entry']['macro_kl']:.6f} "
             f"quorum_verified={lb_json['model_entry']['quorum_verified_pct']}%"
         )

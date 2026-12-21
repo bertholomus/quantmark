@@ -10,7 +10,7 @@ Validates JSON files under `submissions/<model>/<provider>/<quant>.json`:
   6. Optional `--check-hf` live HuggingFace HTTP-200 repo verification
 
 CLI:
-    python3 -m quant.kl_eval validate submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json
+    python3 -m quant.kl_eval validate submissions/qwen4/unsloth/ud-q4-k-xl.json
     python3 -m quant.kl_eval validate --check-hf submissions/
 """
 from __future__ import annotations
@@ -35,7 +35,7 @@ else:
     from schema import CORPUS_VERSION, DOMAINS, CANARY_DOMAINS
 
 SCHEMA_VERSION = "quantmark-submission-v1.0"
-VALID_FORMATS = {"gguf", "exl3", "nvfp4", "fp8", "awq", "mlx", "basalt", "strata", "exlr8", "exlr8-v2", "fitq", "fitq2", "fitqp", "ftq", "lamq"}
+VALID_FORMATS = {"gguf", "exl3", "nvfp4", "fp8", "awq", "mlx", "exlr8", "exlr8-v2", "fitq", "fitq2", "fitqp", "ftq", "lamq"}
 VALID_KL_MODE_RE = re.compile(r"^(exact_full_vocab|topk_api_k\d+)$")
 HF_REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 ABLITERATED_RE = re.compile(r"(abliterat|uncensored|heretic|derestricted)", re.IGNORECASE)
@@ -48,10 +48,18 @@ TEACHERS = {
     "ds41": ("deepseek-ai/DeepSeek-V4.1-Flash-1214", "1589ebaad349c28fa53ee02584ff0b48c1728522", "fp8_fp4_official"),
     "gemma4-26b": ("google/gemma-4-26B-A4B-it", "4d7ae4984b7db7de8f8457170b3f1a419ee76d52", "bf16"),
     "gemma4-31b": ("google/gemma-4-31B-it", "842da3794eaa0b77d5f08bae87a17459d91ff475", "bf16"),
+    "mistral5-nano": ("mistralai/NemoChonk-Nano-95B-A7B-Preview", "734979ee6f2e51b194a223139ce58b00f7a6dde2", "bf16"),
 }
 # Families whose official source checkpoint uses mixed FP8/FP4 weights computed in BF16.
 TEACHER_ALLOWED_DTYPES: dict[str, set[str]] = {
     "ds41": {"fp8_fp4_official", "bf16"},
+    "mistral5-nano": {"fp8_mxfp4_official", "bf16"},
+}
+# Families with mandatory host-RAM offload tables (PLE / Engram):
+# (table_name, min_ram_offload_gib, max_ram_offload_gib) matching FAMILY_FOOTPRINT_SPECS.
+OFFLOADED_FAMILIES: dict[str, tuple[str, float, float]] = {
+    "qwen4": ("PLE", 5.0, 42.0),
+    "ds41": ("Engram", 40.0, 420.0),
 }
 # pack_corpus: seven public fast rows per domain and fourteen extension rows.
 MIN_ROWS = {"fast_core": 7, "full_release": 21}
@@ -60,7 +68,7 @@ PRIVATE_TEXT = re.compile(
     r"[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:^|[\s:=])(?:[A-Z]:[/\\]|~/|/(?:Users|home|root|tmp|mnt|srv|var|opt)/)"
     r"|(?<![\d.])(?:10|127|192\.168|172\.(?:1[6-9]|2\d|3[01])|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\.\d+\.\d+"
     r"|(?:hf_|gh[pousr]_|github_pat_|sk-|xox[baprs]-|AKIA)[\w-]{8,}|bearer\s+\S+"
-    r"|(?:api[_-]?key|password|secret|token)\s*[:=]|private[_-]vault|(?:^|[^\w]|_)(?:dgx\d+|reggie[-_]\w+)(?:\b|_)",
+    r"|(?:api[_-]?key|password|secret|token)\s*[:=]|private[_-]vault|(?:^|[^\w]|_)dgx\d+(?:\b|_)",
     re.I,
 )
 
@@ -126,6 +134,7 @@ def validate_submission_dict(
         "provider",
         "format",
         "hf_repo",
+        "commit_sha",
         "corpus_version",
         "corpus_sha256",
         "kl_mode",
@@ -137,11 +146,16 @@ def validate_submission_dict(
         if not isinstance(v, str) or not v.strip():
             errs.append(f"{where}: missing or empty required string field {k!r}")
 
-    opt_str = {"quant_file", "commit_sha", "file_sha256", "generated_at_utc", "hardware", "submitter"}
+    opt_str = {
+        "quant_file", "file_sha256", "generated_at_utc", "hardware", "submitter",
+        "tail_bound_method",
+    }
     allowed = set(req_str) | opt_str | {
         "schema_version", "top1_match_rate", "suite_complete", "topk_k", "effective_bpw",
         "disk_size_gib", "routed_bpw", "macro_all_kl", "by_domain", "fidelity_pct",
         "gpu_vram_gib", "ram_offload_gib", "offload_note",
+        "mtp_excluded_gib", "visual_excluded_gib", "container_overhead_gib",
+        "topk_coverage_rate", "topk_mass_coverage",
     }
     if data.keys() - allowed or any(not isinstance(data[k], str) for k in opt_str & data.keys()):
         errs.append(f"{where}: unsupported submission fields or types")
@@ -169,8 +183,9 @@ def validate_submission_dict(
             continue
         if not SHA.fullmatch(str(data.get(key, ""))):
             errs.append(f"{where}: invalid {key}")
-    if data.get("commit_sha") and not re.fullmatch("[a-f0-9]{40}", str(data["commit_sha"])):
-        errs.append(f"{where}: invalid commit_sha")
+    commit_sha = str(data.get("commit_sha") or "")
+    if not re.fullmatch("[a-f0-9]{40}", commit_sha):
+        errs.append(f"{where}: commit_sha must be a full 40-hex commit SHA (got {commit_sha!r})")
     split = str(data.get("slice"))
     if split not in MIN_ROWS or data.get("suite_complete") is not (split == "full_release"):
         errs.append(f"{where}: invalid slice or suite completeness")
@@ -201,15 +216,45 @@ def validate_submission_dict(
 
     for key, low, high in (("disk_size_gib", .1, 2000.), ("effective_bpw", .5, 32.),
                            ("routed_bpw", .5, 32.), ("top1_match_rate", 0., 1.),
+                           ("topk_coverage_rate", 0., 1.), ("topk_mass_coverage", 0., 1.),
+                           ("mtp_excluded_gib", 0., 5.), ("visual_excluded_gib", 0., 5.),
+                           ("container_overhead_gib", 0., 2.),
                            ("macro_all_kl", 0., 15.), ("fidelity_pct", 0., 100.)):
-        if key in ("effective_bpw", "routed_bpw", "top1_match_rate") and data.get(key) is None:
+        if key in (
+            "effective_bpw", "routed_bpw", "top1_match_rate",
+            "topk_coverage_rate", "topk_mass_coverage",
+            "mtp_excluded_gib", "visual_excluded_gib", "container_overhead_gib",
+        ) and data.get(key) is None:
             continue
         if not _number(data.get(key), low, high):
             errs.append(f"{where}: {key} outside [{low}, {high}]")
 
+    if data.get("tail_bound_method") == "intersection_two_bin_lumped_lower_bound":
+        for cov_k in ("topk_coverage_rate", "topk_mass_coverage"):
+            if data.get(cov_k) is None:
+                errs.append(f"{where}: {cov_k} is required when tail_bound_method is intersection_two_bin_lumped_lower_bound")
+    for cov_k in ("topk_coverage_rate", "topk_mass_coverage"):
+        cov_v = data.get(cov_k)
+        if cov_v is not None and _number(cov_v, 0.0, 1.0) and float(cov_v) <= 0.0:
+            errs.append(f"{where}: {cov_k} must be strictly positive (> 0.0), got {cov_v}")
+
+    mtp_excl = float(data["mtp_excluded_gib"]) if _number(data.get("mtp_excluded_gib"), 0.0, 5.0) else 0.0
+    vis_excl = float(data["visual_excluded_gib"]) if _number(data.get("visual_excluded_gib"), 0.0, 5.0) else 0.0
+    ovh_excl = float(data["container_overhead_gib"]) if _number(data.get("container_overhead_gib"), 0.0, 2.0) else 0.0
+    excl_aux = mtp_excl + vis_excl + ovh_excl
+    if excl_aux > 5.0:
+        errs.append(f"{where}: excluded auxiliary/container overhead sum ({excl_aux:.3f} GiB) exceeds 5.0 GiB")
+
     gpu_vram = data.get("gpu_vram_gib")
     ram_offload = data.get("ram_offload_gib")
-    if gpu_vram is not None or ram_offload is not None:
+    offload_spec = OFFLOADED_FAMILIES.get(fam_key)
+    if offload_spec is not None and (gpu_vram is None or ram_offload is None):
+        tbl_name, lo_ram, hi_ram = offload_spec
+        errs.append(
+            f"{where}: offloaded family {fam_key!r} ({tbl_name}) requires both "
+            f"gpu_vram_gib and ram_offload_gib (in [{lo_ram}, {hi_ram}] GiB)"
+        )
+    elif gpu_vram is not None or ram_offload is not None:
         if gpu_vram is None or ram_offload is None:
             errs.append(f"{where}: gpu_vram_gib and ram_offload_gib must both be provided together")
         else:
@@ -219,11 +264,19 @@ def validate_submission_dict(
                 errs.append(f"{where}: gpu_vram_gib must be a finite positive number in (0, 2000]")
             if not ram_ok:
                 errs.append(f"{where}: ram_offload_gib must be a finite non-negative number in [0, 2000]")
-            if vram_ok and ram_ok and _number(data.get("disk_size_gib"), .1, 2000.):
-                if abs((float(gpu_vram) + float(ram_offload)) - float(data["disk_size_gib"])) > 0.1:
+            if offload_spec is not None and ram_ok:
+                tbl_name, lo_ram, hi_ram = offload_spec
+                if not (lo_ram <= float(ram_offload) <= hi_ram):
                     errs.append(
-                        f"{where}: gpu_vram_gib ({gpu_vram}) + ram_offload_gib ({ram_offload}) "
-                        f"must equal disk_size_gib ({data['disk_size_gib']}) within 0.1 GiB"
+                        f"{where}: offloaded family {fam_key!r} ({tbl_name}) ram_offload_gib ({ram_offload}) "
+                        f"must be within [{lo_ram}, {hi_ram}] GiB"
+                    )
+            if vram_ok and ram_ok and _number(data.get("disk_size_gib"), .1, 2000.):
+                if abs((float(gpu_vram) + float(ram_offload) + excl_aux) - float(data["disk_size_gib"])) > 0.1:
+                    errs.append(
+                        f"{where}: gpu_vram_gib ({gpu_vram}) + ram_offload_gib ({ram_offload})"
+                        + (f" + excluded_aux ({excl_aux:.3f})" if excl_aux > 0.0 else "")
+                        + f" must equal disk_size_gib ({data['disk_size_gib']}) within 0.1 GiB"
                     )
     elif isinstance(offload_note, str) and offload_note.strip():
         errs.append(f"{where}: offload_note requires gpu_vram_gib and ram_offload_gib")

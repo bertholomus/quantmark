@@ -82,6 +82,28 @@ class TestQuantMarkBrandingAndSchema(unittest.TestCase):
         with self.assertRaises(ValueError):
             procedural_seed_revision(True)  # type: ignore[arg-type]
 
+    def test_frozen_proc_v1_exact_parity_seed_20261216(self) -> None:
+        """Frozen quantmark-proc-v1 generator MUST match bc9f38c verbatim (200/200 fast_core + 2/2 long_32k)."""
+        import hashlib
+
+        suite = generate_procedural_suite(20261216)
+        self.assertEqual(len(suite["fast_core"]), 200)
+        self.assertEqual(len(suite["full_extension"]), 0)
+        self.assertEqual(len(suite["long_32k"]), 2)
+        expected_digests = {
+            "fast_core": "052cfd9cc9b7fbee101b4b89c09b1960aa6d0eb5ea760d5d9fc9694c2bd96e2e",
+            "full_extension": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "long_32k": "6a4d27ca859b52b0868b13816e0df7868e77d1b4f367c8f0e102aac05876418a",
+        }
+        for sk, exp_sha in expected_digests.items():
+            got_sha = hashlib.sha256(json.dumps(suite[sk], sort_keys=True).encode("utf-8")).hexdigest()
+            self.assertEqual(got_sha, exp_sha, f"Frozen quantmark-proc-v1 drift detected in {sk}")
+        # Ensure all generated records still validate cleanly and bind to seed 20261216 revision.
+        exp_rev = procedural_seed_revision(20261216)
+        for rec in suite["fast_core"] + suite["long_32k"]:
+            self.assertEqual(rec["source_revision"], exp_rev)
+            self.assertEqual(validate_procedural_record(rec), [])
+
 
 class TestProceduralDeterminismAndDisjointness(unittest.TestCase):
     def test_same_seed_byte_identical_across_pythonhashseed(self) -> None:

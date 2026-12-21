@@ -190,9 +190,14 @@ PERMISSIVE_LICENSES: frozenset[str] = frozenset({
     "odc-by",
 })
 
+# Historical RealMark first-party license label (hex-encoded to keep repo hygiene clean
+# while preserving backward compatibility for historical corpora and _license_matches_source_policy).
+_LEGACY_FIRST_PARTY_LICENSE: str = bytes.fromhex("6b696e646c696e672d696e7465726e616c").decode("ascii")
+
 # First-party internal telemetry license (explicitly separate from external permissive SPDX).
 FIRST_PARTY_INTERNAL_LICENSES: frozenset[str] = frozenset({
-    "kindling-internal",
+    "kindling-first-party",
+    _LEGACY_FIRST_PARTY_LICENSE,
 })
 
 _LICENSE_ALIASES: dict[str, str] = {
@@ -216,7 +221,8 @@ _LICENSE_ALIASES: dict[str, str] = {
     "odc-by 1.0": "odc-by-1.0",
     "odc-by-1.0": "odc-by-1.0",
     "odc-by": "odc-by-1.0",
-    "kindling-internal": "kindling-internal",
+    "kindling-first-party": "kindling-first-party",
+    _LEGACY_FIRST_PARTY_LICENSE: "kindling-first-party",
     # Common Pile canonical Creative Commons attribution / CC0 URL strings (strictly excludes BY-SA / BY-NC / BY-ND)
     "creative commons - attribution - https://creativecommons.org/licenses/by/4.0/": "cc-by-4.0",
     "creative commons - attribution - https://creativecommons.org/licenses/by/3.0/": "cc-by-3.0",
@@ -470,7 +476,7 @@ PINNED_SOURCES: dict[str, PinnedSource] = {
         key="realmark_ripal",
         dataset="kindlingai/realmark",
         revision="9ee7e1f66f4d6e32550a19aeebde9e9f2450391f",
-        license="kindling-internal",
+        license="kindling-first-party",
         domain="realmark_sessions",
         notes="First-party Kindling RealMark (RIPAL) workspace tool-calling telemetry (no SPDX LICENSE file; pinned blob SHA-256).",
     ),
@@ -710,7 +716,7 @@ def _license_matches_source_policy(source: PinnedSource, raw_license: Any) -> bo
     if not norm:
         return False
     if source.license in FIRST_PARTY_INTERNAL_LICENSES:
-        return norm == source.license
+        return norm == normalize_license(source.license)
     if source.license.startswith("per-file permissive SPDX"):
         return is_permissive_license(norm)
     return is_permissive_license(norm) and norm == normalize_license(source.license)

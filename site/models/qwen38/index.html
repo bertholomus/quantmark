@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Best Qwen3.8-27B Quants (KL Benchmark) | QuantMark</title>
+  <meta name="description" content="Compare 24 verified Qwen3.8-27B quantizations on exact full-vocabulary KL divergence against Qwen/Qwen3.8-27B. Top fidelity: Qwen3.8-27B Unsloth (Q8_0) at 99.93% (exact KL 0.0007). GPU VRAM range: 5.8 to 28.3 GiB across EXLR8, FP8, GGUF.">
+  <meta name="theme-color" content="#FF6B1A">
+  <link rel="canonical" href="https://kindlingai.github.io/quantmark/models/qwen38/">
+  <link rel="alternate" type="application/json" title="Qwen3.8-27B QuantMark JSON API" href="https://kindlingai.github.io/quantmark/api/v1/models/qwen38.json">
+  <link rel="alternate" type="text/plain" title="QuantMark LLMs Guide" href="https://kindlingai.github.io/quantmark/llms.txt">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Kindling AI QuantMark">
+  <meta property="og:url" content="https://kindlingai.github.io/quantmark/models/qwen38/">
+  <meta property="og:title" content="Best Qwen3.8-27B Quants (KL Benchmark) | QuantMark">
+  <meta property="og:description" content="Compare 24 verified Qwen3.8-27B quantizations on exact full-vocabulary KL divergence against Qwen/Qwen3.8-27B. Top fidelity: Qwen3.8-27B Unsloth (Q8_0) at 99.93% (exact KL 0.0007). GPU VRAM range: 5.8 to 28.3 GiB across EXLR8, FP8, GGUF.">
+  <meta property="og:image" content="https://kindlingai.github.io/quantmark/assets/og-quantmark.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Best Qwen3.8-27B Quants (KL Benchmark) | QuantMark">
+  <meta name="twitter:description" content="Compare 24 verified Qwen3.8-27B quantizations on exact full-vocabulary KL divergence against Qwen/Qwen3.8-27B. Top fidelity: Qwen3.8-27B Unsloth (Q8_0) at 99.93% (exact KL 0.0007). GPU VRAM range: 5.8 to 28.3 GiB across EXLR8, FP8, GGUF.">
+  <meta name="twitter:image" content="https://kindlingai.github.io/quantmark/assets/og-quantmark.png">
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<!-- Analytics Tracking Code -->
+<script>
+(function(w,d,s,u,t){w['AnalyticsObject']=t;w[t]=w[t]||function(){
+(w[t].q=w[t].q||[]).push(arguments)};w[t].l=1*new Date();
+var f=d.getElementsByTagName(s)[0],j=d.createElement(s);
+j.async=1;j.src=u;f.parentNode.insertBefore(j,f);
+})(window,document,'script','https://analytics.adaptdigitalsolutions.com/tracker.js','ac');
+ac('init', 'AC-AFC80809');
+ac('trackPageview');
+</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"Dataset","name":"Best Qwen3.8-27B Quants - QuantMark KL Benchmark","description":"Compare 24 verified Qwen3.8-27B quantizations on exact full-vocabulary KL divergence against Qwen/Qwen3.8-27B. Top fidelity: Qwen3.8-27B Unsloth (Q8_0) at 99.93% (exact KL 0.0007). GPU VRAM range: 5.8 to 28.3 GiB across EXLR8, FP8, GGUF.","url":"https://kindlingai.github.io/quantmark/models/qwen38/","dateModified":"2026-12-21T01:57:01Z","license":"https://www.apache.org/licenses/LICENSE-2.0","isAccessibleForFree":true,"creator":{"@type":"Organization","name":"Kindling AI","url":"https://github.com/kindlingai"},"isPartOf":{"@type":"Dataset","name":"QuantMark LLM Quantization Benchmark","url":"https://kindlingai.github.io/quantmark/"},"keywords":["Qwen3.8-27B","Qwen/Qwen3.8-27B","LLM quantization","KL divergence","EXLR8","FP8","GGUF"],"variableMeasured":["Macro KL Divergence","Fidelity (%)","GPU VRAM (GiB)","RAM Offload (GiB)","Total Footprint (GiB)","Effective BPW","Benchmax Status"],"distribution":[{"@type":"DataDownload","name":"Qwen3.8-27B QuantMark JSON API","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/qwen38.json"},{"@type":"DataDownload","name":"QuantMark Best Quants API v1","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/best.json"}]}</script>
+  <style>
+    :root {
+      --ink: #16130F;
+      --canvas: #13100D;
+      --surface-1: #181410;
+      --surface-2: #1E1914;
+      --paper: #F2EDE4;
+      --muted: #A39A8C;
+      --dim: #7D7468;
+      --ember: #FF6B1A;
+      --amber: #FFC24A;
+      --white-hot: #FFF6E3;
+      --good: #6EE7A0;
+      --good-bg: rgba(110, 231, 160, 0.13);
+      --warn: #FFC24A;
+      --warn-bg: rgba(255, 194, 74, 0.14);
+      --bad: #EF6A50;
+      --bad-bg: rgba(239, 106, 80, 0.16);
+      --line: rgba(242, 237, 228, 0.10);
+      --line-strong: rgba(242, 237, 228, 0.18);
+      --font-display: "Space Grotesk", ui-sans-serif, system-ui, -apple-system, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background:
+        radial-gradient(900px 420px at 85% -6%, rgba(255, 107, 26, 0.11), transparent 60%),
+        var(--canvas);
+      color: var(--paper);
+      font-family: var(--font-display);
+      font-size: 15px;
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+    a { color: var(--amber); text-decoration: none; }
+    a:hover { color: var(--white-hot); text-decoration: underline; }
+    code, .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    .wrap { max-width: 1200px; margin: 0 auto; padding: 0 20px; }
+    .priv-banner { background: #3b1708; color: var(--amber); font-size: 13px; padding: 8px 0; border-bottom: 1px solid var(--ember); }
+    .site-header { position: sticky; top: 0; z-index: 20; background: rgba(19, 16, 13, 0.92); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+    .header-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; flex-wrap: wrap; padding: 8px 0; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--white-hot); font-weight: 700; text-decoration: none; }
+    .brand-sep { width: 1px; height: 20px; background: var(--line-strong); }
+    .nav { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 14px; }
+    .nav a { color: var(--muted); }
+    .nav a:hover { color: var(--white-hot); }
+    .hero { padding: 28px 0 20px; }
+    .kicker { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ember); font-weight: 600; margin-bottom: 8px; }
+    h1 { margin: 0 0 10px; font-size: clamp(26px, 4vw, 38px); line-height: 1.15; color: var(--white-hot); }
+    .lede { margin: 0 0 16px; color: var(--muted); max-width: 78ch; }
+    .cta-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 16px 0 14px; }
+    .btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 9px; font-weight: 600; font-size: 14px; border: 1px solid var(--line-strong); background: var(--surface-2); color: var(--paper); text-decoration: none; }
+    .btn:hover { border-color: var(--amber); color: var(--white-hot); text-decoration: none; }
+    .btn-primary { background: var(--ember); border-color: var(--ember); color: var(--ink); }
+    .btn-primary:hover { background: var(--amber); border-color: var(--amber); color: var(--ink); }
+    .cli-box { display: inline-block; max-width: 100%; overflow-wrap: anywhere; background: var(--surface-1); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font-size: 12.5px; color: var(--paper); }
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 18px 0; }
+    .stat { background: var(--surface-1); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+    .stat-k { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    .stat-v { font-size: 18px; font-weight: 700; color: var(--white-hot); margin-top: 3px; }
+    .stat-sub { font-size: 12px; color: var(--dim); margin-top: 2px; }
+    .panel { background: var(--surface-1); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin: 18px 0; }
+    .panel h2 { margin: 0 0 6px; font-size: 18px; color: var(--white-hot); }
+    .sub { margin: 0 0 14px; font-size: 13.5px; color: var(--muted); }
+    .table-wrap { width: 100%; overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); padding: 9px 10px; border-bottom: 1px solid var(--line-strong); white-space: nowrap; }
+    td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    tr:hover td { background: rgba(255, 107, 26, 0.06); }
+    .dim { color: var(--muted); font-size: 12px; }
+    .good { color: var(--good); font-weight: 600; }
+    .slug-sub { font-size: 11.5px; color: var(--dim); margin-top: 2px; }
+    .badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 5px; vertical-align: middle; }
+    .badge.fmt { background: var(--surface-2); border: 1px solid var(--line-strong); color: var(--paper); }
+    .badge.frontier { background: rgba(255, 107, 26, 0.16); color: var(--amber); border: 1px solid rgba(255, 107, 26, 0.4); }
+    .badge.frontier-total { background: rgba(110, 231, 160, 0.14); color: var(--good); border: 1px solid rgba(110, 231, 160, 0.38); }
+    .badge.exact { background: rgba(110, 231, 160, 0.12); color: var(--good); border: 1px solid rgba(110, 231, 160, 0.30); white-space: nowrap; }
+    .badge.comm { background: var(--warn-bg); color: var(--warn); white-space: nowrap; }
+    .table-footnote { margin: 12px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+    .badge.bm-ok { background: var(--good-bg); color: var(--good); }
+    .badge.bm-warn { background: var(--warn-bg); color: var(--warn); }
+    .badge.bm-bad { background: var(--bad-bg); color: var(--bad); }
+    .pills-cell { min-width: 190px; }
+    .uc-pill { display: inline-block; font-family: var(--font-mono); font-size: 11px; padding: 1px 5px; border-radius: 4px; margin: 1px 2px 1px 0; }
+    .pill-good { background: var(--good-bg); color: var(--good); }
+    .pill-warn { background: var(--warn-bg); color: var(--warn); }
+    .pill-bad { background: var(--bad-bg); color: var(--bad); }
+    .models-nav { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .model-link { padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); color: var(--paper); font-size: 13px; }
+    .model-link.current { border-color: var(--ember); color: var(--white-hot); background: rgba(255, 107, 26, 0.15); }
+    .site-footer { margin-top: 32px; padding: 20px 0 32px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+    .footer-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .footer-links { display: flex; gap: 14px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  
+  <header class="site-header">
+    <div class="wrap header-row">
+      <a class="brand" href="../../">
+        <img src="../../assets/kindling-lockup-on-dark.svg" alt="Kindling AI" height="26">
+        <span class="brand-sep"></span>
+        <span>QuantMark</span>
+      </a>
+      <nav class="nav" aria-label="Primary">
+        <a href="../../?model=qwen38">Interactive Chart</a>
+        <a href="../../">All Models</a>
+        <a href="../../about.html">About</a>
+        <a href="../../llms.txt">llms.txt</a>
+        <a href="../../api/v1/models/qwen38.json">Model JSON</a>
+        <a href="https://github.com/kindlingai/quantmark" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <div class="kicker">QuantMark KL Benchmark · Model Quantization Guide</div>
+      <h1>Best Qwen3.8-27B Quants</h1>
+      <p class="lede">Scored token-for-token against Native BF16 Qwen/Qwen3.8-27B teacher logits across full_release (1,152,811 scored tokens: ~418K 10-domain full_standard Macro KL + ~737K separate long_32k) and fast_core (147,225 scored tokens, 10-domain prefix of full_standard). Lower Macro KL (higher Fidelity %) means closer teacher agreement.</p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="../../?model=qwen38">Open Interactive Chart</a>
+        <a class="btn" href="../../api/v1/models/qwen38.json">Model JSON API</a>
+        <a class="btn" href="../../llms.txt">Agent Guide (llms.txt)</a>
+      </div>
+      <div class="cli-box mono">quantmark best --model qwen38 --vram 8 --json</div>
+
+      <div class="stats-grid">
+        <div class="stat">
+          <div class="stat-k">Base Teacher</div>
+          <div class="stat-v" style="font-size:14px;"><a href="https://huggingface.co/Qwen/Qwen3.8-27B" target="_blank" rel="noopener noreferrer"><code>Qwen/Qwen3.8-27B</code></a></div>
+          <div class="stat-sub">Native BF16</div>
+        </div>
+        <div class="stat">
+          <div class="stat-k">Active Quants</div>
+          <div class="stat-v mono">24</div>
+          <div class="stat-sub">EXLR8, FP8, GGUF</div>
+        </div>
+        <div class="stat">
+          <div class="stat-k">Top Fidelity</div>
+          <div class="stat-v mono good">99.93%</div>
+          <div class="stat-sub">Qwen3.8-27B Unsloth (Q8_0)</div>
+        </div>
+        <div class="stat">
+          <div class="stat-k">Architecture</div>
+          <div class="stat-v" style="font-size:14px;">27B dense transformer</div>
+          <div class="stat-sub">VRAM 5.8-28.3 GiB</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="vram-tiers-h">
+      <h2 id="vram-tiers-h">Best Qwen3.8-27B Quants by GPU VRAM Tier</h2>
+      <p class="sub">Highest teacher fidelity (lowest exact full-vocabulary Macro KL) fitting each GPU VRAM cap. Quarantined arms are excluded.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>VRAM Budget</th><th>Best Quant</th><th>Provider</th><th>Fidelity</th><th>Macro KL</th><th>GPU VRAM</th><th>Total</th><th>BPW</th><th>Weights</th></tr>
+          </thead>
+          <tbody>
+            <tr><td class="mono">&lt;=8GB</td><td><strong>Qwen3.8-27B ISTA-DASLab (GSQ-RCO IQ2_XS)</strong> <span class="badge fmt">GGUF</span></td><td>ISTA-DASLab</td><td class="mono good">85.72%</td><td class="mono">0.1541</td><td class="mono">7.8 GiB</td><td class="mono">7.8 GiB</td><td class="mono">2.46</td><td><a href="https://huggingface.co/ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF/blob/d562806dbafae37109975e970aae91b43e73b440/Qwen3.8-27B-GSQ-RCO-IQ2_XS.gguf" target="_blank" rel="noopener noreferrer">HF &#8599;</a></td></tr>
+<tr><td class="mono">&lt;=12GB</td><td><strong>Qwen3.8-27B agentionai (AP IQ3_S)</strong> <span class="badge fmt">GGUF</span></td><td>agentionai</td><td class="mono good">96.49%</td><td class="mono">0.0358</td><td class="mono">11.2 GiB</td><td class="mono">11.2 GiB</td><td class="mono">3.51</td><td><a href="https://huggingface.co/agentionai/Qwen3.8-27B-AP-GGUF/blob/f44c863b852ca96f4ebbcf3027aa30e9801517da/Qwen3.8-27B-AP-IQ3_S.gguf" target="_blank" rel="noopener noreferrer">HF &#8599;</a></td></tr>
+<tr><td class="mono">&lt;=16GB</td><td><strong>Qwen3.8-27B LM Studio (Q4_K_M)</strong> <span class="badge fmt">GGUF</span></td><td>LM Studio</td><td class="mono good">98.45%</td><td class="mono">0.0157</td><td class="mono">15.7 GiB</td><td class="mono">15.7 GiB</td><td class="mono">4.90</td><td><a href="https://huggingface.co/lmstudio-community/Qwen3.8-27B-GGUF/blob/5a7da681f60570ab5b439a587e912d2e5eddb582/Qwen3.8-27B-Q4_K_M.gguf" target="_blank" rel="noopener noreferrer">HF &#8599;</a></td></tr>
+<tr><td class="mono">&lt;=24GB</td><td><strong>Qwen3.8-27B LM Studio (Q6_K)</strong> <span class="badge fmt">GGUF</span></td><td>LM Studio</td><td class="mono good">99.77%</td><td class="mono">0.0023</td><td class="mono">20.9 GiB</td><td class="mono">20.9 GiB</td><td class="mono">6.54</td><td><a href="https://huggingface.co/lmstudio-community/Qwen3.8-27B-GGUF/blob/5a7da681f60570ab5b439a587e912d2e5eddb582/Qwen3.8-27B-Q6_K.gguf" target="_blank" rel="noopener noreferrer">HF &#8599;</a></td></tr>
+<tr><td class="mono">&lt;=32GB</td><td><strong>Qwen3.8-27B Unsloth (Q8_0)</strong> <span class="badge fmt">GGUF</span></td><td>Unsloth</td><td class="mono good">99.93%</td><td class="mono">0.0007</td><td class="mono">27.1 GiB</td><td class="mono">27.1 GiB</td><td class="mono">8.47</td><td><a href="https://huggingface.co/unsloth/Qwen3.8-27B-GGUF/blob/4af51b3542f775b0a8e4b310bfb3f17e01c306c9/Qwen3.8-27B-Q8_0.gguf" target="_blank" rel="noopener noreferrer">HF &#8599;</a></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    
+
+    <section class="panel" aria-labelledby="all-arms-h">
+      <h2 id="all-arms-h">All Qwen3.8-27B Quants Compared (24 Active)</h2>
+      <p class="sub">All 24 active arms are verified exact full-vocabulary KL evaluations (lower Macro KL is closer to the unmodified native teacher). Click <a href="../../?model=qwen38">Open Interactive Chart</a> for Pareto zoom, 10-domain breakdowns, and side-by-side comparisons.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Quant</th>
+              <th>Provider</th>
+              <th>Method</th>
+              <th>Fidelity / KL</th>
+              <th>GPU VRAM</th>
+              <th>Total Footprint</th>
+              <th>BPW</th>
+              <th>Benchmax</th>
+              <th>Use Cases</th>
+              <th>Hugging Face</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td class="mono dim">1</td><td><strong>Qwen3.8-27B Unsloth (Q8_0)</strong> <span class="badge fmt">GGUF</span> <span class="badge frontier">&#9670; VRAM Frontier</span> <span class="badge frontier-total">&#9670; Total Frontier</span><div class="slug-sub mono">qwen38-unsloth-q8-0</div></td><td>Unsloth</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>99.93%</strong><div class="dim">KL 0.0007</div></td><td class="mono">27.1 GiB</td><td class="mono">27.1 GiB</td><td class="mono">8.47</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-good">CODE 100.0%</span> <span class="uc-pill pill-good">AGENT 99.9%</span> <span class="uc-pill pill-good">LONG 99.9%</span> <span class="uc-pill pill-good">REASON 100.0%</span> <span class="uc-pill pill-good">PROSE 99.9%</span></td><td><a href="https://huggingface.co/unsloth/Qwen3.8-27B-GGUF/blob/4af51b3542f775b0a8e4b310bfb3f17e01c306c9/Qwen3.8-27B-Q8_0.gguf" target="_blank" rel="noopener noreferrer">unsloth/Qwen3.8-27B-GGUF &#8599;</a></td></tr><tr><td class="mono dim">2</td><td><strong>Qwen3.8-27B ggml-org (Q8_0)</strong> <span class="badge fmt">GGUF</span> <span class="badge frontier">&#9670; VRAM Frontier</span> <span class="badge frontier-total">&#9670; Total Frontier</span><div class="slug-sub mono">qwen38-ggml-q8-0</div></td><td>ggml-org</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>99.93%</strong><div class="dim">KL 0.0007</div></td><td class="mono">26.6 GiB</td><td class="mono">26.6 GiB</td><td class="mono">8.34</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-good">CODE 100.0%</span> <span class="uc-pill pill-good">AGENT 99.9%</span> <span class="uc-pill pill-good">LONG 99.9%</span> <span class="uc-pill pill-good">REASON 100.0%</span> <span class="uc-pill pill-good">PROSE 99.9%</span></td><td><a href="https://huggingface.co/ggml-org/Qwen3.8-27B-GGUF/blob/04022f64f79dd60cc01a1916a0021683f6bf5a06/Qwen3.8-27B-Q8_0.gguf" target="_blank" rel="noopener noreferrer">ggml-org/Qwen3.8-27B-GGUF &#8599;</a></td></tr><tr><td class="mono dim">3</td><td><strong>Qwen3.8-27B LM Studio (Q6_K)</strong> <span class="badge fmt">GGUF</span> <span class="badge frontier">&#9670; VRAM Frontier</span> <span class="badge frontier-total">&#9670; Total Frontier</span><div class="slug-sub mono">qwen38-lmstudio-q6-k</div></td><td>LM Studio</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>99.77%</strong><div class="dim">KL 0.0023</div></td><td class="mono">20.9 GiB</td><td class="mono">20.9 GiB</td><td class="mono">6.54</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-good">CODE 99.8%</span> <span class="uc-pill pill-good">AGENT 99.5%</span> <span class="uc-pill pill-good">LONG 99.8%</span> <span class="uc-pill pill-good">REASON 99.9%</span> <span class="uc-pill pill-good">PROSE 99.8%</span></td><td><a href="https://huggingface.co/lmstudio-community/Qwen3.8-27B-GGUF/blob/5a7da681f60570ab5b439a587e912d2e5eddb582/Qwen3.8-27B-Q6_K.gguf" target="_blank" rel="noopener noreferrer">lmstudio-community/Qwen3.8-27B-GGUF &#8599;</a></td></tr><tr><td class="mono dim">4</td><td><strong>Qwen3.8-27B Official (FP8)</strong> <span class="badge fmt">FP8</span><div class="slug-sub mono">qwen38-official-fp8</div></td><td>Qwen</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>99.72%</strong><div class="dim">KL 0.0028</div></td><td class="mono">28.3 GiB</td><td class="mono">28.3 GiB</td><td class="mono">8.86</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-good">CODE 99.8%</span> <span class="uc-pill pill-good">AGENT 99.3%</span> <span class="uc-pill pill-good">LONG 99.8%</span> <span class="uc-pill pill-good">REASON 99.9%</span> <span class="uc-pill pill-good">PROSE 99.8%</span></td><td><a href="https://huggingface.co/Qwen/Qwen3.8-27B-FP8" target="_blank" rel="noopener noreferrer">Qwen/Qwen3.8-27B-FP8 &#8599;</a></td></tr><tr><td class="mono dim">5</td><td><strong>Qwen3.8-27B Unsloth (UD-Q4_K_XL)</strong> <span class="badge fmt">GGUF</span> <span class="badge frontier">&#9670; VRAM Frontier</span> <span class="badge frontier-total">&#9670; Total Frontier</span><div class="slug-sub mono">qwen38-unsloth-ud-q4-k-xl</div></td><td>Unsloth</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>99.49%</strong><div class="dim">KL 0.0051</div></td><td class="mono">16.4 GiB</td><td class="mono">16.4 GiB</td><td class="mono">5.15</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-good">CODE 99.6%</span> <span class="uc-pill pill-good">AGENT 98.8%</span> <span class="uc-pill pill-good">LONG 99.6%</span> <span class="uc-pill pill-good">REASON 99.8%</span> <span class="uc-pill pill-good">PROSE 99.6%</span></td><td><a href="https://huggingface.co/unsloth/Qwen3.8-27B-GGUF/blob/4af51b3542f775b0a8e4b310bfb3f17e01c306c9/Qwen3.8-27B-UD-Q4_K_XL.gguf" target="_blank" rel="noopener noreferrer">unsloth/Qwen3.8-27B-GGUF &#8599;</a></td></tr><tr><td class="mono dim">6</td><td><strong>Qwen3.8-27B agentionai (AP Q4_K_XL)</strong> <span class="badge fmt">GGUF</span> <span class="badge frontier">&#9670; VRAM Frontier</span> <span class="badge frontier-total">&#9670; Total Frontier</span><div class="slug-sub mono">qwen38-agentionai-ap-q4-k-xl</div></td><td>agentionai</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>99.45%</strong><div class="dim">KL 0.0056</div></td><td class="mono">16.4 GiB</td><td class="mono">16.4 GiB</td><td class="mono">5.12</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-good">CODE 99.6%</span> <span class="uc-pill pill-good">AGENT 98.7%</span> <span class="uc-pill pill-good">LONG 99.5%</span> <span class="uc-pill pill-good">REASON 99.8%</span> <span class="uc-pill pill-good">PROSE 99.6%</span></td><td><a href="https://huggingface.co/agentionai/Qwen3.8-27B-AP-GGUF/blob/f44c863b852ca96f4ebbcf3027aa30e9801517da/Qwen3.8-27B-AP-Q4_K_XL.gguf" target="_blank" rel="noopener noreferrer">agentionai/Qwen3.8-27B-AP-GGUF &#8599;</a></td></tr><tr><td class="mono dim">7</td><td><strong>Qwen3.8-27B ggml-org (Q4_K_M)</strong> <span class="badge fmt">GGUF</span><div class="slug-sub mono">qwen38-ggml-q4-k-m</div></td><td>ggml-org</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>99.00%</strong><div class="dim">KL 0.0100</div></td><td class="mono">18.1 GiB</td><td class="mono">18.1 GiB</td><td class="mono">5.66</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-good">CODE 99.3%</span> <span class="uc-pill pill-good">AGENT 97.7%</span> <span class="uc-pill pill-good">LONG 99.2%</span> <span class="uc-pill pill-good">REASON 99.7%</span> <span class="uc-pill pill-good">PROSE 99.2%</span></td><td><a href="https://huggingface.co/ggml-org/Qwen3.8-27B-GGUF/blob/04022f64f79dd60cc01a1916a0021683f6bf5a06/Qwen3.8-27B-Q4_K_M.gguf" target="_blank" rel="noopener noreferrer">ggml-org/Qwen3.8-27B-GGUF &#8599;</a></td></tr><tr><td class="mono dim">8</td><td><strong>Qwen3.8-27B LM Studio (Q4_K_M)</strong> <span class="badge fmt">GGUF</span> <span class="badge frontier">&#9670; VRAM Frontier</span> <span class="badge frontier-total">&#9670; Total Frontier</span><div class="slug-sub mono">qwen38-lmstudio-q4-k-m</div></td><td>LM Studio</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>98.45%</strong><div class="dim">KL 0.0157</div></td><td class="mono">15.7 GiB</td><td class="mono">15.7 GiB</td><td class="mono">4.90</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-good">CODE 99.0%</span> <span class="uc-pill pill-good">AGENT 96.1%</span> <span class="uc-pill pill-good">LONG 98.6%</span> <span class="uc-pill pill-good">REASON 99.5%</span> <span class="uc-pill pill-good">PROSE 98.8%</span></td><td><a href="https://huggingface.co/lmstudio-community/Qwen3.8-27B-GGUF/blob/5a7da681f60570ab5b439a587e912d2e5eddb582/Qwen3.8-27B-Q4_K_M.gguf" target="_blank" rel="noopener noreferrer">lmstudio-community/Qwen3.8-27B-GGUF &#8599;</a></td></tr><tr><td class="mono dim">9</td><td><strong>Qwen3.8-27B agentionai (AP Q3_K_XL)</strong> <span class="badge fmt">GGUF</span> <span class="badge frontier">&#9670; VRAM Frontier</span> <span class="badge frontier-total">&#9670; Total Frontier</span><div class="slug-sub mono">qwen38-agentionai-ap-q3-k-xl</div></td><td>agentionai</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>97.64%</strong><div class="dim">KL 0.0239</div></td><td class="mono">12.2 GiB</td><td class="mono">12.2 GiB</td><td class="mono">3.83</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-good">CODE 98.0%</span> <span class="uc-pill pill-warn">AGENT 94.6%</span> <span class="uc-pill pill-good">LONG 98.0%</span> <span class="uc-pill pill-good">REASON 99.2%</span> <span class="uc-pill pill-good">PROSE 98.3%</span></td><td><a href="https://huggingface.co/agentionai/Qwen3.8-27B-AP-GGUF/blob/f44c863b852ca96f4ebbcf3027aa30e9801517da/Qwen3.8-27B-AP-Q3_K_XL.gguf" target="_blank" rel="noopener noreferrer">agentionai/Qwen3.8-27B-AP-GGUF &#8599;</a></td></tr><tr><td class="mono dim">10</td><td><strong>Qwen3.8-27B Unsloth (UD-Q3_K_XL)</strong> <span class="badge fmt">GGUF</span><div class="slug-sub mono">qwen38-unsloth-ud-q3-k-xl</div></td><td>Unsloth</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>97.58%</strong><div class="dim">KL 0.0245</div></td><td class="mono">12.2 GiB</td><td class="mono">12.2 GiB</td><td class="mono">3.83</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-good">CODE 98.2%</span> <span class="uc-pill pill-warn">AGENT 94.1%</span> <span class="uc-pill pill-good">LONG 98.0%</span> <span class="uc-pill pill-good">REASON 99.3%</span> <span class="uc-pill pill-good">PROSE 98.2%</span></td><td><a href="https://huggingface.co/unsloth/Qwen3.8-27B-GGUF/blob/4af51b3542f775b0a8e4b310bfb3f17e01c306c9/Qwen3.8-27B-UD-Q3_K_XL.gguf" target="_blank" rel="noopener noreferrer">unsloth/Qwen3.8-27B-GGUF &#8599;</a></td></tr><tr><td class="mono dim">11</td><td><strong>Qwen3.8-27B byteshape (IQ4_XS 3.84bpw)</strong> <span class="badge fmt">GGUF</span> <span class="badge frontier">&#9670; VRAM Frontier</span> <span class="badge frontier-total">&#9670; Total Frontier</span><div class="slug-sub mono">qwen38-byteshape-iq4-xs</div></td><td>byteshape</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>96.90%</strong><div class="dim">KL 0.0314</div></td><td class="mono">12.2 GiB</td><td class="mono">12.2 GiB</td><td class="mono">3.82</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-good">CODE 97.8%</span> <span class="uc-pill pill-warn">AGENT 93.0%</span> <span class="uc-pill pill-good">LONG 97.4%</span> <span class="uc-pill pill-good">REASON 99.3%</span> <span class="uc-pill pill-good">PROSE 97.6%</span></td><td><a href="https://huggingface.co/byteshape/Qwen3.8-27B-GGUF/blob/3fdfbd9b4a618303ad36edb151e95d134ece8c18/Qwen3.8-27B-IQ4_XS-3.84bpw.gguf" target="_blank" rel="noopener noreferrer">byteshape/Qwen3.8-27B-GGUF &#8599;</a></td></tr><tr><td class="mono dim">12</td><td><strong>Qwen3.8-27B agentionai (AP IQ3_S)</strong> <span class="badge fmt">GGUF</span> <span class="badge frontier">&#9670; VRAM Frontier</span> <span class="badge frontier-total">&#9670; Total Frontier</span><div class="slug-sub mono">qwen38-agentionai-ap-iq3-s</div></td><td>agentionai</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>96.49%</strong><div class="dim">KL 0.0358</div></td><td class="mono">11.2 GiB</td><td class="mono">11.2 GiB</td><td class="mono">3.51</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-good">CODE 97.5%</span> <span class="uc-pill pill-warn">AGENT 92.0%</span> <span class="uc-pill pill-good">LONG 97.1%</span> <span class="uc-pill pill-good">REASON 98.9%</span> <span class="uc-pill pill-good">PROSE 97.4%</span></td><td><a href="https://huggingface.co/agentionai/Qwen3.8-27B-AP-GGUF/blob/f44c863b852ca96f4ebbcf3027aa30e9801517da/Qwen3.8-27B-AP-IQ3_S.gguf" target="_blank" rel="noopener noreferrer">agentionai/Qwen3.8-27B-AP-GGUF &#8599;</a></td></tr><tr><td class="mono dim">13</td><td><strong>Qwen3.8-27B ISTA-DASLab (GSQ-RCO IQ3_S)</strong> <span class="badge fmt">GGUF</span> <span class="badge frontier">&#9670; VRAM Frontier</span> <span class="badge frontier-total">&#9670; Total Frontier</span><div class="slug-sub mono">qwen38-ista-gsq-rco-iq3-s</div></td><td>ISTA-DASLab</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>96.25%</strong><div class="dim">KL 0.0383</div></td><td class="mono">11.0 GiB</td><td class="mono">11.0 GiB</td><td class="mono">3.43</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-good">CODE 96.9%</span> <span class="uc-pill pill-warn">AGENT 92.3%</span> <span class="uc-pill pill-good">LONG 96.7%</span> <span class="uc-pill pill-good">REASON 99.0%</span> <span class="uc-pill pill-good">PROSE 97.0%</span></td><td><a href="https://huggingface.co/ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF/blob/d562806dbafae37109975e970aae91b43e73b440/Qwen3.8-27B-GSQ-RCO-IQ3_S.gguf" target="_blank" rel="noopener noreferrer">ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF &#8599;</a></td></tr><tr><td class="mono dim">14</td><td><strong>Qwen3.8-27B Unsloth (UD-IQ3_XXS)</strong> <span class="badge fmt">GGUF</span> <span class="badge frontier">&#9670; VRAM Frontier</span> <span class="badge frontier-total">&#9670; Total Frontier</span><div class="slug-sub mono">qwen38-unsloth-ud-iq3-xxs</div></td><td>Unsloth</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>94.56%</strong><div class="dim">KL 0.0559</div></td><td class="mono">10.2 GiB</td><td class="mono">10.2 GiB</td><td class="mono">3.19</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-good">CODE 96.3%</span> <span class="uc-pill pill-warn">AGENT 87.9%</span> <span class="uc-pill pill-good">LONG 95.5%</span> <span class="uc-pill pill-good">REASON 98.2%</span> <span class="uc-pill pill-good">PROSE 95.9%</span></td><td><a href="https://huggingface.co/unsloth/Qwen3.8-27B-GGUF/blob/4af51b3542f775b0a8e4b310bfb3f17e01c306c9/Qwen3.8-27B-UD-IQ3_XXS.gguf" target="_blank" rel="noopener noreferrer">unsloth/Qwen3.8-27B-GGUF &#8599;</a></td></tr><tr><td class="mono dim">15</td><td><strong>Qwen3.8-27B byteshape (IQ3_S 3.23bpw)</strong> <span class="badge fmt">GGUF</span><div class="slug-sub mono">qwen38-byteshape-iq3-s</div></td><td>byteshape</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>93.34%</strong><div class="dim">KL 0.0689</div></td><td class="mono">10.3 GiB</td><td class="mono">10.3 GiB</td><td class="mono">3.22</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-warn">CODE 94.8%</span> <span class="uc-pill pill-warn">AGENT 86.3%</span> <span class="uc-pill pill-warn">LONG 94.3%</span> <span class="uc-pill pill-good">REASON 98.4%</span> <span class="uc-pill pill-warn">PROSE 94.5%</span></td><td><a href="https://huggingface.co/byteshape/Qwen3.8-27B-GGUF/blob/3fdfbd9b4a618303ad36edb151e95d134ece8c18/Qwen3.8-27B-IQ3_S-3.23bpw.gguf" target="_blank" rel="noopener noreferrer">byteshape/Qwen3.8-27B-GGUF &#8599;</a></td></tr><tr><td class="mono dim">16</td><td><strong>Qwen3.8-27B Unsloth (UD-Q2_K_XL)</strong> <span class="badge fmt">GGUF</span> <span class="badge frontier">&#9670; VRAM Frontier</span> <span class="badge frontier-total">&#9670; Total Frontier</span><div class="slug-sub mono">qwen38-unsloth-ud-q2-k-xl</div></td><td>Unsloth</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>93.25%</strong><div class="dim">KL 0.0699</div></td><td class="mono">9.3 GiB</td><td class="mono">9.3 GiB</td><td class="mono">2.90</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-good">CODE 95.3%</span> <span class="uc-pill pill-warn">AGENT 85.6%</span> <span class="uc-pill pill-warn">LONG 94.0%</span> <span class="uc-pill pill-good">REASON 97.9%</span> <span class="uc-pill pill-warn">PROSE 94.6%</span></td><td><a href="https://huggingface.co/unsloth/Qwen3.8-27B-GGUF/blob/4af51b3542f775b0a8e4b310bfb3f17e01c306c9/Qwen3.8-27B-UD-Q2_K_XL.gguf" target="_blank" rel="noopener noreferrer">unsloth/Qwen3.8-27B-GGUF &#8599;</a></td></tr><tr><td class="mono dim">17</td><td><strong>Qwen3.8-27B ISTA-DASLab (GSQ-RCO IQ3_XXS)</strong> <span class="badge fmt">GGUF</span><div class="slug-sub mono">qwen38-ista-gsq-rco-iq3-xxs</div></td><td>ISTA-DASLab</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>92.94%</strong><div class="dim">KL 0.0732</div></td><td class="mono">9.4 GiB</td><td class="mono">9.4 GiB</td><td class="mono">2.94</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-warn">CODE 94.8%</span> <span class="uc-pill pill-warn">AGENT 85.7%</span> <span class="uc-pill pill-warn">LONG 93.8%</span> <span class="uc-pill pill-good">REASON 97.6%</span> <span class="uc-pill pill-warn">PROSE 94.2%</span></td><td><a href="https://huggingface.co/ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF/blob/d562806dbafae37109975e970aae91b43e73b440/Qwen3.8-27B-GSQ-RCO-IQ3_XXS.gguf" target="_blank" rel="noopener noreferrer">ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF &#8599;</a></td></tr><tr><td class="mono dim">18</td><td><strong>Qwen3.8-27B agentionai (AP IQ2_S)</strong> <span class="badge fmt">GGUF</span> <span class="badge frontier">&#9670; VRAM Frontier</span> <span class="badge frontier-total">&#9670; Total Frontier</span><div class="slug-sub mono">qwen38-agentionai-ap-iq2-s</div></td><td>agentionai</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>90.96%</strong><div class="dim">KL 0.0947</div></td><td class="mono">8.9 GiB</td><td class="mono">8.9 GiB</td><td class="mono">2.80</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-warn">CODE 93.7%</span> <span class="uc-pill pill-bad">AGENT 82.1%</span> <span class="uc-pill pill-warn">LONG 92.1%</span> <span class="uc-pill pill-good">REASON 96.9%</span> <span class="uc-pill pill-warn">PROSE 92.7%</span></td><td><a href="https://huggingface.co/agentionai/Qwen3.8-27B-AP-GGUF/blob/f44c863b852ca96f4ebbcf3027aa30e9801517da/Qwen3.8-27B-AP-IQ2_S.gguf" target="_blank" rel="noopener noreferrer">agentionai/Qwen3.8-27B-AP-GGUF &#8599;</a></td></tr><tr><td class="mono dim">19</td><td><strong>Qwen3.8-27B EXLR8 (bit235)</strong> <span class="badge fmt">EXLR8</span><div class="slug-sub mono">qwen38-exlr8-bit235</div></td><td>EXLR8</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>90.51%</strong><div class="dim">KL 0.0997</div></td><td class="mono">11.6 GiB</td><td class="mono">11.6 GiB</td><td class="mono">3.62</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-warn">CODE 93.8%</span> <span class="uc-pill pill-bad">AGENT 81.2%</span> <span class="uc-pill pill-warn">LONG 91.8%</span> <span class="uc-pill pill-good">REASON 97.0%</span> <span class="uc-pill pill-warn">PROSE 91.6%</span></td><td><a href="https://huggingface.co/kindlingai/qwen3.8-27b-exlr8-bit235" target="_blank" rel="noopener noreferrer">kindlingai/qwen3.8-27b-exlr8-bit235 &#8599;</a></td></tr><tr><td class="mono dim">20</td><td><strong>Qwen3.8-27B ISTA-DASLab (GSQ-RCO IQ2_S)</strong> <span class="badge fmt">GGUF</span> <span class="badge frontier">&#9670; VRAM Frontier</span> <span class="badge frontier-total">&#9670; Total Frontier</span><div class="slug-sub mono">qwen38-ista-gsq-rco-iq2-s</div></td><td>ISTA-DASLab</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>90.31%</strong><div class="dim">KL 0.1019</div></td><td class="mono">8.6 GiB</td><td class="mono">8.6 GiB</td><td class="mono">2.70</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-warn">CODE 93.1%</span> <span class="uc-pill pill-bad">AGENT 80.8%</span> <span class="uc-pill pill-warn">LONG 91.1%</span> <span class="uc-pill pill-good">REASON 96.6%</span> <span class="uc-pill pill-warn">PROSE 91.9%</span></td><td><a href="https://huggingface.co/ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF/blob/d562806dbafae37109975e970aae91b43e73b440/Qwen3.8-27B-GSQ-RCO-IQ2_S.gguf" target="_blank" rel="noopener noreferrer">ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF &#8599;</a></td></tr><tr><td class="mono dim">21</td><td><strong>Qwen3.8-27B ISTA-DASLab (GSQ-RCO IQ2_XS)</strong> <span class="badge fmt">GGUF</span> <span class="badge frontier">&#9670; VRAM Frontier</span> <span class="badge frontier-total">&#9670; Total Frontier</span><div class="slug-sub mono">qwen38-ista-gsq-rco-iq2-xs</div></td><td>ISTA-DASLab</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>85.72%</strong><div class="dim">KL 0.1541</div></td><td class="mono">7.8 GiB</td><td class="mono">7.8 GiB</td><td class="mono">2.46</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-warn">CODE 89.1%</span> <span class="uc-pill pill-bad">AGENT 73.5%</span> <span class="uc-pill pill-warn">LONG 87.3%</span> <span class="uc-pill pill-good">REASON 95.1%</span> <span class="uc-pill pill-warn">PROSE 88.2%</span></td><td><a href="https://huggingface.co/ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF/blob/d562806dbafae37109975e970aae91b43e73b440/Qwen3.8-27B-GSQ-RCO-IQ2_XS.gguf" target="_blank" rel="noopener noreferrer">ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF &#8599;</a></td></tr><tr><td class="mono dim">22</td><td><strong>Qwen3.8-27B Unsloth (UD-IQ2_XXS)</strong> <span class="badge fmt">GGUF</span> <span class="badge frontier">&#9670; VRAM Frontier</span> <span class="badge frontier-total">&#9670; Total Frontier</span><div class="slug-sub mono">qwen38-unsloth-ud-iq2-xxs</div></td><td>Unsloth</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>83.93%</strong><div class="dim">KL 0.1752</div></td><td class="mono">6.7 GiB</td><td class="mono">6.7 GiB</td><td class="mono">2.10</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-warn">CODE 88.5%</span> <span class="uc-pill pill-bad">AGENT 68.7%</span> <span class="uc-pill pill-warn">LONG 85.6%</span> <span class="uc-pill pill-warn">REASON 95.0%</span> <span class="uc-pill pill-warn">PROSE 86.5%</span></td><td><a href="https://huggingface.co/unsloth/Qwen3.8-27B-GGUF/blob/4af51b3542f775b0a8e4b310bfb3f17e01c306c9/Qwen3.8-27B-UD-IQ2_XXS.gguf" target="_blank" rel="noopener noreferrer">unsloth/Qwen3.8-27B-GGUF &#8599;</a></td></tr><tr><td class="mono dim">23</td><td><strong>Qwen3.8-27B byteshape (IQ2_XXS 2.56bpw)</strong> <span class="badge fmt">GGUF</span><div class="slug-sub mono">qwen38-byteshape-iq2-xxs</div></td><td>byteshape</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>82.04%</strong><div class="dim">KL 0.1979</div></td><td class="mono">8.2 GiB</td><td class="mono">8.2 GiB</td><td class="mono">2.58</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-warn">CODE 87.4%</span> <span class="uc-pill pill-bad">AGENT 69.6%</span> <span class="uc-pill pill-bad">LONG 84.3%</span> <span class="uc-pill pill-warn">REASON 95.0%</span> <span class="uc-pill pill-bad">PROSE 83.0%</span></td><td><a href="https://huggingface.co/byteshape/Qwen3.8-27B-GGUF/blob/3fdfbd9b4a618303ad36edb151e95d134ece8c18/Qwen3.8-27B-IQ2_XXS-2.56bpw.gguf" target="_blank" rel="noopener noreferrer">byteshape/Qwen3.8-27B-GGUF &#8599;</a></td></tr><tr><td class="mono dim">24</td><td><strong>Qwen3.8-27B Unsloth (UD-IQ1_S)</strong> <span class="badge fmt">GGUF</span> <span class="badge frontier">&#9670; VRAM Frontier</span> <span class="badge frontier-total">&#9670; Total Frontier</span><div class="slug-sub mono">qwen38-unsloth-ud-iq1-s</div></td><td>Unsloth</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>64.18%</strong><div class="dim">KL 0.4435</div></td><td class="mono">5.8 GiB</td><td class="mono">5.8 GiB</td><td class="mono">1.81</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-bad">CODE 68.5%</span> <span class="uc-pill pill-bad">AGENT 43.0%</span> <span class="uc-pill pill-bad">LONG 68.1%</span> <span class="uc-pill pill-bad">REASON 83.9%</span> <span class="uc-pill pill-bad">PROSE 69.6%</span></td><td><a href="https://huggingface.co/unsloth/Qwen3.8-27B-GGUF/blob/4af51b3542f775b0a8e4b310bfb3f17e01c306c9/Qwen3.8-27B-UD-IQ1_S.gguf" target="_blank" rel="noopener noreferrer">unsloth/Qwen3.8-27B-GGUF &#8599;</a></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="table-footnote">Frontier badges: VRAM Frontier marks non-dominated arms on GPU VRAM vs Macro KL; Total Frontier marks non-dominated arms on Total Footprint (GPU VRAM + System RAM offload) vs Macro KL.</p>
+    </section>
+
+    <section class="panel" aria-labelledby="other-models-h">
+      <h2 id="other-models-h">Other Benchmarked Models on QuantMark</h2>
+      <div class="models-nav"><a class="model-link" href="../qwen4/">Qwen4-35B-A3B (66)</a> <a class="model-link" href="../glm53/">GLM-5.3-Flash (30)</a> <a class="model-link current" href="../qwen38/">Qwen3.8-27B (24)</a> <a class="model-link" href="../mistral5-nano/">Mistral-5-Nano-95B (24)</a> <a class="model-link" href="../gemma4-26b/">Gemma-4-26B-A4B (22)</a> <a class="model-link" href="../gemma4-31b/">Gemma-4-31B (20)</a> <a class="model-link" href="../ds41/">DeepSeek-V4.1-Flash-1214 (15)</a></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-row">
+      <span>Kindling AI · QuantMark Open Quantization Benchmark (Apache-2.0 License)</span>
+      <div class="footer-links">
+        <a href="../../?model=qwen38">Interactive Chart</a>
+        <a href="../../">Leaderboard</a>
+        <a href="../../about.html">About</a>
+        <a href="../../llms.txt">llms.txt</a>
+        <a href="../../api/v1/best.json">Best API JSON</a>
+        <a href="../../api/v1/models/qwen38.json">Model JSON</a>
+        <a href="https://github.com/kindlingai/quantmark" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

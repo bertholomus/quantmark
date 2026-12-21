@@ -172,8 +172,10 @@ def _write_arm(
             "row_tiers": ["private_vault", "public", "public", "private_vault", "public", "public"],
             "row_tokens": [81, 76, 65, 2033, 1428, 3100],
             "row_slices": ["fast_core"] * 6,
+            "row_teacher_entropy": [0.95, 0.97, 0.99, 1.01, 1.03, 1.05],
         }
         (scores_dir / "full_release.json").write_text(json.dumps(detail), encoding="utf-8")
+        (scores_dir / "fast_core.json").write_text(json.dumps(detail), encoding="utf-8")
 
     run_meta: dict[str, Any] = {
         "arm": arm or slug,
@@ -497,7 +499,7 @@ def test_compare_card_verdict_and_benchmax_alarm_watch(
 
 
 def test_compare_card_public_scrub_rejects_banned_tokens(tmp_path: Path) -> None:
-    banned_arm = "qwen4-" + "q" + "heal-k3"
+    banned_arm = "qwen4-c001-k3"
     cp = _write_compare(
         tmp_path,
         "compare_qwen4_bad.json",
@@ -508,7 +510,7 @@ def test_compare_card_public_scrub_rejects_banned_tokens(tmp_path: Path) -> None
         rc.prepare_compare_job(cp, tmp_path / "h2h.png", public=True)
 
 
-def test_public_community_shootout_arms_pass_visibility_gating_while_s05_stays_banned(tmp_path: Path) -> None:
+def test_public_community_shootout_arms_pass_visibility_gating_while_internal_stays_banned(tmp_path: Path) -> None:
     res = tmp_path / "results"
     for slug, fmt in (
         ("qwen4-unsloth-ud-q4-k-xl", "gguf"),
@@ -517,14 +519,14 @@ def test_public_community_shootout_arms_pass_visibility_gating_while_s05_stays_b
         ("qwen4-ista-gsq-rco-iq3-xxs", "gguf"),
         ("qwen4-bartowski-q4-k-m", "gguf"),
         ("qwen4-nvidia-nvfp4", "nvfp4"),
-        ("qwen4-basalt-nvfp4", "basalt"),
+        ("qwen4-dwarfstar-q4-k", "gguf"),
         ("qwen4-exlr8-k3", "exlr8"),
     ):
         _write_arm(res, slug, fmt=fmt, macro_kl=0.055, effective_bpw=3.5, v1_fields=True, visibility="public")
     # Explicitly private community arm must still be excluded
     _write_arm(res, "qwen4-unsloth-draft", fmt="gguf", macro_kl=0.060, effective_bpw=3.0, visibility="private")
-    # Internal S05 R&D method must be excluded even if mistakenly tagged public
-    _write_arm(res, "qwen4-" + "fit" + "q-k3", fmt="exlr8", macro_kl=0.048, effective_bpw=3.0, visibility="public")
+    # Unlisted local FITQ arm must be excluded even if mistakenly tagged public
+    _write_arm(res, "qwen4-local-fitq-k3", fmt="exlr8", macro_kl=0.048, effective_bpw=3.0, visibility="public")
 
     out_dir = tmp_path / "pub_shootout"
     payload = bl.build_leaderboard(
@@ -539,9 +541,9 @@ def test_public_community_shootout_arms_pass_visibility_gating_while_s05_stays_b
     assert "qwen4-unsloth-ud-q4-k-xl" in slugs
     assert "qwen4-bartowski-exl3-3bpw" in slugs
     assert "qwen4-nvidia-nvfp4" in slugs
-    assert "qwen4-basalt-nvfp4" in slugs
+    assert "qwen4-dwarfstar-q4-k" in slugs
     assert "qwen4-unsloth-draft" not in slugs
-    assert ("qwen4-" + "fit" + "q-k3") not in slugs
+    assert "qwen4-local-fitq-k3" not in slugs
     rc.assert_clean((out_dir / "data" / "leaderboard.json").read_text(encoding="utf-8"), public=True)
 
 
@@ -629,12 +631,11 @@ def test_leaderboard_html_open_minimal_ui_and_hygiene(tmp_path: Path) -> None:
     assert "public-only-btn" not in html_text
     assert "Public " + "Only" not in html_text
     assert ">" + "INTERNAL<" not in html_text
-    assert "0%" + "-overlap" not in html_text
     assert ("un" + "biased") not in html_text.lower()
     about_text = bl.build_about_html(public=True)
     assert ("un" + "biased") not in about_text.lower()
     rc.assert_clean(html_text, public=True, where="index.html")
-    for banned in ("q" + "heal", "d" + "spine", "l" + "dlq", "cal" + "2x", "0%" + "-overlap"):
+    for banned in ("c001", "c999", "fitq-local", "/ho" + "me/dev/model"):
         with pytest.raises(ValueError):
             rc.assert_clean(f"arm-{banned}-v2", public=True, where="ban_check")
 
@@ -643,7 +644,7 @@ def test_leaderboard_public_scrub_visibility_and_stale_png_cleanup(tmp_path: Pat
     res = tmp_path / "results"
     _write_arm(res, "qwen4-exlr8-k3", macro_kl=0.055, effective_bpw=3.08, v1_fields=True, visibility="public")
     _write_arm(res, "qwen4-secret-arm", macro_kl=0.051, effective_bpw=3.00, visibility="private")
-    priv_slug = "qwen4-" + "q" + "heal-k3"
+    priv_slug = "qwen4-local-fitq-k3"
     _write_arm(res, priv_slug, macro_kl=0.049, effective_bpw=3.00, visibility="public")
     _write_compare(
         res,
@@ -764,7 +765,7 @@ def test_leaderboard_model_picker_teacher_explainer_filters_and_top10_ux(tmp_pat
     rc.assert_clean((out_dir / "data" / "leaderboard.json").read_text(encoding="utf-8"), public=True, where="ux_json")
 
 
-def test_public_third_party_fitq_allowlist_passes_while_internal_fitq_and_s05_stay_banned(tmp_path: Path) -> None:
+def test_public_third_party_fitq_allowlist_passes_while_internal_stays_banned(tmp_path: Path) -> None:
     res = tmp_path / "results"
     # 1. Verified third-party HF FITQ repos MUST pass --public leaderboard + card rendering
     aktor_dir = _write_arm(
@@ -831,14 +832,14 @@ def test_public_third_party_fitq_allowlist_passes_while_internal_fitq_and_s05_st
         visibility="public",
         hf_repo="random-user/Qwen4-35B-A3B-FITQ-unverified",
     )
-    # 3. Allowlisted FITQ repo combined with ANY internal S05 term MUST STILL be strictly excluded
+    # 3. Allowlisted FITQ repo marked internal visibility MUST STILL be strictly excluded
     _write_arm(
         res,
-        "qwen4-aktor-fitq-" + "q" + "heal",
+        "qwen4-aktor-fitq-internal-draft",
         fmt="fitq",
         macro_kl=0.025,
         effective_bpw=4.00,
-        visibility="public",
+        visibility="internal",
         hf_repo="aktor-lab/Qwen4-35B-A3B-FITQ-4.00bpw",
     )
 
@@ -869,13 +870,13 @@ def test_public_third_party_fitq_allowlist_passes_while_internal_fitq_and_s05_st
     assert by_slug["qwen4-launch80-fitq"]["provider"] == "Launch80"
     assert by_slug["ds41-adrienbrault-fitq-3bpw"]["provider"] == "AdrienBrault"
 
-    # Strict S05 check: even with allow_public_fitq=True, internal R&D terms are ALWAYS forbidden
-    for banned in ("q" + "heal", "d" + "spine", "dual-" + "l" + "dlq", "l" + "dlq", "cal" + "2x", "0%" + "-overlap"):
+    # Strict hygiene check: even with allow_public_fitq=True, internal/private markers are ALWAYS forbidden
+    for banned in ("c001", "c999"):
         with pytest.raises(ValueError, match="Public scrub violation"):
             rc.assert_clean(f"aktor-lab/Qwen4-35B-A3B-FITQ-4.00bpw {banned}", public=True, allow_public_fitq=True)
     # Without allow_public_fitq=True, bare FITQ remains forbidden in assert_clean
     with pytest.raises(ValueError, match="Public scrub violation"):
-        rc.assert_clean("local-fit" + "q-experiment", public=True, allow_public_fitq=False)
+        rc.assert_clean("local-fitq-experiment", public=True, allow_public_fitq=False)
 
 
 # ---------------------------------------------------------------------------
@@ -1056,8 +1057,11 @@ def test_t4_p0_05_fail_fast_duplicate_slug_and_corrupt_json(tmp_path: Path) -> N
         "scoring_mode": "exact_full_vocab",
         "topk_k": 0,
         "trust_tier": "community",
-        "disk_size_gib": 18.0,
-        "effective_bpw": 4.0,
+        "disk_size_gib": 33.75,
+        "gpu_vram_gib": 22.98,
+        "ram_offload_gib": 10.77,
+        "offload_note": "PLE in System RAM",
+        "effective_bpw": 5.63,
         "macro_all_kl": 0.05,
         "fidelity_pct": round(100.0 * math.exp(-0.05), 4),
         "by_domain": by_dom,
@@ -1242,8 +1246,11 @@ def test_t4_p1_06_community_submission_validator_and_verified_rejection(tmp_path
         "corpus_version": "v1.0",
         "corpus_sha256": "b" * 64,
         "kl_mode": "exact_full_vocab",
-        "disk_size_gib": 18.0,
-        "effective_bpw": 4.0,
+        "disk_size_gib": 33.75,
+        "gpu_vram_gib": 22.98,
+        "ram_offload_gib": 10.77,
+        "offload_note": "PLE in System RAM",
+        "effective_bpw": 5.63,
         "macro_all_kl": 0.05,
         "fidelity_pct": round(100.0 * math.exp(-0.05), 2),
         "by_domain": by_dom,
@@ -1310,7 +1317,10 @@ def test_t4_p1_07_scoring_mode_and_partial_domain_ranking_isolation(tmp_path: Pa
         "corpus_version": vs.CORPUS_VERSION,
         "corpus_sha256": "b" * 64,
         "kl_mode": "topk_api_k64",
-        "disk_size_gib": 15.0,
+        "disk_size_gib": 25.0,
+        "gpu_vram_gib": 15.0,
+        "ram_offload_gib": 10.0,
+        "offload_note": "PLE in System RAM",
         "effective_bpw": 3.4,
         "macro_all_kl": 0.010,
         "fidelity_pct": round(100.0 * math.exp(-0.010), 4),
@@ -1390,10 +1400,11 @@ def test_t4_p1_09_p1_10_nested_pack_hashes_single_rev_and_repro_cmds(tmp_path: P
     assert arm["hf_repo"] == "unsloth/Qwen4-35B-A3B-GGUF"
     assert arm["revision"] == "abcdef1234567890abcdef1234567890abcdef12"
     assert "@" not in arm["hf_repo"]
-    assert "@abcdef" not in arm["repro_cmd"].replace("@abcdef1234567890abcdef1234567890abcdef12", "", 1)
-    assert "--out " in arm["repro_cmd"]
-    assert "--from-summary public_receipts/" in arm["repro_cmd"]
-    assert "--slice fast_core" in arm["repro_cmd"]
+    assert not arm.get("repro_cmd")
+    assert "@abcdef" not in arm["seal_receipt_cmd"].replace("@abcdef1234567890abcdef1234567890abcdef12", "", 1)
+    assert "--out " in arm["seal_receipt_cmd"]
+    assert "--from-summary public_receipts/" in arm["seal_receipt_cmd"]
+    assert "--slice fast_core" in arm["seal_receipt_cmd"]
 
     # T2 OpenAI-API repro command contract includes --quant-format, --disk-size-gib, --format openai-api, --teacher-pack, --api-base, --out
     api_cmd = bl._build_repro_cmd(
@@ -1453,7 +1464,7 @@ def test_t4_p1_12_unified_visibility_rejection_summary_only_and_direct_card(tmp_
     sp.write_text(json.dumps(s), encoding="utf-8")
 
     payload = bl.build_leaderboard(
-        results_dir=res, out_dir=tmp_path / "out", public=True, skip_cards=True, assets_src=tmp_path / "none"
+        results_dir=res, out_dir=tmp_path / "out", public=True, skip_cards=True, assets_src=tmp_path / "none", allow_empty=True
     )
     assert payload["arms"] == []
 
@@ -1510,7 +1521,7 @@ def test_t4_p1_15_m18_hardened_scrub_and_png_trailing_bytes() -> None:
 
 
 def test_t4_p1_18_card_path_only_set_when_png_rendered_and_verified(tmp_path: Path) -> None:
-    """P1-18: skip_cards=True must NOT advertise card_path, and stale PNGs are cleaned."""
+    """P1-18: skip_cards=True must NOT advertise unverified/corrupt PNGs as card_path, and cleans them."""
     res = tmp_path / "results"
     _write_arm(res, "qwen4-exlr8-k3", effective_bpw=3.08, v1_fields=True)
     out_dir = tmp_path / "out"
@@ -1682,7 +1693,7 @@ def test_r2_lane_b_and_c_board_cards_provenance_and_guards(tmp_path: Path) -> No
     assert bl.load_community_submission(sub_p, public=True)["family_key"] == "qwen4"
     assert rc.clean_family_display("gemma4", "google/gemma-4-31B-it") == "Gemma-4-31B"
 
-    # C12: conflicting revision pins raise ValueError; empty commit_sha yields is_pinned=False
+    # C12 / P0-8: conflicting revision pins raise ValueError; empty commit_sha rejected by community validator
     rm_k4 = json.loads((k4 / "run_meta.json").read_text(encoding="utf-8"))
     (k4 / "run_meta.json").write_text(json.dumps({**rm_k4, "commit_sha": "a" * 40, "revision": "f" * 40}), encoding="utf-8")
     with pytest.raises(ValueError, match="Conflicting"):
@@ -1690,8 +1701,8 @@ def test_r2_lane_b_and_c_board_cards_provenance_and_guards(tmp_path: Path) -> No
     (k4 / "run_meta.json").write_text(json.dumps(rm_k4), encoding="utf-8")
     sub_unp = tmp_path / "sub_unp.json"
     sub_unp.write_text(json.dumps(reseal(dict(valid_submission(), commit_sha=""))), encoding="utf-8")
-    rec_unp = bl.load_community_submission(sub_unp, public=True)
-    assert rec_unp["is_pinned"] is False and rec_unp["revision"] == ""
+    with pytest.raises(ValueError, match="commit_sha"):
+        bl.load_community_submission(sub_unp, public=True)
 
     # C14/B P0-1, C17/B P1-3, B P1-2, B P2-1: DS4.1 FP8/FP4 teacher, cvar5_method, coverage_note, ple_container/precision
     res_meta = tmp_path / "meta_r2"
@@ -1770,7 +1781,7 @@ def test_r3_c02_c03_c04_b3_hardening(tmp_path: Path) -> None:
     s3 = json.loads((a3 / "scores" / "summary.json").read_text(encoding="utf-8"))
     s3["visibility"] = "private"
     (a3 / "scores" / "summary.json").write_text(json.dumps(s3), encoding="utf-8")
-    b3 = bl.build_leaderboard(r3, tmp_path / "out3", public=True, skip_cards=True, assets_src=tmp_path / "none")
+    b3 = bl.build_leaderboard(r3, tmp_path / "out3", public=True, skip_cards=True, assets_src=tmp_path / "none", allow_empty=True)
     assert len(b3["arms"]) == 0
     with pytest.raises(ValueError, match="private"):
         bl.load_arm_record(a3, public=True)
@@ -2191,3 +2202,85 @@ def test_kindling_recipe_urls_are_schema_v2_only() -> None:
                     assert "/" not in tail, f"Legacy v1 recipe URL in live leaderboard.json: {url}"
                     assert tail in valid_v2_models, f"Unknown v2 recipe slug in live leaderboard.json: {url}"
                 assert not bl._LEGACY_V1_RECIPE_CMD_RE.search(cmd), f"Legacy v1 CLI in live leaderboard.json: {cmd}"
+
+
+def test_ws1_recipes_disclosures_favicon_and_provider_normalization(tmp_path: Path) -> None:
+    """P1-2/3/4/8/10 + P2-1/2: Zero is_alternative upsells, honest disclosures, about.html favicon, normalized providers."""
+    # 1. P1-8: Zero is_alternative Tessera upsells on GGUF / EXL3 / FITQ / LAMQ
+    for fam, fmt, repo in (
+        ("qwen4", "gguf", "unsloth/Qwen4-35B-A3B-GGUF"),
+        ("qwen4", "exl3", "turboderp/Qwen4-35B-A3B-exl3"),
+        ("qwen4", "fitq", "aktor-lab/Qwen4-35B-A3B-FITQ"),
+        ("ds41", "exl3", "vcruz305/DSV4.1-Flash-1214-SAGE-REXL3-2.84bpw"),
+        ("ds41", "gguf", "unsloth/DeepSeek-V4.1-Flash-1214-GGUF"),
+        ("mistral5-nano", "lamq", "LookAtMyQuant/mistral-5-nano-lamq"),
+        ("mistral5-nano", "oxil_fitq", "oxil-engine/NemoChonk-Nano-95B-A7B-OXIL-Q2.5-FITQ-MTP"),
+        ("glm53", "gguf", "unsloth/GLM-5.3-Flash-GGUF"),
+        ("qwen38", "gguf", "unsloth/Qwen3.8-27B-GGUF"),
+    ):
+        recs = bl._build_serving_recipes(
+            {"family_key": fam, "format": fmt, "hf_repo": repo, "arm": f"{fam}-{fmt}", "provider": "Unsloth"}
+        )
+        assert recs and all(not r.get("is_alternative") for r in recs), f"Alternative upsell on {fam}/{fmt}: {recs}"
+
+    # 2. P2-1: about.html favicon points to ./assets/favicon.svg (no 404 kindling-favicon.svg)
+    about_html = bl.build_about_html(public=True)
+    assert "./assets/favicon.svg" in about_html
+    assert "kindling-favicon.svg" not in about_html
+
+    # 3. P2-2: Provider alias normalization
+    assert bl.infer_provider("mistral5-nano-exlr8-dense-k4", "exlr8", explicit="Kindling") == "EXLR8"
+    assert bl.infer_provider("qwen4-exlr8-k4", "exlr8", explicit="Kindling AI") == "EXLR8"
+    assert bl.infer_provider("qwen4-fitq-maya", "fitq", explicit="peasantsmith (Maya)") == "peasantsmith"
+    assert bl.infer_provider("qwen4-fitq-maya", "fitq", explicit="Maya") == "peasantsmith"
+    assert bl.infer_provider("qwen4-gsq", "gguf", explicit="AtomicChat (GSQ-RCO)") == "AtomicChat"
+    assert bl.infer_provider("ds41-sage-rexl3", "exl3", explicit="SAGE REXL3") == "vcruz305"
+    assert bl.infer_provider("ds41-sage-rexl3", "exl3") == "vcruz305"
+    assert bl.infer_provider("qwen4-maya-fitq", "fitq") == "peasantsmith"
+
+    # 4. P1-2/3/4/10: activation_quant, is_qat, dequant_ref_only HTML chips, ds41 FP8/FP4 default precision
+    res = tmp_path / "ws1_res"
+    _write_arm(res, "qwen4-nvidia-nvfp4", family="qwen4", fmt="nvfp4", effective_bpw=4.5, disk_size_gib=21.0, v1_fields=True)
+    _write_arm(res, "gemma4-31b-google-qat-q4-0", family="gemma4-31b", fmt="gguf", effective_bpw=4.5, disk_size_gib=18.0, v1_fields=True)
+    _write_arm(res, "ds41-exlr8-k4", family="ds41", fmt="exlr8", effective_bpw=4.1, disk_size_gib=255.0, v1_fields=True)
+    out = tmp_path / "ws1_out"
+    payload = bl.build_leaderboard(results_dir=res, out_dir=out, public=True, skip_cards=True, assets_src=tmp_path / "none")
+    by_slug = {a["slug"]: a for a in payload["arms"]}
+    assert by_slug["qwen4-nvidia-nvfp4"]["activation_quant"] == "W4A4 (FP4 acts)"
+    assert by_slug["qwen4-nvidia-nvfp4"]["is_qat"] is False
+    assert by_slug["gemma4-31b-google-qat-q4-0"]["activation_quant"] == "W*A16 (BF16 acts)"
+    assert by_slug["gemma4-31b-google-qat-q4-0"]["is_qat"] is True
+    assert not by_slug["qwen4-nvidia-nvfp4"].get("repro_cmd")
+    assert "--from-summary" in by_slug["qwen4-nvidia-nvfp4"]["seal_receipt_cmd"]
+
+    ds_mod = next(m for m in payload["models"] if m["key"] == "ds41")
+    assert ds_mod["teacher_precision"] == "Native FP8/FP4 (BF16 compute)"
+
+    index_html = (out / "index.html").read_text(encoding="utf-8")
+    assert "Eval: dequant_ref_only (weight quant isolated)" in index_html
+    assert "W4A4 (FP4 acts)" in index_html
+    assert "QAT (retrained)" in index_html
+    assert "QAT (retrained - non-comparable to PTQ KL)" in index_html
+    assert "EXLR8 Alternative" not in index_html
+    assert "Seal Precomputed Receipt Command (Does Not Run Inference)" in index_html
+
+    # 5. Live checked-in site/data/leaderboard.json & site/about.html invariants
+    repo_root = Path(__file__).resolve().parents[2]
+    live_lb_path = repo_root / "site" / "data" / "leaderboard.json"
+    if live_lb_path.is_file():
+        live_lb = json.loads(live_lb_path.read_text(encoding="utf-8"))
+        for arm in live_lb.get("arms", []):
+            assert all(not r.get("is_alternative") for r in (arm.get("recipes") or [])), arm["slug"]
+            if "--from-summary" in str(arm.get("seal_receipt_cmd") or arm.get("repro_cmd") or ""):
+                assert not arm.get("repro_cmd"), f"from-summary arm still has repro_cmd: {arm['slug']}"
+                assert arm.get("seal_receipt_cmd"), f"missing seal_receipt_cmd: {arm['slug']}"
+            assert arm["provider"] not in ("Kindling", "Maya", "peasantsmith (Maya)", "AtomicChat (GSQ-RCO)", "SAGE REXL3")
+        ds_live = next(m for m in live_lb["models"] if m["key"] == "ds41")
+        assert ds_live["teacher_precision"] == "Native FP8/FP4 (BF16 compute)"
+        m5_live = next(m for m in live_lb["models"] if m["key"] == "mistral5-nano")
+        assert m5_live["teacher_precision"] == "Native FP8 + MXFP4 (BF16 compute)"
+    live_about = repo_root / "site" / "about.html"
+    if live_about.is_file():
+        about_txt = live_about.read_text(encoding="utf-8")
+        assert "./assets/favicon.svg" in about_txt
+        assert "kindling-favicon.svg" not in about_txt

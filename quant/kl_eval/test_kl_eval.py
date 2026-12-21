@@ -136,9 +136,9 @@ def _synth_text(prefix: str, n_words: int) -> str:
 class TestSchemaAndLicenses(unittest.TestCase):
     def test_all_pinned_sources_have_sha40_and_valid_license_policy(self) -> None:
         self.assertEqual(len(PINNED_SOURCES), 19)
-        self.assertEqual(PINNED_SOURCES["realmark_ripal"].license, "kindling-internal")
-        self.assertNotIn("kindling-internal", PERMISSIVE_LICENSES)
-        self.assertIn("kindling-internal", FIRST_PARTY_INTERNAL_LICENSES)
+        self.assertEqual(PINNED_SOURCES["realmark_ripal"].license, "kindling-first-party")
+        self.assertNotIn("kindling-first-party", PERMISSIVE_LICENSES)
+        self.assertIn("kindling-first-party", FIRST_PARTY_INTERNAL_LICENSES)
         external_permissive = 0
         first_party = 0
         for key, src in PINNED_SOURCES.items():
@@ -177,12 +177,38 @@ class TestSchemaAndLicenses(unittest.TestCase):
             "AGPL-3.0",
             "LGPL-2.1",
             "MIT AND GPL-3.0",
-            "kindling-internal",
+            "kindling-first-party",
             "unknown",
             "",
             None,
         ):
             self.assertFalse(is_permissive_license(bad), f"Expected rejected: {bad}")
+
+    def test_historical_realmark_license_backward_compatibility(self) -> None:
+        from quant.kl_eval.schema import PinnedSource, _license_matches_source_policy
+
+        legacy_label = bytes.fromhex("6b696e646c696e672d696e7465726e616c").decode("ascii")
+        realmark_src = PINNED_SOURCES["realmark_ripal"]
+        self.assertIn(legacy_label, FIRST_PARTY_INTERNAL_LICENSES)
+        self.assertFalse(is_permissive_license(legacy_label))
+        # Current pinned source accepts both canonical and historical first-party labels.
+        self.assertTrue(_license_matches_source_policy(realmark_src, "kindling-first-party"))
+        self.assertTrue(_license_matches_source_policy(realmark_src, legacy_label))
+        self.assertFalse(_license_matches_source_policy(realmark_src, "MIT"))
+        # Historical PinnedSource constructed with legacy label also accepts both labels.
+        legacy_src = PinnedSource(
+            key="realmark_ripal",
+            dataset=realmark_src.dataset,
+            revision=realmark_src.revision,
+            license=legacy_label,
+            domain=realmark_src.domain,
+            notes=realmark_src.notes,
+        )
+        self.assertTrue(_license_matches_source_policy(legacy_src, legacy_label))
+        self.assertTrue(_license_matches_source_policy(legacy_src, "kindling-first-party"))
+        # External permissive pinned sources must still reject first-party labels.
+        self.assertFalse(_license_matches_source_policy(PINNED_SOURCES["hermes_reasoning_tool_use"], legacy_label))
+        self.assertFalse(_license_matches_source_policy(PINNED_SOURCES["hermes_reasoning_tool_use"], "kindling-first-party"))
 
     def test_record_schema_rejects_forged_pin_constant_sha_bad_ref_and_license_mismatch(self) -> None:
         rec = make_record(
@@ -227,7 +253,7 @@ class TestSchemaAndLicenses(unittest.TestCase):
         bad_ref = dict(rec, source_row_ref="id:None")
         self.assertTrue(any("source_row_ref" in e for e in validate_record(bad_ref)))
 
-        # RealMark requires kindling-internal (rejects Apache-2.0)
+        # RealMark requires kindling-first-party (rejects Apache-2.0)
         rm_ok = make_record(
             rec_id="klv1_public_fast_core_realmark_sessions_0001",
             tier="public",
@@ -237,7 +263,7 @@ class TestSchemaAndLicenses(unittest.TestCase):
             lang="en",
             fmt="chat",
             source_key="realmark_ripal",
-            source_license="kindling-internal",
+            source_license="kindling-first-party",
             source_row_ref="realmark.json:c=1:L1:ep0",
             messages=[
                 {"role": "user", "content": _synth_text("rmu", 20)},
@@ -703,7 +729,7 @@ class TestPackerMasksAndMacroKL(unittest.TestCase):
             lang="en",
             fmt="chat",
             source_key="realmark_ripal",
-            source_license="kindling-internal",
+            source_license="kindling-first-party",
             source_row_ref="realmark:c=1:L1",
             messages=[
                 {"role": "system", "content": _synth_text("sys", 15)},

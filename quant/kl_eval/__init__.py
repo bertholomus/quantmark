@@ -1,9 +1,9 @@
 """QuantMark: Kindling KL evaluation suite (QuantMark Light, QuantMark Full, QuantMark Procedural)."""
 
-from .campfire_eval import (
+from .distributed_eval import (
     EVAL_MODE_VERSION,
     GOLD_FORMAT_VERSION,
-    CampfireEvalStore,
+    DistributedEvalStore,
     compute_top1_digest,
     load_and_validate_gold_ref,
     run_demo_e2e,
@@ -87,7 +87,7 @@ __all__ = [
     "SUITE_PILLARS",
     "SUITE_TIERS",
     "TIERS",
-    "CampfireEvalStore",
+    "DistributedEvalStore",
     "compute_top1_digest",
     "export_prompts",
     "generate_procedural_suite",

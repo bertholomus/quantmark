@@ -1,10 +1,10 @@
-"""Unified QuantMark community quant loader adapters (GGUF, EXL3, NVFP4/FP8/AWQ safetensors, Basalt)."""
+"""Unified QuantMark community quant loader adapters (GGUF, EXL3, NVFP4/FP8/AWQ safetensors)."""
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
 
-from .basalt_adapter import BasaltAdapter, detect_basalt_wire_format, detect_wire_format_bytes
+from .wire_format import detect_wire_format, detect_wire_format_bytes
 from .base import (
     EVAL_BACKEND_DEQUANT_REF,
     EVAL_BACKEND_ENGINE_LOGITS,
@@ -42,18 +42,8 @@ def resolve_adapter(
     dequant_fn: Any = None,
 ) -> QuantAdapter:
     """Auto-detect checkpoint wire format and instantiate the matching QuantAdapter."""
-    probe = detect_basalt_wire_format(source, is_hf_repo=is_hf_repo, revision=revision, variant=variant)
+    probe = detect_wire_format(source, is_hf_repo=is_hf_repo, revision=revision, variant=variant)
     wire = probe["wire_format"]
-    if wire == "basalt_mf":
-        return BasaltAdapter(
-            source,
-            is_hf_repo=is_hf_repo,
-            revision=revision,
-            variant=variant,
-            kv_cache_dtype=kv_cache_dtype,
-            engram_dtype=engram_dtype,
-            visibility=visibility,
-        )
     if wire == "gguf":
         if is_hf_repo:
             raise ValueError("GGUFAdapter expects local GGUF file(s); inspect remotely via inspect_quant.py first.")
@@ -93,7 +83,6 @@ def resolve_adapter(
 
 __all__ = [
     "AdapterSpec",
-    "BasaltAdapter",
     "ENGINE_VS_REF_SANITY_MAX_NATS",
     "EVAL_BACKEND_DEQUANT_REF",
     "EVAL_BACKEND_ENGINE_LOGITS",
@@ -109,7 +98,7 @@ __all__ = [
     "dequant_block_fp8",
     "dequant_nvfp4",
     "dequantize_gguf_tensor",
-    "detect_basalt_wire_format",
+    "detect_wire_format",
     "detect_wire_format_bytes",
     "exl3_runtime_available",
     "needs_engine_fallback",

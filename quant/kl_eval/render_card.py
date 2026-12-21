@@ -372,12 +372,12 @@ def is_private_arm(
     extra_exclude: re.Pattern[str] | str | tuple[str, ...] | list[str] | None = None,
     hf_repo: str = "",
 ) -> bool:
-    """Gate public inclusion on `run_meta.visibility` while enforcing hard S05 internal R&D bans.
+    """Gate public inclusion on `run_meta.visibility` while enforcing hard internal R&D bans.
 
     Community providers (Unsloth, AtomicChat, ISTA GSQ-RCO, Bartowski, NVFP4, EXL3,
-    Basalt, Strata, DwarfStar, EXLR8) pass when `visibility` is not private/hidden/internal. Public
+    DwarfStar, EXLR8) pass when `visibility` is not private/hidden/internal. Public
     third-party HuggingFace FITQ/FITQ2/FTQ repos pass ONLY when `hf_repo` matches the verified
-    third-party allowlist (`is_allowed_public_fitq_repo`). Internal unpublished R&D terms (S05) and
+    third-party allowlist (`is_allowed_public_fitq_repo`). Internal unpublished R&D terms and
     any local/unreleased FITQ experiments are always excluded regardless of `visibility`.
     """
     vis = str(visibility).strip().lower() if visibility is not None else ""
@@ -770,6 +770,13 @@ def _parse_teacher_short(meta: dict[str, Any]) -> str | None:
             repo = tid
     if not repo:
         return None
+    if not src_dtype:
+        fam_hint = str(meta.get("family") or "").strip().lower()
+        repo_l = repo.lower()
+        if fam_hint == "ds41" or "deepseek-v4.1-flash" in repo_l:
+            src_dtype = "FP8/FP4"
+        elif fam_hint == "mistral5-nano" or "nemochonk-nano" in repo_l:
+            src_dtype = "FP8/MXFP4"
     short = repo.split("/")[-1]
     parts = [safe_text(short)]
     if src_dtype and comp_dtype and src_dtype != comp_dtype:
@@ -3055,6 +3062,8 @@ def main() -> None:
         return
 
     if args.all:
+        if not args.results_dir.is_dir():
+            raise SystemExit(f"ERROR: Results directory does not exist: {args.results_dir}")
         arm_dirs = discover_arm_dirs(args.results_dir)
         out_dir = args.out_dir or (args.results_dir / "hub-leaderboard" / "cards")
         jobs: list[dict[str, Any]] = []

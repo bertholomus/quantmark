@@ -3,7 +3,7 @@
 
 Reads ONLY file headers via local seeks or HuggingFace HTTP Range requests (zero full-model
 downloads, zero GPU usage) across GGUF (single & multi-shard), Safetensors (BF16/FP8/NVFP4/AWQ),
-EXL3, EXLR8, Basalt, and Strata checkpoints.
+EXL3, and EXLR8 checkpoints.
 
 Outputs:
   - Exact disk bytes, active_weight_bytes, total_params, effective_bpw, routed_bpw
@@ -637,7 +637,7 @@ def inspect_gguf_stream(
 
 
 # ---------------------------------------------------------------------------
-# Safetensors Header Parser (BF16 / FP8 / NVFP4 / AWQ / EXL3 / EXLR8 / Basalt)
+# Safetensors Header Parser (BF16 / FP8 / NVFP4 / AWQ / EXL3 / EXLR8)
 # ---------------------------------------------------------------------------
 
 def parse_safetensors_header_dict(
@@ -809,7 +809,7 @@ def parse_safetensors_header_dict(
             primary_shape = w_shape
             primary_name = f"{base}.weight"
 
-        # Case 4: Standalone tensor (e.g., bias, norm, EXLR8 packed slab, Basalt custom tensor)
+        # Case 4: Standalone tensor (e.g., bias, norm, EXLR8 packed slab, custom container tensor)
         else:
             # Pick largest member by byte size as primary
             members_sorted = sorted(
@@ -856,198 +856,6 @@ def inspect_safetensors_header_remote(url: str, *, source_file: str = "") -> tup
     raw_hdr = _http_get_bytes(url, byte_range=(8, 8 + hdr_len - 1))
     hdr = json.loads(raw_hdr.decode("utf-8"))
     return parse_safetensors_header_dict(hdr, source_file=source_file)
-
-
-# ---------------------------------------------------------------------------
-# Basalt (`BASALTMF` v2/v3) & Strata (`STRATA`) Container Parsers
-# ---------------------------------------------------------------------------
-
-def parse_basalt_toc_bytes(head: bytes) -> tuple[int, list[dict[str, Any]]]:
-    """Parse a `BASALTMF` v2/v3 archive table of contents (64B header + 128B entries)."""
-    if len(head) < 64 or head[:8] != b"BASALTMF":
-        raise ValueError(f"Not a BASALTMF container (magic={head[:8]!r})")
-    ver, n_entries = struct.unpack_from("<II", head, 8)
-    needed = 64 + int(n_entries) * 128
-    if len(head) < needed:
-        raise _NeedMoreBytes(needed)
-    entries: list[dict[str, Any]] = []
-    off = 64
-    for _ in range(int(n_entries)):
-        chunk = head[off : off + 128]
-        name = chunk[:64].split(b"\x00", 1)[0].decode("utf-8", errors="replace")
-        e_off, e_sz, h_lo, h_hi = struct.unpack_from("<4Q", chunk, 64)
-        entries.append({"name": name, "offset": int(e_off), "size": int(e_sz), "hash_lo": int(h_lo), "hash_hi": int(h_hi)})
-        off += 128
-    return int(ver), entries
-
-
-def parse_basalt_experts_layout(text: str, *, source_file: str = "") -> list[TensorInfo]:
-    """Parse Basalt `experts.layout` ASCII table into per-layer routed expert `TensorInfo` entries."""
-    n_expert = 0
-    tensors: list[TensorInfo] = []
-    m_hdr = re.search(r"n_expert\s+(\d+)", text)
-    if m_hdr:
-        n_expert = int(m_hdr.group(1))
-    for line in text.splitlines():
-        s = line.strip()
-        if not s or s.startswith("#"):
-            continue
-        parts = s.split()
-        if len(parts) < 5:
-            continue
-        try:
-            lidx = int(parts[0])
-            gu_tid = int(parts[1])
-            d_tid = int(parts[2])
-            _off = int(parts[3])
-            blob_bytes = int(parts[4])
-        except ValueError:
-            continue
-        gu_name, gu_blk, gu_tsz = GGML_TYPES.get(gu_tid, (f"GGML_{gu_tid}", 1, 2))
-        d_name, d_blk, d_tsz = GGML_TYPES.get(d_tid, (f"GGML_{d_tid}", 1, 2))
-        gu_bpw = 8.0 * gu_tsz / gu_blk
-        d_bpw = 8.0 * d_tsz / d_blk
-        # Routed MoE expert has 3 projections: gate + up (2/3 of params at gu_bpw) and down (1/3 at d_bpw)
-        avg_bpw = (2.0 * gu_bpw + d_bpw) / 3.0
-        layer_bytes = blob_bytes * max(1, n_expert)
-        est_params = int(round(8.0 * layer_bytes / avg_bpw)) if avg_bpw > 0 else 0
-        dt_label = gu_name if gu_name == d_name else f"{gu_name}/{d_name}"
-        tensors.append(
-            TensorInfo(
-                name=f"blk.{lidx}.ffn_experts.basalt",
-                shape=(max(1, n_expert),),
-                dtype=dt_label,
-                nbytes=int(layer_bytes),
-                params=int(est_params),
-                effective_bpw=float(avg_bpw),
-                module="routed_experts",
-                layer=lidx,
-                source_file=source_file,
-                raw_dtypes=(gu_name, d_name),
-            )
-        )
-    return tensors
-
-
-def parse_basalt_dense_index(text: str, *, source_file: str = "") -> list[TensorInfo]:
-    """Parse Basalt `dense.index` v3 ASCII table into dense/attention/router/head `TensorInfo` entries."""
-    tensors: list[TensorInfo] = []
-    for line in text.splitlines():
-        s = line.strip()
-        if not s or s.startswith("#"):
-            continue
-        parts = s.split()
-        if len(parts) < 12:
-            continue
-        name = parts[0]
-        try:
-            dense_bytes = int(parts[4])
-            dim0 = int(parts[7])
-            dim1 = int(parts[8])
-            ggml_tid = int(parts[9])
-        except ValueError:
-            continue
-        params = dim0 * dim1 if dim1 > 0 else dim0
-        if params <= 0:
-            continue
-        if dense_bytes > 0:
-            nbytes = dense_bytes
-            eff_bpw = 8.0 * nbytes / params
-            dtype = "F32" if eff_bpw >= 30.0 else ("BF16" if eff_bpw >= 15.0 else "INT8")
-        else:
-            tname, blk, tsz = GGML_TYPES.get(ggml_tid, (f"GGML_{ggml_tid}", 1, 2))
-            dtype = tname
-            if blk > 1:
-                nbytes = ((params + blk - 1) // blk) * tsz
-            else:
-                nbytes = params * tsz
-            eff_bpw = 8.0 * nbytes / params
-        shape = (dim0, dim1) if dim1 > 0 else (dim0,)
-        tensors.append(
-            TensorInfo(
-                name=name,
-                shape=shape,
-                dtype=dtype,
-                nbytes=int(nbytes),
-                params=int(params),
-                effective_bpw=float(eff_bpw),
-                module=classify_tensor_module(name),
-                layer=extract_layer_index(name),
-                source_file=source_file,
-                raw_dtypes=(dtype,),
-            )
-        )
-    return tensors
-
-
-def _inspect_basalt_with_reader(
-    read_range: Any, *, file_size: int, source_file: str = ""
-) -> tuple[dict[str, Any], list[TensorInfo]]:
-    head = read_range(0, min(file_size - 1, 16383))
-    try:
-        ver, entries = parse_basalt_toc_bytes(head)
-    except _NeedMoreBytes as need:
-        if need.min_needed > file_size:
-            raise ValueError(f"Truncated BASALTMF table of contents: need {need.min_needed}B, file is {file_size}B") from need
-        head = read_range(0, min(file_size - 1, need.min_needed - 1))
-        ver, entries = parse_basalt_toc_bytes(head)
-    by_name = {e["name"]: e for e in entries}
-    tensors: list[TensorInfo] = []
-    meta: dict[str, Any] = {
-        "container": "BASALTMF",
-        "basalt_version": ver,
-        "entries": {e["name"]: e["size"] for e in entries},
-    }
-
-    # 1. Dense tensor index (`dense.index`, plain ASCII table covering embeddings, head, attention, routers, norms, shared)
-    if "dense.index" in by_name and 0 < by_name["dense.index"]["size"] <= 8 * 1024 * 1024:
-        di = by_name["dense.index"]
-        di_txt = read_range(di["offset"], di["offset"] + di["size"] - 1).decode("utf-8", errors="replace")
-        tensors.extend(parse_basalt_dense_index(di_txt, source_file=f"{source_file}:dense.index"))
-
-    # 2. Per-layer routed expert layout
-    if "experts.layout" in by_name and 0 < by_name["experts.layout"]["size"] <= 2 * 1024 * 1024:
-        el = by_name["experts.layout"]
-        el_txt = read_range(el["offset"], el["offset"] + el["size"] - 1).decode("utf-8", errors="replace")
-        tensors.extend(parse_basalt_experts_layout(el_txt, source_file=f"{source_file}:experts.layout"))
-
-    # 3. Embedded Engram slab (e.g. DS4.1 Basalt quantized engram)
-    if "engram" in by_name and by_name["engram"]["size"] > 0:
-        eg_sz = int(by_name["engram"]["size"])
-        tensors.append(
-            TensorInfo(
-                name="engram.basalt_slab",
-                shape=(eg_sz,),
-                dtype="BASALT_ENGRAM",
-                nbytes=eg_sz,
-                params=0,
-                effective_bpw=0.0,
-                module="engram_or_ple",
-                layer=None,
-                source_file=f"{source_file}:engram",
-                raw_dtypes=("BASALT_ENGRAM",),
-            )
-        )
-    return meta, tensors
-
-
-def inspect_basalt_local(path: Path, *, file_size: int, source_file: str = "") -> tuple[dict[str, Any], list[TensorInfo]]:
-    """Inspect a local `.basalt` (`BASALTMF`) file via range reads."""
-    def _read_local(start: int, end: int) -> bytes:
-        with path.open("rb") as f:
-            f.seek(start)
-            return f.read(max(0, end - start + 1))
-
-    return _inspect_basalt_with_reader(_read_local, file_size=file_size, source_file=source_file)
-
-
-def inspect_basalt_remote(url: str, *, file_size: int, source_file: str = "") -> tuple[dict[str, Any], list[TensorInfo]]:
-    """Inspect a remote `.basalt` (`BASALTMF`) file via HTTP Range requests ONLY."""
-    return _inspect_basalt_with_reader(
-        lambda start, end: _http_get_bytes(url, byte_range=(start, end)),
-        file_size=file_size,
-        source_file=source_file,
-    )
 
 
 def _flatten_manifest_bits(obj: Any) -> list[float]:
@@ -1207,10 +1015,6 @@ def detect_quant_format(
 
     if any(f.endswith(".gguf") for f in low_files):
         return "gguf"
-    if "basalt" in low_name or any("basalt" in f for f in low_files):
-        return "basalt"
-    if "strata" in low_name or any("strata" in f for f in low_files):
-        return "strata"
     if "exlr8" in low_name or any("exlr8" in f for f in low_files):
         return "exlr8"
     if any(dt.startswith("EXL3") for dt in dtypes) or "exl3" in low_name or "exl3_config.json" in configs:
@@ -1490,7 +1294,7 @@ def local_files(path):
     return {str(f.relative_to(path)): {"path": str(f.relative_to(path)), "full": f,
                                       "size": f.stat().st_size}
             for f in sorted(path.rglob("*"))
-            if f.suffix.lower() in (".gguf", ".safetensors", ".json", ".bin", ".basalt", ".strata") and f.is_file()}
+            if f.suffix.lower() in (".gguf", ".safetensors", ".json", ".bin") and f.is_file()}
 
 
 def read_st_header(entry):
@@ -1842,39 +1646,24 @@ def _inspect(files, target, revision, variant, total_params, workers=8):
     if manifests:
         return _exlr8_report(files, manifests, variant, target, revision, total_params)
     gg = group_gguf_variants(list(files.values()))
-    special = [p for p in files if p.endswith((".basalt", ".strata"))]
-    if not special and not gg:
+    if not gg:
         configs = {p: read_json_entry(files[p]) for p in ("config.json", "quantize_config.json",
                    "quantization_config.json", "exl3_config.json") if p in files}
         raw, owners = select_safetensors(files, variant, workers)
         return st_report(files, raw, owners, target, revision, configs, total_params)
-    if special:
-        p = one_variant(special, variant)
-        e = files[p]
-        if p.endswith(".basalt"):
-            if "full" in e:
-                meta, tensors = inspect_basalt_local(e["full"], file_size=e["size"], source_file=p)
-            else:
-                meta, tensors = inspect_basalt_remote(e["url"], file_size=e["size"], source_file=p)
-        else:
-            sz = e["size"]
-            meta = {"container": "STRATA", "container_bytes": sz}
-            tensors = [TensorInfo(p, (sz,), "STRATA_PACKED", sz, 0, 0., "other", None, p)]
-        entries = [e]
-    else:
-        entries = select_gguf(list(files.values()), variant)
-        def inspect(entry):
-            def prefix(n):
-                if "full" in entry:
-                    with entry["full"].open("rb") as f:
-                        return f.read(n)
-                return _http_get_bytes(entry["url"], byte_range=(0, n - 1))
-            return inspect_gguf_stream(prefix, file_size=entry["size"], source_file=entry["path"])
-        with cf.ThreadPoolExecutor(max_workers=max(1, min(workers, len(entries)))) as pool:
-            parts = list(pool.map(inspect, entries))
-        check_gguf_parts(parts)
-        meta = parts[0][0]
-        tensors = [t for _, part in parts for t in part]
+    entries = select_gguf(list(files.values()), variant)
+    def inspect(entry):
+        def prefix(n):
+            if "full" in entry:
+                with entry["full"].open("rb") as f:
+                    return f.read(n)
+            return _http_get_bytes(entry["url"], byte_range=(0, n - 1))
+        return inspect_gguf_stream(prefix, file_size=entry["size"], source_file=entry["path"])
+    with cf.ThreadPoolExecutor(max_workers=max(1, min(workers, len(entries)))) as pool:
+        parts = list(pool.map(inspect, entries))
+    check_gguf_parts(parts)
+    meta = parts[0][0]
+    tensors = [t for _, part in parts for t in part]
     paths = [e["path"] for e in entries]
     return build_autopsy_report(
         target=target, revision=revision, format_name=detect_quant_format(target, paths, tensors, {}),

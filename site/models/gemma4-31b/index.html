@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Best Gemma-4-31B Quants (KL Benchmark) | QuantMark</title>
+  <meta name="description" content="Compare 20 verified Gemma-4-31B quantizations on exact full-vocabulary KL divergence against google/gemma-4-31B-it. Top fidelity: Gemma-4-31B-Dense ggml-org (Q8_0) at 99.82% (exact KL 0.0018). GPU VRAM range: 7.9 to 30.4 GiB across GGUF.">
+  <meta name="theme-color" content="#FF6B1A">
+  <link rel="canonical" href="https://kindlingai.github.io/quantmark/models/gemma4-31b/">
+  <link rel="alternate" type="application/json" title="Gemma-4-31B QuantMark JSON API" href="https://kindlingai.github.io/quantmark/api/v1/models/gemma4-31b.json">
+  <link rel="alternate" type="text/plain" title="QuantMark LLMs Guide" href="https://kindlingai.github.io/quantmark/llms.txt">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Kindling AI QuantMark">
+  <meta property="og:url" content="https://kindlingai.github.io/quantmark/models/gemma4-31b/">
+  <meta property="og:title" content="Best Gemma-4-31B Quants (KL Benchmark) | QuantMark">
+  <meta property="og:description" content="Compare 20 verified Gemma-4-31B quantizations on exact full-vocabulary KL divergence against google/gemma-4-31B-it. Top fidelity: Gemma-4-31B-Dense ggml-org (Q8_0) at 99.82% (exact KL 0.0018). GPU VRAM range: 7.9 to 30.4 GiB across GGUF.">
+  <meta property="og:image" content="https://kindlingai.github.io/quantmark/assets/og-quantmark.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Best Gemma-4-31B Quants (KL Benchmark) | QuantMark">
+  <meta name="twitter:description" content="Compare 20 verified Gemma-4-31B quantizations on exact full-vocabulary KL divergence against google/gemma-4-31B-it. Top fidelity: Gemma-4-31B-Dense ggml-org (Q8_0) at 99.82% (exact KL 0.0018). GPU VRAM range: 7.9 to 30.4 GiB across GGUF.">
+  <meta name="twitter:image" content="https://kindlingai.github.io/quantmark/assets/og-quantmark.png">
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<!-- Analytics Tracking Code -->
+<script>
+(function(w,d,s,u,t){w['AnalyticsObject']=t;w[t]=w[t]||function(){
+(w[t].q=w[t].q||[]).push(arguments)};w[t].l=1*new Date();
+var f=d.getElementsByTagName(s)[0],j=d.createElement(s);
+j.async=1;j.src=u;f.parentNode.insertBefore(j,f);
+})(window,document,'script','https://analytics.adaptdigitalsolutions.com/tracker.js','ac');
+ac('init', 'AC-AFC80809');
+ac('trackPageview');
+</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"Dataset","name":"Best Gemma-4-31B Quants - QuantMark KL Benchmark","description":"Compare 20 verified Gemma-4-31B quantizations on exact full-vocabulary KL divergence against google/gemma-4-31B-it. Top fidelity: Gemma-4-31B-Dense ggml-org (Q8_0) at 99.82% (exact KL 0.0018). GPU VRAM range: 7.9 to 30.4 GiB across GGUF.","url":"https://kindlingai.github.io/quantmark/models/gemma4-31b/","dateModified":"2026-12-21T01:57:01Z","license":"https://www.apache.org/licenses/LICENSE-2.0","isAccessibleForFree":true,"creator":{"@type":"Organization","name":"Kindling AI","url":"https://github.com/kindlingai"},"isPartOf":{"@type":"Dataset","name":"QuantMark LLM Quantization Benchmark","url":"https://kindlingai.github.io/quantmark/"},"keywords":["Gemma-4-31B","google/gemma-4-31B-it","LLM quantization","KL divergence","GGUF"],"variableMeasured":["Macro KL Divergence","Fidelity (%)","GPU VRAM (GiB)","RAM Offload (GiB)","Total Footprint (GiB)","Effective BPW","Benchmax Status"],"distribution":[{"@type":"DataDownload","name":"Gemma-4-31B QuantMark JSON API","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/gemma4-31b.json"},{"@type":"DataDownload","name":"QuantMark Best Quants API v1","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/best.json"}]}</script>
+  <style>
+    :root {
+      --ink: #16130F;
+      --canvas: #13100D;
+      --surface-1: #181410;
+      --surface-2: #1E1914;
+      --paper: #F2EDE4;
+      --muted: #A39A8C;
+      --dim: #7D7468;
+      --ember: #FF6B1A;
+      --amber: #FFC24A;
+      --white-hot: #FFF6E3;
+      --good: #6EE7A0;
+      --good-bg: rgba(110, 231, 160, 0.13);
+      --warn: #FFC24A;
+      --warn-bg: rgba(255, 194, 74, 0.14);
+      --bad: #EF6A50;
+      --bad-bg: rgba(239, 106, 80, 0.16);
+      --line: rgba(242, 237, 228, 0.10);
+      --line-strong: rgba(242, 237, 228, 0.18);
+      --font-display: "Space Grotesk", ui-sans-serif, system-ui, -apple-system, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background:
+        radial-gradient(900px 420px at 85% -6%, rgba(255, 107, 26, 0.11), transparent 60%),
+        var(--canvas);
+      color: var(--paper);
+      font-family: var(--font-display);
+      font-size: 15px;
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+    a { color: var(--amber); text-decoration: none; }
+    a:hover { color: var(--white-hot); text-decoration: underline; }
+    code, .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    .wrap { max-width: 1200px; margin: 0 auto; padding: 0 20px; }
+    .priv-banner { background: #3b1708; color: var(--amber); font-size: 13px; padding: 8px 0; border-bottom: 1px solid var(--ember); }
+    .site-header { position: sticky; top: 0; z-index: 20; background: rgba(19, 16, 13, 0.92); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+    .header-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; flex-wrap: wrap; padding: 8px 0; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--white-hot); font-weight: 700; text-decoration: none; }
+    .brand-sep { width: 1px; height: 20px; background: var(--line-strong); }
+    .nav { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 14px; }
+    .nav a { color: var(--muted); }
+    .nav a:hover { color: var(--white-hot); }
+    .hero { padding: 28px 0 20px; }
+    .kicker { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ember); font-weight: 600; margin-bottom: 8px; }
+    h1 { margin: 0 0 10px; font-size: clamp(26px, 4vw, 38px); line-height: 1.15; color: var(--white-hot); }
+    .lede { margin: 0 0 16px; color: var(--muted); max-width: 78ch; }
+    .cta-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 16px 0 14px; }
+    .btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 9px; font-weight: 600; font-size: 14px; border: 1px solid var(--line-strong); background: var(--surface-2); color: var(--paper); text-decoration: none; }
+    .btn:hover { border-color: var(--amber); color: var(--white-hot); text-decoration: none; }
+    .btn-primary { background: var(--ember); border-color: var(--ember); color: var(--ink); }
+    .btn-primary:hover { background: var(--amber); border-color: var(--amber); color: var(--ink); }
+    .cli-box { display: inline-block; max-width: 100%; overflow-wrap: anywhere; background: var(--surface-1); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font-size: 12.5px; color: var(--paper); }
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 18px 0; }
+    .stat { background: var(--surface-1); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+    .stat-k { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    .stat-v { font-size: 18px; font-weight: 700; color: var(--white-hot); margin-top: 3px; }
+    .stat-sub { font-size: 12px; color: var(--dim); margin-top: 2px; }
+    .panel { background: var(--surface-1); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin: 18px 0; }
+    .panel h2 { margin: 0 0 6px; font-size: 18px; color: var(--white-hot); }
+    .sub { margin: 0 0 14px; font-size: 13.5px; color: var(--muted); }
+    .table-wrap { width: 100%; overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); padding: 9px 10px; border-bottom: 1px solid var(--line-strong); white-space: nowrap; }
+    td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    tr:hover td { background: rgba(255, 107, 26, 0.06); }
+    .dim { color: var(--muted); font-size: 12px; }
+    .good { color: var(--good); font-weight: 600; }
+    .slug-sub { font-size: 11.5px; color: var(--dim); margin-top: 2px; }
+    .badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 5px; vertical-align: middle; }
+    .badge.fmt { background: var(--surface-2); border: 1px solid var(--line-strong); color: var(--paper); }
+    .badge.frontier { background: rgba(255, 107, 26, 0.16); color: var(--amber); border: 1px solid rgba(255, 107, 26, 0.4); }
+    .badge.frontier-total { background: rgba(110, 231, 160, 0.14); color: var(--good); border: 1px solid rgba(110, 231, 160, 0.38); }
+    .badge.exact { background: rgba(110, 231, 160, 0.12); color: var(--good); border: 1px solid rgba(110, 231, 160, 0.30); white-space: nowrap; }
+    .badge.comm { background: var(--warn-bg); color: var(--warn); white-space: nowrap; }
+    .table-footnote { margin: 12px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+    .badge.bm-ok { background: var(--good-bg); color: var(--good); }
+    .badge.bm-warn { background: var(--warn-bg); color: var(--warn); }
+    .badge.bm-bad { background: var(--bad-bg); color: var(--bad); }
+    .pills-cell { min-width: 190px; }
+    .uc-pill { display: inline-block; font-family: var(--font-mono); font-size: 11px; padding: 1px 5px; border-radius: 4px; margin: 1px 2px 1px 0; }
+    .pill-good { background: var(--good-bg); color: var(--good); }
+    .pill-warn { background: var(--warn-bg); color: var(--warn); }
+    .pill-bad { background: var(--bad-bg); color: var(--bad); }
+    .models-nav { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .model-link { padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); color: var(--paper); font-size: 13px; }
+    .model-link.current { border-color: var(--ember); color: var(--white-hot); background: rgba(255, 107, 26, 0.15); }
+    .site-footer { margin-top: 32px; padding: 20px 0 32px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+    .footer-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .footer-links { display: flex; gap: 14px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  
+  <header class="site-header">
+    <div class="wrap header-row">
+      <a class="brand" href="../../">
+        <img src="../../assets/kindling-lockup-on-dark.svg" alt="Kindling AI" height="26">
+        <span class="brand-sep"></span>
+        <span>QuantMark</span>
+      </a>
+      <nav class="nav" aria-label="Primary">
+        <a href="../../?model=gemma4-31b">Interactive Chart</a>
+        <a href="../../">All Models</a>
+        <a href="../../about.html">About</a>
+        <a href="../../llms.txt">llms.txt</a>
+        <a href="../../api/v1/models/gemma4-31b.json">Model JSON</a>
+        <a href="https://github.com/kindlingai/quantmark" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <div class="kicker">QuantMark KL Benchmark · Model Quantization Guide</div>
+      <h1>Best Gemma-4-31B Quants</h1>
+      <p class="lede">Scored token-for-token against Native BF16 google/gemma-4-31B-it teacher logits across full_release (1,157,203 scored tokens: ~418K 10-domain full_standard Macro KL + ~737K separate long_32k) and fast_core (147,538 scored tokens, 10-domain prefix of full_standard). Lower Macro KL (higher Fidelity %) means closer teacher agreement.</p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="../../?model=gemma4-31b">Open Interactive Chart</a>
+        <a class="btn" href="../../api/v1/models/gemma4-31b.json">Model JSON API</a>
+        <a class="btn" href="../../llms.txt">Agent Guide (llms.txt)</a>
+      </div>
+      <div class="cli-box mono">quantmark best --model gemma4-31b --vram 8 --json</div>
+
+      <div class="stats-grid">
+        <div class="stat">
+          <div class="stat-k">Base Teacher</div>
+          <div class="stat-v" style="font-size:14px;"><a href="https://huggingface.co/google/gemma-4-31B-it" target="_blank" rel="noopener noreferrer"><code>google/gemma-4-31B-it</code></a></div>
+          <div class="stat-sub">Native BF16</div>
+        </div>
+        <div class="stat">
+          <div class="stat-k">Active Quants</div>
+          <div class="stat-v mono">20</div>
+          <div class="stat-sub">GGUF</div>
+        </div>
+        <div class="stat">
+          <div class="stat-k">Top Fidelity</div>
+          <div class="stat-v mono good">99.82%</div>
+          <div class="stat-sub">Gemma-4-31B-Dense ggml-org (Q8_0)</div>
+        </div>
+        <div class="stat">
+          <div class="stat-k">Architecture</div>
+          <div class="stat-v" style="font-size:14px;">31B dense transformer</div>
+          <div class="stat-sub">VRAM 7.9-30.4 GiB</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="vram-tiers-h">
+      <h2 id="vram-tiers-h">Best Gemma-4-31B Quants by GPU VRAM Tier</h2>
+      <p class="sub">Highest teacher fidelity (lowest exact full-vocabulary Macro KL) fitting each GPU VRAM cap. Quarantined arms are excluded.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>VRAM Budget</th><th>Best Quant</th><th>Provider</th><th>Fidelity</th><th>Macro KL</th><th>GPU VRAM</th><th>Total</th><th>BPW</th><th>Weights</th></tr>
+          </thead>
+          <tbody>
+            <tr><td class="mono">&lt;=8GB</td><td><strong>Gemma-4-31B-Dense Unsloth (UD-IQ2_XXS)</strong> <span class="badge fmt">GGUF</span></td><td>Unsloth</td><td class="mono good">42.84%</td><td class="mono">0.8477</td><td class="mono">7.9 GiB</td><td class="mono">7.9 GiB</td><td class="mono">2.22</td><td><a href="https://huggingface.co/unsloth/gemma-4-31B-it-GGUF/blob/c1ac76e99d5513b141e8adde7288b85c3f9c32ec/gemma-4-31B-it-UD-IQ2_XXS.gguf" target="_blank" rel="noopener noreferrer">HF &#8599;</a></td></tr>
+<tr><td class="mono">&lt;=12GB</td><td><strong>Gemma-4-31B-Dense Unsloth (UD-IQ3_XXS)</strong> <span class="badge fmt">GGUF</span></td><td>Unsloth</td><td class="mono good">81.25%</td><td class="mono">0.2077</td><td class="mono">11.0 GiB</td><td class="mono">11.0 GiB</td><td class="mono">3.08</td><td><a href="https://huggingface.co/unsloth/gemma-4-31B-it-GGUF/blob/c1ac76e99d5513b141e8adde7288b85c3f9c32ec/gemma-4-31B-it-UD-IQ3_XXS.gguf" target="_blank" rel="noopener noreferrer">HF &#8599;</a></td></tr>
+<tr><td class="mono">&lt;=16GB</td><td><strong>Gemma-4-31B-Dense Bartowski (IQ4_XS)</strong> <span class="badge fmt">GGUF</span></td><td>Bartowski</td><td class="mono good">96.09%</td><td class="mono">0.0398</td><td class="mono">16.0 GiB</td><td class="mono">16.0 GiB</td><td class="mono">4.47</td><td><a href="https://huggingface.co/bartowski/google_gemma-4-31B-it-GGUF/blob/619aca7589c72be65dd968de8602ad23d68b5c14/google_gemma-4-31B-it-IQ4_XS.gguf" target="_blank" rel="noopener noreferrer">HF &#8599;</a></td></tr>
+<tr><td class="mono">&lt;=24GB</td><td><strong>Gemma-4-31B-Dense Bartowski (Q4_K_M)</strong> <span class="badge fmt">GGUF</span></td><td>Bartowski</td><td class="mono good">97.69%</td><td class="mono">0.0233</td><td class="mono">18.2 GiB</td><td class="mono">18.2 GiB</td><td class="mono">5.10</td><td><a href="https://huggingface.co/bartowski/google_gemma-4-31B-it-GGUF/blob/619aca7589c72be65dd968de8602ad23d68b5c14/google_gemma-4-31B-it-Q4_K_M.gguf" target="_blank" rel="noopener noreferrer">HF &#8599;</a></td></tr>
+<tr><td class="mono">&lt;=32GB</td><td><strong>Gemma-4-31B-Dense ggml-org (Q8_0)</strong> <span class="badge fmt">GGUF</span></td><td>ggml-org</td><td class="mono good">99.82%</td><td class="mono">0.0018</td><td class="mono">30.4 GiB</td><td class="mono">30.4 GiB</td><td class="mono">8.50</td><td><a href="https://huggingface.co/ggml-org/gemma-4-31B-it-GGUF/blob/f39d380138390ea246513ff0f087352f3cfc3a1b/gemma-4-31B-it-Q8_0.gguf" target="_blank" rel="noopener noreferrer">HF &#8599;</a></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    
+
+    <section class="panel" aria-labelledby="all-arms-h">
+      <h2 id="all-arms-h">All Gemma-4-31B Quants Compared (20 Active)</h2>
+      <p class="sub">All 20 active arms are verified exact full-vocabulary KL evaluations (lower Macro KL is closer to the unmodified native teacher). Click <a href="../../?model=gemma4-31b">Open Interactive Chart</a> for Pareto zoom, 10-domain breakdowns, and side-by-side comparisons.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Quant</th>
+              <th>Provider</th>
+              <th>Method</th>
+              <th>Fidelity / KL</th>
+              <th>GPU VRAM</th>
+              <th>Total Footprint</th>
+              <th>BPW</th>
+              <th>Benchmax</th>
+              <th>Use Cases</th>
+              <th>Hugging Face</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td class="mono dim">1</td><td><strong>Gemma-4-31B-Dense ggml-org (Q8_0)</strong> <span class="badge fmt">GGUF</span> <span class="badge frontier">&#9670; VRAM Frontier</span> <span class="badge frontier-total">&#9670; Total Frontier</span><div class="slug-sub mono">gemma4-31b-ggml-q8-0</div></td><td>ggml-org</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>99.82%</strong><div class="dim">KL 0.0018</div></td><td class="mono">30.4 GiB</td><td class="mono">30.4 GiB</td><td class="mono">8.50</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-good">CODE 99.9%</span> <span class="uc-pill pill-good">AGENT 99.7%</span> <span class="uc-pill pill-good">LONG 99.8%</span> <span class="uc-pill pill-good">REASON 100.0%</span> <span class="uc-pill pill-good">PROSE 99.8%</span></td><td><a href="https://huggingface.co/ggml-org/gemma-4-31B-it-GGUF/blob/f39d380138390ea246513ff0f087352f3cfc3a1b/gemma-4-31B-it-Q8_0.gguf" target="_blank" rel="noopener noreferrer">ggml-org/gemma-4-31B-it-GGUF &#8599;</a></td></tr><tr><td class="mono dim">2</td><td><strong>Gemma-4-31B-Dense Unsloth (Q8_0)</strong> <span class="badge fmt">GGUF</span> <span class="badge frontier">&#9670; VRAM Frontier</span> <span class="badge frontier-total">&#9670; Total Frontier</span><div class="slug-sub mono">gemma4-31b-unsloth-q8-0</div></td><td>Unsloth</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>99.82%</strong><div class="dim">KL 0.0018</div></td><td class="mono">30.4 GiB</td><td class="mono">30.4 GiB</td><td class="mono">8.50</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-good">CODE 99.9%</span> <span class="uc-pill pill-good">AGENT 99.7%</span> <span class="uc-pill pill-good">LONG 99.8%</span> <span class="uc-pill pill-good">REASON 100.0%</span> <span class="uc-pill pill-good">PROSE 99.8%</span></td><td><a href="https://huggingface.co/unsloth/gemma-4-31B-it-GGUF/blob/c1ac76e99d5513b141e8adde7288b85c3f9c32ec/gemma-4-31B-it-Q8_0.gguf" target="_blank" rel="noopener noreferrer">unsloth/gemma-4-31B-it-GGUF &#8599;</a></td></tr><tr><td class="mono dim">3</td><td><strong>Gemma-4-31B-Dense Unsloth (UD-Q6_K_XL)</strong> <span class="badge fmt">GGUF</span> <span class="badge frontier">&#9670; VRAM Frontier</span> <span class="badge frontier-total">&#9670; Total Frontier</span><div class="slug-sub mono">gemma4-31b-unsloth-ud-q6-k-xl</div></td><td>Unsloth</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>99.63%</strong><div class="dim">KL 0.0037</div></td><td class="mono">25.6 GiB</td><td class="mono">25.6 GiB</td><td class="mono">7.17</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-good">CODE 99.8%</span> <span class="uc-pill pill-good">AGENT 99.4%</span> <span class="uc-pill pill-good">LONG 99.7%</span> <span class="uc-pill pill-good">REASON 99.9%</span> <span class="uc-pill pill-good">PROSE 99.7%</span></td><td><a href="https://huggingface.co/unsloth/gemma-4-31B-it-GGUF/blob/c1ac76e99d5513b141e8adde7288b85c3f9c32ec/gemma-4-31B-it-UD-Q6_K_XL.gguf" target="_blank" rel="noopener noreferrer">unsloth/gemma-4-31B-it-GGUF &#8599;</a></td></tr><tr><td class="mono dim">4</td><td><strong>Gemma-4-31B-Dense Bartowski (Q6_K)</strong> <span class="badge fmt">GGUF</span> <span class="badge frontier">&#9670; VRAM Frontier</span> <span class="badge frontier-total">&#9670; Total Frontier</span><div class="slug-sub mono">gemma4-31b-bartowski-q6-k</div></td><td>Bartowski</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>99.59%</strong><div class="dim">KL 0.0041</div></td><td class="mono">24.9 GiB</td><td class="mono">24.9 GiB</td><td class="mono">6.96</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-good">CODE 99.8%</span> <span class="uc-pill pill-good">AGENT 99.2%</span> <span class="uc-pill pill-good">LONG 99.7%</span> <span class="uc-pill pill-good">REASON 99.9%</span> <span class="uc-pill pill-good">PROSE 99.7%</span></td><td><a href="https://huggingface.co/bartowski/google_gemma-4-31B-it-GGUF/blob/619aca7589c72be65dd968de8602ad23d68b5c14/google_gemma-4-31B-it-Q6_K.gguf" target="_blank" rel="noopener noreferrer">bartowski/google_gemma-4-31B-it-GGUF &#8599;</a></td></tr><tr><td class="mono dim">5</td><td><strong>Gemma-4-31B-Dense Bartowski (Q4_K_M)</strong> <span class="badge fmt">GGUF</span> <span class="badge frontier">&#9670; VRAM Frontier</span> <span class="badge frontier-total">&#9670; Total Frontier</span><div class="slug-sub mono">gemma4-31b-bartowski-q4-k-m</div></td><td>Bartowski</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>97.69%</strong><div class="dim">KL 0.0233</div></td><td class="mono">18.2 GiB</td><td class="mono">18.2 GiB</td><td class="mono">5.10</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-good">CODE 97.9%</span> <span class="uc-pill pill-good">AGENT 97.0%</span> <span class="uc-pill pill-good">LONG 98.2%</span> <span class="uc-pill pill-good">REASON 99.3%</span> <span class="uc-pill pill-good">PROSE 98.1%</span></td><td><a href="https://huggingface.co/bartowski/google_gemma-4-31B-it-GGUF/blob/619aca7589c72be65dd968de8602ad23d68b5c14/google_gemma-4-31B-it-Q4_K_M.gguf" target="_blank" rel="noopener noreferrer">bartowski/google_gemma-4-31B-it-GGUF &#8599;</a></td></tr><tr><td class="mono dim">6</td><td><strong>Gemma-4-31B-Dense Unsloth (UD-Q4_K_XL)</strong> <span class="badge fmt">GGUF</span> <span class="badge frontier">&#9670; VRAM Frontier</span> <span class="badge frontier-total">&#9670; Total Frontier</span><div class="slug-sub mono">gemma4-31b-unsloth-ud-q4-k-xl</div></td><td>Unsloth</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>97.44%</strong><div class="dim">KL 0.0259</div></td><td class="mono">17.5 GiB</td><td class="mono">17.5 GiB</td><td class="mono">4.90</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-good">CODE 97.8%</span> <span class="uc-pill pill-good">AGENT 96.4%</span> <span class="uc-pill pill-good">LONG 97.8%</span> <span class="uc-pill pill-good">REASON 99.2%</span> <span class="uc-pill pill-good">PROSE 97.9%</span></td><td><a href="https://huggingface.co/unsloth/gemma-4-31B-it-GGUF/blob/c1ac76e99d5513b141e8adde7288b85c3f9c32ec/gemma-4-31B-it-UD-Q4_K_XL.gguf" target="_blank" rel="noopener noreferrer">unsloth/gemma-4-31B-it-GGUF &#8599;</a></td></tr><tr><td class="mono dim">7</td><td><strong>Gemma-4-31B-Dense AtomicChat (UD-Q4_K_XL)</strong> <span class="badge fmt">GGUF</span><div class="slug-sub mono">gemma4-31b-atomicchat-ud-q4-k-xl</div></td><td>AtomicChat</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>97.25%</strong><div class="dim">KL 0.0279</div></td><td class="mono">17.7 GiB</td><td class="mono">17.7 GiB</td><td class="mono">4.96</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-good">CODE 97.8%</span> <span class="uc-pill pill-good">AGENT 96.1%</span> <span class="uc-pill pill-good">LONG 97.7%</span> <span class="uc-pill pill-good">REASON 99.2%</span> <span class="uc-pill pill-good">PROSE 97.8%</span></td><td><a href="https://huggingface.co/AtomicChat/gemma-4-31B-it-GGUF/blob/10cb31a85e9296c59dbf9017e308fa8b5634bd72/gemma-4-31B-it-UD-Q4_K_XL.gguf" target="_blank" rel="noopener noreferrer">AtomicChat/gemma-4-31B-it-GGUF &#8599;</a></td></tr><tr><td class="mono dim">8</td><td><strong>Gemma-4-31B-Dense Bartowski (IQ4_XS)</strong> <span class="badge fmt">GGUF</span> <span class="badge frontier">&#9670; VRAM Frontier</span> <span class="badge frontier-total">&#9670; Total Frontier</span><div class="slug-sub mono">gemma4-31b-bartowski-iq4-xs</div></td><td>Bartowski</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>96.09%</strong><div class="dim">KL 0.0398</div></td><td class="mono">16.0 GiB</td><td class="mono">16.0 GiB</td><td class="mono">4.47</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-good">CODE 96.7%</span> <span class="uc-pill pill-warn">AGENT 94.0%</span> <span class="uc-pill pill-good">LONG 96.6%</span> <span class="uc-pill pill-good">REASON 98.9%</span> <span class="uc-pill pill-good">PROSE 97.0%</span></td><td><a href="https://huggingface.co/bartowski/google_gemma-4-31B-it-GGUF/blob/619aca7589c72be65dd968de8602ad23d68b5c14/google_gemma-4-31B-it-IQ4_XS.gguf" target="_blank" rel="noopener noreferrer">bartowski/google_gemma-4-31B-it-GGUF &#8599;</a></td></tr><tr><td class="mono dim">9</td><td><strong>Gemma-4-31B-Dense LM Studio (Q4_K_M)</strong> <span class="badge fmt">GGUF</span><div class="slug-sub mono">gemma4-31b-lmstudio-q4-k-m</div></td><td>LM Studio</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>95.74%</strong><div class="dim">KL 0.0435</div></td><td class="mono">17.4 GiB</td><td class="mono">17.4 GiB</td><td class="mono">4.87</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-good">CODE 96.2%</span> <span class="uc-pill pill-warn">AGENT 94.0%</span> <span class="uc-pill pill-good">LONG 96.1%</span> <span class="uc-pill pill-good">REASON 98.7%</span> <span class="uc-pill pill-good">PROSE 96.5%</span></td><td><a href="https://huggingface.co/lmstudio-community/gemma-4-31B-it-GGUF/blob/67a72ce462184ca84e9531dfe657ee73b4ecc89d/gemma-4-31B-it-Q4_K_M.gguf" target="_blank" rel="noopener noreferrer">lmstudio-community/gemma-4-31B-it-GGUF &#8599;</a></td></tr><tr><td class="mono dim">10</td><td><strong>Gemma-4-31B-Dense Unsloth (QAT UD-Q4_K_XL)</strong> <span class="badge fmt">GGUF</span><div class="slug-sub mono">gemma4-31b-unsloth-qat-ud-q4-k-xl</div></td><td>Unsloth</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>94.34%</strong><div class="dim">KL 0.0583</div></td><td class="mono">16.1 GiB</td><td class="mono">16.1 GiB</td><td class="mono">4.50</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-good">CODE 95.8%</span> <span class="uc-pill pill-warn">AGENT 88.0%</span> <span class="uc-pill pill-warn">LONG 94.7%</span> <span class="uc-pill pill-good">REASON 98.7%</span> <span class="uc-pill pill-good">PROSE 95.9%</span></td><td><a href="https://huggingface.co/unsloth/gemma-4-31B-it-qat-GGUF/blob/43cc1aeb31adf47ec06a854507ce552cd9862e6f/gemma-4-31B-it-qat-UD-Q4_K_XL.gguf" target="_blank" rel="noopener noreferrer">unsloth/gemma-4-31B-it-qat-GGUF &#8599;</a></td></tr><tr><td class="mono dim">11</td><td><strong>Gemma-4-31B-Dense Google Official (QAT Q4_0)</strong> <span class="badge fmt">GGUF</span><div class="slug-sub mono">gemma4-31b-google-qat-q4-0</div></td><td>Google</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>93.26%</strong><div class="dim">KL 0.0697</div></td><td class="mono">16.4 GiB</td><td class="mono">16.4 GiB</td><td class="mono">4.60</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-good">CODE 95.1%</span> <span class="uc-pill pill-warn">AGENT 86.7%</span> <span class="uc-pill pill-warn">LONG 93.7%</span> <span class="uc-pill pill-good">REASON 98.3%</span> <span class="uc-pill pill-warn">PROSE 94.9%</span></td><td><a href="https://huggingface.co/google/gemma-4-31B-it-qat-q4_0-gguf/blob/59dde24573e7e61570dba08b18a2e1fe246955ed/gemma-4-31B_q4_0-it.gguf" target="_blank" rel="noopener noreferrer">google/gemma-4-31B-it-qat-q4_0-gguf &#8599;</a></td></tr><tr><td class="mono dim">12</td><td><strong>Gemma-4-31B-Dense ggml-org (Q4_0)</strong> <span class="badge fmt">GGUF</span><div class="slug-sub mono">gemma4-31b-ggml-q4-0</div></td><td>ggml-org</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>93.26%</strong><div class="dim">KL 0.0698</div></td><td class="mono">16.7 GiB</td><td class="mono">16.7 GiB</td><td class="mono">4.68</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-good">CODE 95.1%</span> <span class="uc-pill pill-warn">AGENT 86.6%</span> <span class="uc-pill pill-warn">LONG 93.8%</span> <span class="uc-pill pill-good">REASON 98.3%</span> <span class="uc-pill pill-warn">PROSE 94.9%</span></td><td><a href="https://huggingface.co/ggml-org/gemma-4-31B-it-GGUF/blob/f39d380138390ea246513ff0f087352f3cfc3a1b/gemma-4-31B-it-Q4_0.gguf" target="_blank" rel="noopener noreferrer">ggml-org/gemma-4-31B-it-GGUF &#8599;</a></td></tr><tr><td class="mono dim">13</td><td><strong>Gemma-4-31B-Dense LM Studio (QAT Q4_0)</strong> <span class="badge fmt">GGUF</span><div class="slug-sub mono">gemma4-31b-lmstudio-qat-q4-0</div></td><td>LM Studio</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>93.25%</strong><div class="dim">KL 0.0699</div></td><td class="mono">16.4 GiB</td><td class="mono">16.4 GiB</td><td class="mono">4.60</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-good">CODE 95.1%</span> <span class="uc-pill pill-warn">AGENT 86.6%</span> <span class="uc-pill pill-warn">LONG 93.7%</span> <span class="uc-pill pill-good">REASON 98.3%</span> <span class="uc-pill pill-warn">PROSE 94.9%</span></td><td><a href="https://huggingface.co/lmstudio-community/gemma-4-31B-it-QAT-GGUF/blob/12e5eae7a583b0a8bac91919fa99ae1fb27e6de4/gemma-4-31B-it-QAT-Q4_0.gguf" target="_blank" rel="noopener noreferrer">lmstudio-community/gemma-4-31B-it-QAT-GGUF &#8599;</a></td></tr><tr><td class="mono dim">14</td><td><strong>Gemma-4-31B-Dense Unsloth (UD-Q3_K_XL)</strong> <span class="badge fmt">GGUF</span> <span class="badge frontier">&#9670; VRAM Frontier</span> <span class="badge frontier-total">&#9670; Total Frontier</span><div class="slug-sub mono">gemma4-31b-unsloth-ud-q3-k-xl</div></td><td>Unsloth</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>92.74%</strong><div class="dim">KL 0.0753</div></td><td class="mono">14.3 GiB</td><td class="mono">14.3 GiB</td><td class="mono">4.00</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-warn">CODE 93.8%</span> <span class="uc-pill pill-warn">AGENT 90.6%</span> <span class="uc-pill pill-warn">LONG 93.9%</span> <span class="uc-pill pill-good">REASON 97.7%</span> <span class="uc-pill pill-warn">PROSE 94.1%</span></td><td><a href="https://huggingface.co/unsloth/gemma-4-31B-it-GGUF/blob/c1ac76e99d5513b141e8adde7288b85c3f9c32ec/gemma-4-31B-it-UD-Q3_K_XL.gguf" target="_blank" rel="noopener noreferrer">unsloth/gemma-4-31B-it-GGUF &#8599;</a></td></tr><tr><td class="mono dim">15</td><td><strong>Gemma-4-31B-Dense Bartowski (IQ3_M)</strong> <span class="badge fmt">GGUF</span> <span class="badge frontier">&#9670; VRAM Frontier</span> <span class="badge frontier-total">&#9670; Total Frontier</span><div class="slug-sub mono">gemma4-31b-bartowski-iq3-m</div></td><td>Bartowski</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>91.62%</strong><div class="dim">KL 0.0875</div></td><td class="mono">14.1 GiB</td><td class="mono">14.1 GiB</td><td class="mono">3.94</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-warn">CODE 93.6%</span> <span class="uc-pill pill-warn">AGENT 88.4%</span> <span class="uc-pill pill-warn">LONG 93.2%</span> <span class="uc-pill pill-good">REASON 97.7%</span> <span class="uc-pill pill-warn">PROSE 92.9%</span></td><td><a href="https://huggingface.co/bartowski/google_gemma-4-31B-it-GGUF/blob/619aca7589c72be65dd968de8602ad23d68b5c14/google_gemma-4-31B-it-IQ3_M.gguf" target="_blank" rel="noopener noreferrer">bartowski/google_gemma-4-31B-it-GGUF &#8599;</a></td></tr><tr><td class="mono dim">16</td><td><strong>Gemma-4-31B-Dense AtomicChat (IQ3_M)</strong> <span class="badge fmt">GGUF</span> <span class="badge frontier">&#9670; VRAM Frontier</span> <span class="badge frontier-total">&#9670; Total Frontier</span><div class="slug-sub mono">gemma4-31b-atomicchat-iq3-m</div></td><td>AtomicChat</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>91.11%</strong><div class="dim">KL 0.0931</div></td><td class="mono">13.4 GiB</td><td class="mono">13.4 GiB</td><td class="mono">3.75</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-warn">CODE 93.4%</span> <span class="uc-pill pill-warn">AGENT 87.4%</span> <span class="uc-pill pill-warn">LONG 92.8%</span> <span class="uc-pill pill-good">REASON 97.4%</span> <span class="uc-pill pill-warn">PROSE 92.6%</span></td><td><a href="https://huggingface.co/AtomicChat/gemma-4-31B-it-GGUF/blob/10cb31a85e9296c59dbf9017e308fa8b5634bd72/gemma-4-31B-it-IQ3_M.gguf" target="_blank" rel="noopener noreferrer">AtomicChat/gemma-4-31B-it-GGUF &#8599;</a></td></tr><tr><td class="mono dim">17</td><td><strong>Gemma-4-31B-Dense Unsloth (UD-IQ3_XXS)</strong> <span class="badge fmt">GGUF</span> <span class="badge frontier">&#9670; VRAM Frontier</span> <span class="badge frontier-total">&#9670; Total Frontier</span><div class="slug-sub mono">gemma4-31b-unsloth-ud-iq3-xxs</div></td><td>Unsloth</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>81.25%</strong><div class="dim">KL 0.2077</div></td><td class="mono">11.0 GiB</td><td class="mono">11.0 GiB</td><td class="mono">3.08</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-warn">CODE 86.2%</span> <span class="uc-pill pill-bad">AGENT 73.0%</span> <span class="uc-pill pill-bad">LONG 82.9%</span> <span class="uc-pill pill-warn">REASON 94.0%</span> <span class="uc-pill pill-bad">PROSE 83.8%</span></td><td><a href="https://huggingface.co/unsloth/gemma-4-31B-it-GGUF/blob/c1ac76e99d5513b141e8adde7288b85c3f9c32ec/gemma-4-31B-it-UD-IQ3_XXS.gguf" target="_blank" rel="noopener noreferrer">unsloth/gemma-4-31B-it-GGUF &#8599;</a></td></tr><tr><td class="mono dim">18</td><td><strong>Gemma-4-31B-Dense Bartowski (IQ2_M)</strong> <span class="badge fmt">GGUF</span><div class="slug-sub mono">gemma4-31b-bartowski-iq2-m</div></td><td>Bartowski</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>76.45%</strong><div class="dim">KL 0.2686</div></td><td class="mono">11.8 GiB</td><td class="mono">11.8 GiB</td><td class="mono">3.29</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-bad">CODE 82.7%</span> <span class="uc-pill pill-bad">AGENT 69.0%</span> <span class="uc-pill pill-bad">LONG 81.4%</span> <span class="uc-pill pill-warn">REASON 92.2%</span> <span class="uc-pill pill-bad">PROSE 78.2%</span></td><td><a href="https://huggingface.co/bartowski/google_gemma-4-31B-it-GGUF/blob/619aca7589c72be65dd968de8602ad23d68b5c14/google_gemma-4-31B-it-IQ2_M.gguf" target="_blank" rel="noopener noreferrer">bartowski/google_gemma-4-31B-it-GGUF &#8599;</a></td></tr><tr><td class="mono dim">19</td><td><strong>Gemma-4-31B-Dense Unsloth (UD-IQ2_XXS)</strong> <span class="badge fmt">GGUF</span> <span class="badge frontier">&#9670; VRAM Frontier</span> <span class="badge frontier-total">&#9670; Total Frontier</span><div class="slug-sub mono">gemma4-31b-unsloth-ud-iq2-xxs</div></td><td>Unsloth</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>42.84%</strong><div class="dim">KL 0.8477</div></td><td class="mono">7.9 GiB</td><td class="mono">7.9 GiB</td><td class="mono">2.22</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-bad">CODE 57.6%</span> <span class="uc-pill pill-bad">AGENT 20.4%</span> <span class="uc-pill pill-bad">LONG 25.7%</span> <span class="uc-pill pill-bad">REASON 74.9%</span> <span class="uc-pill pill-bad">PROSE 46.4%</span></td><td><a href="https://huggingface.co/unsloth/gemma-4-31B-it-GGUF/blob/c1ac76e99d5513b141e8adde7288b85c3f9c32ec/gemma-4-31B-it-UD-IQ2_XXS.gguf" target="_blank" rel="noopener noreferrer">unsloth/gemma-4-31B-it-GGUF &#8599;</a></td></tr><tr><td class="mono dim">20</td><td><strong>Gemma-4-31B-Dense Bartowski (IQ1_M)</strong> <span class="badge fmt">GGUF</span><div class="slug-sub mono">gemma4-31b-bartowski-iq1-m</div></td><td>Bartowski</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>25.43%</strong><div class="dim">KL 1.3693</div></td><td class="mono">9.4 GiB</td><td class="mono">9.4 GiB</td><td class="mono">2.63</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-bad">CODE 43.0%</span> <span class="uc-pill pill-bad">AGENT 14.2%</span> <span class="uc-pill pill-bad">LONG 24.1%</span> <span class="uc-pill pill-bad">REASON 63.8%</span> <span class="uc-pill pill-bad">PROSE 23.9%</span></td><td><a href="https://huggingface.co/bartowski/google_gemma-4-31B-it-GGUF/blob/619aca7589c72be65dd968de8602ad23d68b5c14/google_gemma-4-31B-it-IQ1_M.gguf" target="_blank" rel="noopener noreferrer">bartowski/google_gemma-4-31B-it-GGUF &#8599;</a></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="table-footnote">Frontier badges: VRAM Frontier marks non-dominated arms on GPU VRAM vs Macro KL; Total Frontier marks non-dominated arms on Total Footprint (GPU VRAM + System RAM offload) vs Macro KL.</p>
+    </section>
+
+    <section class="panel" aria-labelledby="other-models-h">
+      <h2 id="other-models-h">Other Benchmarked Models on QuantMark</h2>
+      <div class="models-nav"><a class="model-link" href="../qwen4/">Qwen4-35B-A3B (66)</a> <a class="model-link" href="../glm53/">GLM-5.3-Flash (30)</a> <a class="model-link" href="../qwen38/">Qwen3.8-27B (24)</a> <a class="model-link" href="../mistral5-nano/">Mistral-5-Nano-95B (24)</a> <a class="model-link" href="../gemma4-26b/">Gemma-4-26B-A4B (22)</a> <a class="model-link current" href="../gemma4-31b/">Gemma-4-31B (20)</a> <a class="model-link" href="../ds41/">DeepSeek-V4.1-Flash-1214 (15)</a></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-row">
+      <span>Kindling AI · QuantMark Open Quantization Benchmark (Apache-2.0 License)</span>
+      <div class="footer-links">
+        <a href="../../?model=gemma4-31b">Interactive Chart</a>
+        <a href="../../">Leaderboard</a>
+        <a href="../../about.html">About</a>
+        <a href="../../llms.txt">llms.txt</a>
+        <a href="../../api/v1/best.json">Best API JSON</a>
+        <a href="../../api/v1/models/gemma4-31b.json">Model JSON</a>
+        <a href="https://github.com/kindlingai/quantmark" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

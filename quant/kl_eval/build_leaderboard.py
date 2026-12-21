@@ -20,9 +20,11 @@ CLI:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import re
+import shlex
 import shutil
 import sys
 from datetime import datetime, timezone
@@ -35,11 +37,13 @@ import numpy as np
 if __package__:
     from . import compare_kl as ckl
     from . import render_card as rc
+    from . import seo_and_agents as saa
     from . import validate_submission as vs
 else:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import compare_kl as ckl
     import render_card as rc
+    import seo_and_agents as saa
     import validate_submission as vs
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -104,13 +108,13 @@ MODEL_TEACHER_INFO: dict[str, dict[str, str]] = {
         "display_name": "DeepSeek-V4.1-Flash-1214",
         "short_name": "DeepSeek-V4.1-Flash",
         "teacher_repo": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
-        "teacher_precision": "FP8/FP4 checkpoint (BF16 compute)",
+        "teacher_precision": "Native FP8/FP4 (BF16 compute)",
         "arch_summary": "Sparse MoE + Engram memory table (40 layers)",
         "explainer": (
-            "Scored token-for-token against native DeepSeek-V4.1-Flash-1214 teacher logits "
-            "(FP8/FP4 source checkpoint with BF16 compute) across the frozen QuantMark v1.0 suite "
-            "(6 core + 4 held-out canary domains, 32K long-context, and the fast_core 10-domain prefix "
-            "of full_standard). Lower Macro KL (higher Fidelity %) indicates closer teacher fidelity."
+            "Scored token-for-token against native FP8/FP4 DeepSeek-V4.1-Flash-1214 teacher logits "
+            "(BF16 compute) across the frozen QuantMark v1.0 suite (~418K 10-domain full_standard "
+            "for Macro KL + ~737K separate long_32k = ~1.15M full_release, plus fast_core prefix). "
+            "Lower Macro KL (higher Fidelity %) indicates closer teacher fidelity."
         ),
     },
     "glm53": {
@@ -252,10 +256,39 @@ KINDLING_LOCKUP_ON_DARK_SVG = (
 FALLBACK_FAVICON_SVG = KINDLING_FAVICON_SVG
 
 
+_QAT_ARM_RE = re.compile(r"(?:^|[^a-z0-9])qat(?:[^a-z0-9]|$)", re.IGNORECASE)
+
+
+def _activation_quant_label(fmt: str) -> str:
+    return "W4A4 (FP4 acts)" if str(fmt or "").strip().lower() == "nvfp4" else "W*A16 (BF16 acts)"
+
+
+def _is_qat_arm(slug: str, arm_name: str = "", display_label: str = "") -> bool:
+    return bool(_QAT_ARM_RE.search(f"{slug} {arm_name} {display_label}"))
+
+
+def _normalize_provider(prov: str, fmt: str = "") -> str:
+    """Merge fragmented provider aliases into canonical leaderboard provider names (P2-2)."""
+    p = (prov or "").strip()
+    if not p:
+        return ""
+    low = p.lower()
+    fmt_low = (fmt or "").strip().lower()
+    if low in ("kindling", "kindling ai") and "exlr8" in fmt_low:
+        return "EXLR8"
+    if low in ("peasantsmith (maya)", "maya"):
+        return "peasantsmith"
+    if low == "atomicchat (gsq-rco)":
+        return "AtomicChat"
+    if low == "sage rexl3":
+        return "vcruz305"
+    return p
+
+
 def infer_provider(arm_name: str, fmt: str = "", explicit: str = "", hf_repo: str = "") -> str:
     """Return a clean neutral provider/method label."""
     if explicit and explicit.strip():
-        return explicit.strip()
+        return _normalize_provider(explicit.strip(), fmt)
     low = f"{arm_name} {hf_repo} {fmt}".lower()
     if "unsloth" in low:
         return "Unsloth"
@@ -287,12 +320,8 @@ def infer_provider(arm_name: str, fmt: str = "", explicit: str = "", hf_repo: st
         return "Official FP8"
     if "antirez" in low or "dwarfstar" in low:
         return "DwarfStar"
-    if "basalt" in low or "jesdga" in low:
-        return "Basalt"
-    if "strata" in low:
-        return "Strata"
     if "maya" in low or "peasantsmith" in low:
-        return "Maya"
+        return "peasantsmith"
     if "morrowmake" in low:
         return "Morrowmake"
     if "radbrad86" in low or "alphacentauri" in low:
@@ -310,7 +339,7 @@ def infer_provider(arm_name: str, fmt: str = "", explicit: str = "", hf_repo: st
     if "mlx-community" in low or "mlx_community" in low:
         return "MLX Community"
     if "vcruz305" in low or "rexl3" in low or "sage" in low:
-        return "SAGE REXL3"
+        return "vcruz305"
     if "exlr8" in low:
         return "EXLR8"
     # Before falling back to generic format labels (e.g. MLX/EXL3/GGUF),
@@ -323,7 +352,7 @@ def infer_provider(arm_name: str, fmt: str = "", explicit: str = "", hf_repo: st
     if "/" in repo_candidate:
         owner = repo_candidate.split("/", 1)[0].strip()
         if owner and owner.lower() not in ("mlx-community", "mlx_community"):
-            return owner
+            return _normalize_provider(owner, fmt)
     if "mlx" in low:
         return "MLX Community"
     if "exl3" in low:
@@ -334,7 +363,7 @@ def infer_provider(arm_name: str, fmt: str = "", explicit: str = "", hf_repo: st
         return "AWQ"
     if "fp8" in low:
         return "FP8"
-    return (fmt or "Other").upper()
+    return _normalize_provider((fmt or "Other").upper(), fmt)
 
 
 def clean_format_label(raw_fmt: str) -> str:
@@ -353,10 +382,6 @@ def clean_format_label(raw_fmt: str) -> str:
         return "AWQ"
     if "mlx" in s:
         return "MLX"
-    if "basalt" in s:
-        return "Basalt"
-    if "strata" in s:
-        return "Strata"
     if "fitq2" in s:
         return "FITQ2"
     if "fitqp" in s:
@@ -375,6 +400,98 @@ def _scoring_mode_from_kl_mode(kl_mode: str) -> str:
 def _slugify_cmd_part(s: str, fallback: str = "item") -> str:
     out = re.sub(r"[^a-z0-9._-]+", "-", str(s or "").strip().lower()).strip("-")
     return out or fallback
+
+
+def _extract_binding_tokens_sha256(binding: dict[str, Any] | None) -> str:
+    """Compute a stable content-only SHA-256 over evaluated token/mask bindings.
+
+    Excludes manifest-level `pack_sha256` and `verified_files` (which change when
+    `pack_manifest.json` adds auxiliary slices like `calib_trap`), hashing only the
+    evaluated corpus identity: slices, rows, scored_tokens, score/valid masks,
+    position buckets, and public_binding token/domain/mask hashes.
+    """
+    if not isinstance(binding, dict):
+        return ""
+    pub = binding.get("public_binding")
+    sm = str(binding.get("score_mask_sha256") or "").strip().lower()
+    vm = str(binding.get("valid_mask_sha256") or "").strip().lower()
+    pb = str(binding.get("pos_buckets_sha256") or "").strip().lower()
+    if not (sm and vm and pb and isinstance(pub, dict) and pub):
+        return ""
+    canonical = {
+        "slices": sorted(str(s) for s in (binding.get("slices") or [])),
+        "rows": int(binding.get("rows") or 0),
+        "scored_tokens": int(binding.get("scored_tokens") or 0),
+        "score_mask_sha256": sm,
+        "valid_mask_sha256": vm,
+        "pos_buckets_sha256": pb,
+        "public_binding": {str(k): str(v).strip().lower() for k, v in sorted(pub.items())},
+    }
+    raw = json.dumps(canonical, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def compute_corpus_tokens_sha256(summary: dict[str, Any]) -> tuple[str, str]:
+    """Return `(corpus_tokens_sha256, fast_corpus_tokens_sha256)` from summary bindings."""
+    pdb = summary.get("packed_dir_binding") if isinstance(summary.get("packed_dir_binding"), dict) else None
+    fcb = summary.get("fast_core_binding") if isinstance(summary.get("fast_core_binding"), dict) else None
+    full_tok_sha = _extract_binding_tokens_sha256(pdb)
+    fast_tok_sha = _extract_binding_tokens_sha256(fcb)
+    return (full_tok_sha or fast_tok_sha), fast_tok_sha
+
+
+_MULTI_QUANT_REPO_FORMATS = frozenset({"gguf", "exlr8", "exlr8-v2"})
+
+
+def _norm_manifest_id(raw: str) -> str:
+    s = str(raw or "").strip().lower()
+    if not s:
+        return ""
+    return Path(s).name
+
+
+def _verified_supersedes_community(
+    comm_rec: dict[str, Any],
+    verified_recs: list[dict[str, Any]],
+) -> dict[str, Any] | None:
+    """Return the Verified arm that supersedes `comm_rec`, if any.
+
+    For single-checkpoint repos (EXL3, FP8, NVFP4, FITQ, MLX, AWQ, etc.), a Verified
+    arm with identical `(family_key, hf_repo)` supersedes a Community submission
+    (matching exact commit SHA when both are pinned, or repo-level supersede).
+    For multi-variant container repos (GGUF, EXLR8), also require matching normalized
+    manifest/quant filename so distinct quants in the same repo are never collapsed.
+    """
+    c_repo = str(comm_rec.get("hf_repo") or "").strip().lower()
+    if not c_repo:
+        return None
+    c_fam = str(comm_rec.get("family_key") or "").strip().lower()
+    c_rev = str(comm_rec.get("revision") or "").strip().lower()
+    c_fmt = str(comm_rec.get("format") or "").strip().lower()
+    c_man = _norm_manifest_id(str(comm_rec.get("manifest") or ""))
+
+    for v in verified_recs:
+        if v.get("trust_tier") != "verified":
+            continue
+        if str(v.get("family_key") or "").strip().lower() != c_fam:
+            continue
+        v_repo = str(v.get("hf_repo") or "").strip().lower()
+        if v_repo != c_repo:
+            continue
+        v_rev = str(v.get("revision") or "").strip().lower()
+        v_fmt = str(v.get("format") or "").strip().lower()
+        v_man = _norm_manifest_id(str(v.get("manifest") or ""))
+        if c_fmt in _MULTI_QUANT_REPO_FORMATS or v_fmt in _MULTI_QUANT_REPO_FORMATS:
+            if c_man and v_man and c_man != v_man:
+                continue
+            if c_rev and v_rev and c_rev != v_rev:
+                continue
+            return v
+        # Single-checkpoint repo: Verified arm at identical (hf_repo, commit_sha) or same repo supersedes Community
+        if c_rev and v_rev and c_rev != v_rev:
+            continue
+        return v
+    return None
 
 
 def _normalize_repo_and_revision(
@@ -415,11 +532,11 @@ def _normalize_repo_and_revision(
 
 def _rank_group_for_arm(rec: dict[str, Any]) -> int:
     """Strict ranking tier: exact 10-domain full (0) > exact 10-domain fast (1) > exact partial (2) > top-K lower bound (3)."""
-    if rec.get("scoring_mode") != "exact_full_vocab":
+    if str(rec.get("scoring_mode") or "exact_full_vocab").strip().lower() != "exact_full_vocab":
         return 3
-    if not rec.get("is_full_10_domain"):
+    if rec.get("is_full_10_domain") is False or rec.get("is_primary_ranked") is False:
         return 2
-    if rec.get("has_full"):
+    if rec.get("has_full") is True or isinstance(rec.get("full"), dict):
         return 0
     return 1
 
@@ -437,6 +554,7 @@ def _dominant_token_count(vals: list[int]) -> int | None:
 def build_models_index(
     arm_records: list[dict[str, Any]],
     family_anchors: dict[str, dict[str, str]] | None = None,
+    quarantined_arms: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """Build per-model metadata for the Model Selector and Teacher strip."""
     by_fam: dict[str, list[dict[str, Any]]] = {}
@@ -474,8 +592,16 @@ def build_models_index(
         teacher_repo = sample.get("teacher_repo") or reg.get("teacher_repo") or sample.get("teacher_short") or sample["family_display"]
         src_dt = str(sample.get("teacher_source_checkpoint_dtype") or "").strip()
         comp_dt = str(sample.get("teacher_compute_dtype") or sample.get("teacher_dtype") or "").strip()
-        if src_dt and comp_dt and src_dt.lower() != comp_dt.lower():
-            teacher_prec = f"{src_dt.upper()} checkpoint ({comp_dt.upper()} compute)"
+        if not src_dt and fk == "ds41":
+            src_dt = "fp8/fp4"
+        elif not src_dt and fk == "mistral5-nano":
+            src_dt = "fp8/mxfp4"
+        if fk == "ds41" and src_dt.lower() in ("", "fp8/fp4", "fp8_fp4_official"):
+            teacher_prec = reg.get("teacher_precision") or "Native FP8/FP4 (BF16 compute)"
+        elif fk == "mistral5-nano" and src_dt.lower() in ("", "fp8/mxfp4", "fp8_mxfp4_official"):
+            teacher_prec = reg.get("teacher_precision") or "Native FP8 + MXFP4 (BF16 compute)"
+        elif src_dt and comp_dt and src_dt.lower() != comp_dt.lower():
+            teacher_prec = f"Native {src_dt.upper()} ({comp_dt.upper()} compute)"
         elif src_dt:
             teacher_prec = f"Native {src_dt.upper()}"
         elif comp_dt:
@@ -485,7 +611,9 @@ def build_models_index(
             elif low_dt == "fp8":
                 teacher_prec = "Native FP8"
             elif low_dt == "fp8_fp4_official":
-                teacher_prec = "FP8/FP4 checkpoint (BF16 compute)"
+                teacher_prec = "Native FP8/FP4 (BF16 compute)"
+            elif low_dt == "fp8_mxfp4_official":
+                teacher_prec = "Native FP8 + MXFP4 (BF16 compute)"
             else:
                 teacher_prec = comp_dt
         else:
@@ -505,14 +633,31 @@ def build_models_index(
 
         suite_parts: list[str] = []
         if full_tok is not None:
-            suite_parts.append(f"full_release ({full_tok:,} scored tokens incl. 32K)")
+            suite_parts.append(
+                f"full_release ({full_tok:,} scored tokens: ~418K 10-domain full_standard Macro KL + ~737K separate long_32k)"
+            )
         if fast_tok is not None:
             suite_parts.append(f"fast_core ({fast_tok:,} scored tokens, 10-domain prefix of full_standard)")
-        suite_desc = " and ".join(suite_parts) if suite_parts else "the frozen QuantMark v1.0 10-domain corpus (fast_core is a prefix of full_standard)"
+        suite_desc = " and ".join(suite_parts) if suite_parts else "the frozen QuantMark v1.0 10-domain corpus (~418K full_standard Macro KL + ~737K separate long_32k; fast_core is a prefix of full_standard)"
         explainer = (
             f"Scored token-for-token against {teacher_prec} {teacher_repo} teacher logits across "
             f"{suite_desc}. Lower Macro KL (higher Fidelity %) means closer teacher agreement."
         )
+        verified_arms = [a for a in arms if a.get("trust_tier") == "verified"]
+        tok_shas = sorted({str(a.get("corpus_tokens_sha256") or "") for a in verified_arms if a.get("corpus_tokens_sha256")})
+        pack_shas = sorted({str(a.get("pack_sha256") or "") for a in verified_arms if a.get("pack_sha256")})
+        model_tok_sha = tok_shas[0] if len(tok_shas) == 1 else ""
+        corpus_prov_note = ""
+        if model_tok_sha and len(pack_shas) > 1:
+            short_packs = ", ".join(s[:8] for s in pack_shas)
+            corpus_prov_note = (
+                f"All {len(verified_arms)} verified arms share identical content-only corpus_tokens_sha256 "
+                f"({model_tok_sha[:16]}); pack_sha256 variants ({short_packs}) differ only in pack_manifest.json "
+                f"auxiliary file inventory while public+private token IDs, score masks, valid masks, and position buckets are bit-identical."
+            )
+            for a in verified_arms:
+                if not a.get("pack_sha_note"):
+                    a["pack_sha_note"] = corpus_prov_note
         models.append(
             {
                 "key": fk,
@@ -535,12 +680,18 @@ def build_models_index(
                 "full_scored_tokens": full_tok,
                 "fast_scored_tokens": fast_tok,
                 "proc_scored_tokens": proc_tok,
+                "corpus_tokens_sha256": model_tok_sha,
+                "pack_sha256_variants": pack_shas,
+                "corpus_provenance_note": corpus_prov_note,
                 "best_macro_kl": best_blk["macro_all_kl"] if best_blk else None,
                 "best_fidelity_pct": best_blk["fidelity_pct"] if best_blk else None,
                 "best_arm": best["arm"] if best else None,
                 "best_scoring_mode": best.get("scoring_mode") if best else None,
                 "benchmax_anchor": (family_anchors or {}).get(fk, {}).get("slug"),
                 "benchmax_anchor_label": (family_anchors or {}).get(fk, {}).get("display_label"),
+                "quarantined_arms": [
+                    q for q in (quarantined_arms or []) if str(q.get("family_key") or "") == fk
+                ],
             }
         )
 
@@ -568,6 +719,7 @@ def build_models_index(
                 "best_fidelity_pct": None,
                 "best_arm": None,
                 "best_scoring_mode": None,
+                "quarantined_arms": [],
             }
         )
     return models
@@ -824,10 +976,20 @@ def _extract_slice_summary(blk: dict[str, Any] | None, *, where: str = "summary"
             return None
         return rc._req_finite_nonneg(by_slice[sk].get("mean_kl"), f"by_slice[{sk}].mean_kl", where)
 
+    excl_rm_kls = [v["mean_kl"] for dk, v in by_dom_clean.items() if dk != "realmark_sessions"]
+    macro_excl_rm = (sum(excl_rm_kls) / len(excl_rm_kls)) if excl_rm_kls else None
+    fid_excl_rm = rc.fidelity_from_kl(macro_excl_rm) if macro_excl_rm is not None else None
+    rm_share_pct: float | None = None
+    if "realmark_sessions" in by_dom_clean and macro_all > 0.0 and len(by_dom_clean) > 0:
+        rm_share_pct = (by_dom_clean["realmark_sessions"]["mean_kl"] / (macro_all * len(by_dom_clean))) * 100.0
+
     return {
         "macro_all_kl": macro_all,
         "macro_core_kl": macro_core,
         "macro_canary_kl": macro_canary,
+        "macro_excl_realmark_kl": _r(macro_excl_rm, 6),
+        "fidelity_excl_realmark_pct": _r(fid_excl_rm, 2),
+        "realmark_share_pct": _r(rm_share_pct, 2),
         "weighted_mean_kl": weighted_mean,
         "fidelity_pct": _r(fid_pct, 2),
         "worst_domain_floor": worst_floor,
@@ -871,20 +1033,61 @@ def _extract_slice_summary(blk: dict[str, Any] | None, *, where: str = "summary"
         "by_domain": by_dom_clean,
         "by_pos_bucket": by_pos_clean,
         "is_pareto_optimal": False,
+        "is_pareto_vram": False,
+        "is_pareto_total": False,
         "delta_bpw_eq": None,
+        "delta_bpw_eq_vram": None,
+        "delta_bpw_eq_total": None,
         "ref_bpw_at_kl": None,
+        "ref_bpw_at_kl_vram": None,
+        "ref_bpw_at_kl_total": None,
     }
 
 
-_HEALED_OR_QAT_TOKENS = ("qat", "heal", "finetune", "fine-tune", "fine_tune", "sft", "dpo", "lora")
+_MODIFIED_OR_QAT_TOKENS = ("qat", "finetune", "fine-tune", "fine_tune", "sft", "dpo", "lora")
+_NEUTRAL_HIGH_PREC_RE = re.compile(
+    r"(?:^|[-_.\s/])(?:ud[-_])?(?:q8[-_]?0|q8[-_]?k(?:[-_]?xl)?|fp8)(?:[-_.\s/]|$)",
+    re.I,
+)
+_VENDOR_LOW_BIT_FORMATS = {"exlr8", "exl3", "fitq", "fitq2"}
+_VENDOR_ANCHOR_PROVIDERS = {"exlr8", "kindling", "kindling ai"}
 
 
-def _is_unhealed_anchor_candidate(rec: dict[str, Any]) -> bool:
-    """Return True if an arm looks like a standard unhealed quant eligible as a family Benchmax anchor."""
+def _is_ptq_anchor_candidate(rec: dict[str, Any]) -> bool:
+    """Return True if an arm looks like a standard PTQ / non-QAT quant eligible as a family Benchmax anchor."""
     blob = " ".join(
         str(rec.get(k) or "") for k in ("slug", "arm", "display_label", "format", "eval_backend")
     ).lower()
-    return not any(tok in blob for tok in _HEALED_OR_QAT_TOKENS)
+    return not any(tok in blob for tok in _MODIFIED_OR_QAT_TOKENS)
+
+
+def _anchor_neutrality_tier(rec: dict[str, Any]) -> int:
+    """Return anchor neutrality rank for P0-5 (0 = neutral high-precision Q8_0/FP8, 1 = neutral standard, 2 = vendor/other)."""
+    if not _is_ptq_anchor_candidate(rec):
+        return 2
+    fmt = str(rec.get("format") or "").strip().lower()
+    fmt_lbl = str(rec.get("format_label") or "").strip().lower()
+    prov = str(rec.get("provider") or "").strip().lower()
+    if (
+        fmt in _VENDOR_LOW_BIT_FORMATS
+        or fmt_lbl in _VENDOR_LOW_BIT_FORMATS
+        or fmt.startswith(("exlr8", "exl3", "fitq"))
+        or prov in _VENDOR_ANCHOR_PROVIDERS
+    ):
+        return 2
+    bpw = rec.get("effective_bpw")
+    bpw_ok = bpw is None or float(bpw) >= 7.0
+    if fmt == "fp8" and bpw_ok:
+        return 0
+    blob = " ".join(str(rec.get(k) or "") for k in ("slug", "arm", "display_label"))
+    if bpw_ok and _NEUTRAL_HIGH_PREC_RE.search(blob):
+        return 0
+    return 1
+
+
+def _is_neutral_high_precision_anchor(rec: dict[str, Any]) -> bool:
+    """Return True for neutral high-precision references (Q8_0 / official FP8) preferred by P0-5."""
+    return _anchor_neutrality_tier(rec) == 0
 
 
 def _load_slice_row_payload(arm_dir: Path, slice_key: str) -> dict[str, Any] | None:
@@ -946,7 +1149,7 @@ def annotate_family_benchmax_did(
     Anchor selection rule (deterministic per model family):
       1. Consider verified arms in the family that have row-level public + private_vault score JSONs.
       2. Prefer primary-ranked exact full-vocab 10-domain arms (fallback: all row-backed arms).
-      3. Prefer standard unhealed quants (excluding QAT / healed / fine-tuned arms; fallback: step 2).
+      3. Prefer standard PTQ / non-QAT quants (excluding QAT / fine-tuned arms; fallback: step 2).
       4. Prefer arms whose hardened single-arm Welch+Holm check (min_rows_per_tier=5) is OK
          (fallback: non-ALARM, then step 3) so a benchmaxed arm cannot become the reference anchor.
       5. Select the highest-fidelity (lowest macro_all_kl, preferring full_release over fast_core,
@@ -956,7 +1159,7 @@ def annotate_family_benchmax_did(
     `compare_kl.analyze_paired_benchmax(baseline=anchor, candidate=arm, min_rows_per_tier=5)` so
     intrinsic private-vs-public document difficulty cancels out and only genuine calibration
     overfitting triggers WATCH/ALARM. The anchor arm itself is cross-checked via paired DiD against
-    the next-best unhealed runner-up arm in its family (or hardened single-arm Welch+Holm fallback
+    the next-best PTQ / non-QAT runner-up arm in its family (or hardened single-arm Welch+Holm fallback
     when a family has only one arm). Raw `benchmax_ratio` and `benchmax_gap_pct` remain preserved.
     """
     dir_by_slug = {rec["slug"]: adir for adir, rec in included_dirs}
@@ -990,14 +1193,15 @@ def annotate_family_benchmax_did(
             return []
         primary = [r for r in candidates if r.get("is_primary_ranked", True)]
         pool = primary if primary else list(candidates)
-        unhealed = [r for r in pool if _is_unhealed_anchor_candidate(r)]
-        pool = unhealed if unhealed else pool
+        ptq_pool = [r for r in pool if _is_ptq_anchor_candidate(r)]
+        pool = ptq_pool if ptq_pool else pool
 
-        def _tier_rank(r: dict[str, Any]) -> tuple[int, float, str]:
+        def _tier_rank(r: dict[str, Any]) -> tuple[int, int, float, str]:
             sres = _get_single(r["slug"], sk, rows_map[r["slug"]])
             st = str(sres.get("status") or "N/A").upper()
             safety = 0 if st == "OK" else (1 if st != "ALARM" else 2)
-            return (safety, float(r[sk]["macro_all_kl"]), str(r["slug"]))
+            neutral_tier = _anchor_neutrality_tier(r)
+            return (safety, neutral_tier, float(r[sk]["macro_all_kl"]), str(r["slug"]))
 
         return sorted(pool, key=_tier_rank)
 
@@ -1037,7 +1241,7 @@ def annotate_family_benchmax_did(
             anchor_rec = next((r for r in ordered if r["slug"] == canonical_anchor_slug), ordered[0])
             anchor_slug = anchor_rec["slug"]
             anchor_rows = rows_map[anchor_slug]
-            # Runner-up for cross-checking the anchor itself (prefer another unhealed arm with compatible row_ids)
+            # Runner-up for cross-checking the anchor itself (prefer another PTQ / non-QAT arm with compatible row_ids)
             runner_up_rec = next(
                 (r for r in ordered if r["slug"] != anchor_slug and _rows_compatible_for_did(rows_map[r["slug"]], anchor_rows)),
                 None,
@@ -1114,6 +1318,265 @@ def annotate_family_benchmax_did(
     return family_anchors
 
 
+TEACHER_ENTROPY_TOL = 1e-3
+
+
+def _load_slice_teacher_entropy(
+    arm_dir: Path, slice_key: str
+) -> tuple[list[str] | None, np.ndarray | None, str | None]:
+    """Load validated `(row_ids, row_teacher_entropy, error_reason)` for a claimed slice.
+
+    Fails closed (returns an explicit `error_reason`) when the authoritative score JSON is missing,
+    malformed, has non-finite or empty `row_teacher_entropy`, or lacks unique matching-length `row_ids`.
+    """
+    fname = "full_release.json" if slice_key == "full" else ("fast_core.json" if slice_key == "fast" else "")
+    if not fname:
+        return None, None, f"unsupported slice key {slice_key!r}"
+    p = arm_dir / "scores" / fname
+    if not p.is_file():
+        return None, None, f"missing {fname}"
+    try:
+        doc = json.loads(p.read_text(encoding="utf-8"))
+    except Exception as exc:
+        return None, None, f"malformed JSON in {fname}: {exc}"
+    if not isinstance(doc, dict):
+        return None, None, f"malformed {fname} (expected JSON object)"
+    ent = doc.get("row_teacher_entropy")
+    if not isinstance(ent, list) or not ent:
+        return None, None, f"missing or empty row_teacher_entropy in {fname}"
+    if any(isinstance(x, bool) or not isinstance(x, (int, float)) for x in ent):
+        return None, None, f"non-numeric row_teacher_entropy entry in {fname}"
+    try:
+        arr = np.asarray(ent, dtype=np.float64)
+    except Exception as exc:
+        return None, None, f"invalid row_teacher_entropy array in {fname}: {exc}"
+    if arr.ndim != 1 or not bool(np.all(np.isfinite(arr))):
+        return None, None, f"non-1D or non-finite row_teacher_entropy in {fname}"
+    rids = doc.get("row_ids")
+    if not isinstance(rids, list) or len(rids) != len(arr):
+        return None, None, f"missing or length-mismatched row_ids in {fname}"
+    ids = [str(x).strip() for x in rids]
+    if any(not x for x in ids) or len(set(ids)) != len(ids):
+        return None, None, f"empty or duplicate row_ids in {fname}"
+    return ids, arr, None
+
+
+def check_family_teacher_consistency(
+    included_dirs: list[tuple[Path, dict[str, Any]]],
+    arm_records: list[dict[str, Any]],
+    *,
+    max_tol: float = TEACHER_ENTROPY_TOL,
+    quarantine_divergent: bool = False,
+    quarantine_slugs: set[str] | list[str] | None = None,
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """Fail-closed per-family teacher-consistency gate (P0-3) with explicit quarantine support.
+
+    Requires every local results-dir arm (present in `included_dirs`, regardless of `trust_tier`,
+    skipping only external `submissions/` PR JSONs) claiming `full` or `fast` to provide a valid,
+    finite 1D `row_teacher_entropy` array paired with unique `row_ids` of matching length. Across
+    family peers claiming the same slice (`>= 2` local arms), aligns every arm strictly by `row_id`
+    onto the canonical family `row_ids` set and checks `max(|row_teacher_entropy - canonical|) < max_tol`.
+    Missing/malformed/non-finite arrays, shortened/extra/mismatched `row_ids` sets (including
+    singleton lengths), and permuted `row_ids` paired with unpermuted values all fail closed (or
+    are isolated into `quarantined` when `quarantine_divergent=True`).
+    """
+    explicit_q = {str(s).strip() for s in (quarantine_slugs or []) if str(s).strip()}
+    dir_by_slug = {rec["slug"]: adir for adir, rec in included_dirs}
+
+    by_fam: dict[str, list[dict[str, Any]]] = {}
+    for rec in arm_records:
+        if rec["slug"] in dir_by_slug:
+            by_fam.setdefault(str(rec["family_key"]), []).append(rec)
+
+    arm_worst: dict[str, dict[str, Any]] = {}
+
+    def _record_uncheckable(slug: str, sk: str, reason: str) -> None:
+        entry = arm_worst.setdefault(
+            slug,
+            {
+                "max_diff": None,
+                "affected_rows": 0,
+                "worst_row_id": "",
+                "worst_slice": sk,
+                "uncheckable_reason": None,
+                "uncheckable_slice": "",
+            },
+        )
+        if not entry.get("uncheckable_reason"):
+            entry["uncheckable_reason"] = reason
+            entry["uncheckable_slice"] = sk
+
+    def _record_diff(slug: str, sk: str, max_d: float, n_bad: int, w_rid: str) -> None:
+        entry = arm_worst.setdefault(
+            slug,
+            {
+                "max_diff": None,
+                "affected_rows": 0,
+                "worst_row_id": "",
+                "worst_slice": sk,
+                "uncheckable_reason": None,
+                "uncheckable_slice": "",
+            },
+        )
+        if entry["max_diff"] is None or max_d > float(entry["max_diff"]):
+            entry["max_diff"] = max_d
+            entry["affected_rows"] = n_bad
+            entry["worst_row_id"] = w_rid
+            entry["worst_slice"] = sk
+
+    for fk, fam_recs in sorted(by_fam.items()):
+        for sk in ("full", "fast"):
+            claimants = [r for r in fam_recs if r.get(sk) is not None]
+            if not claimants:
+                continue
+
+            valid: list[tuple[dict[str, Any], list[str], np.ndarray]] = []
+            for r in claimants:
+                rids, arr, err = _load_slice_teacher_entropy(dir_by_slug[r["slug"]], sk)
+                if err is not None or rids is None or arr is None:
+                    _record_uncheckable(r["slug"], sk, err or "unreadable teacher entropy")
+                else:
+                    valid.append((r, rids, arr))
+
+            if len(valid) < 2:
+                continue
+
+            # Identify canonical row_id set across valid peers (no silent skipping of singleton lengths!)
+            by_rset: dict[frozenset[str], list[tuple[dict[str, Any], list[str], np.ndarray]]] = {}
+            for item in valid:
+                by_rset.setdefault(frozenset(item[1]), []).append(item)
+
+            sorted_rsets = sorted(
+                by_rset.items(),
+                key=lambda kv: (-len(kv[1]), -len(kv[0]), sorted(kv[0])),
+            )
+            if len(sorted_rsets) == 1:
+                canon_rset, canon_grp = sorted_rsets[0]
+            elif len(sorted_rsets[0][1]) >= 2 and len(sorted_rsets[0][1]) > len(sorted_rsets[1][1]):
+                canon_rset, canon_grp = sorted_rsets[0]
+                for other_rset, other_grp in sorted_rsets[1:]:
+                    missing_n = len(canon_rset - other_rset)
+                    extra_n = len(other_rset - canon_rset)
+                    for rec, rids, _arr in other_grp:
+                        _record_uncheckable(
+                            rec["slug"],
+                            sk,
+                            f"row_ids set mismatch vs canonical family set ({len(rids)} rows vs {len(canon_rset)}; "
+                            f"missing={missing_n}, extra={extra_n})",
+                        )
+            else:
+                lens_desc = ", ".join(f"{len(rs)} rows ({len(g)} arm(s))" for rs, g in sorted_rsets)
+                for _other_rset, grp in sorted_rsets:
+                    for rec, _rids, _arr in grp:
+                        _record_uncheckable(
+                            rec["slug"],
+                            sk,
+                            f"ambiguous row_ids set split across family peers: {lens_desc}",
+                        )
+                continue
+
+            # Canonical row_id ordering (majority tuple, tie-broken deterministically)
+            order_counts: dict[tuple[str, ...], int] = {}
+            for _rec, rids, _arr in canon_grp:
+                t = tuple(rids)
+                order_counts[t] = order_counts.get(t, 0) + 1
+            canon_rids = list(max(order_counts.items(), key=lambda kv: (kv[1], kv[0]))[0])
+
+            # Align every peer strictly by row_id onto canon_rids before computing diffs
+            aligned_vecs: list[np.ndarray] = []
+            for _rec, rids, arr in canon_grp:
+                val_by_rid = dict(zip(rids, arr.tolist()))
+                aligned_vecs.append(np.asarray([val_by_rid[rid] for rid in canon_rids], dtype=np.float64))
+
+            stack = np.stack(aligned_vecs, axis=0)
+            if len(canon_grp) >= 3:
+                canonical = np.median(stack, axis=0)
+                diffs_mat = np.abs(stack - canonical[None, :])
+            else:
+                # With 2 arms, midpoint median halves the discrepancy; measure direct pairwise diff
+                pair_diff = np.abs(stack[0] - stack[1])
+                diffs_mat = np.stack([pair_diff, pair_diff], axis=0)
+
+            for idx, (rec, _rids, _arr) in enumerate(canon_grp):
+                dvec = diffs_mat[idx]
+                w_idx = int(np.argmax(dvec))
+                max_d = float(dvec[w_idx])
+                n_bad = int(np.sum(dvec >= max_tol))
+                w_rid = canon_rids[w_idx]
+                _record_diff(rec["slug"], sk, max_d, n_bad, w_rid)
+
+    quarantined: list[dict[str, Any]] = []
+    quarantine_set: set[str] = set()
+    errs: list[str] = []
+
+    for rec in list(arm_records):
+        slug = rec["slug"]
+        info = arm_worst.get(slug)
+        uncheckable_reason = str(info.get("uncheckable_reason") or "") if info is not None else ""
+        has_diff = info is not None and info.get("max_diff") is not None
+        if has_diff and not uncheckable_reason:
+            rec["teacher_entropy_max_diff"] = _r(float(info["max_diff"]), 6)
+        is_div_diff = has_diff and float(info["max_diff"]) >= max_tol
+        is_uncheckable = bool(uncheckable_reason)
+        is_bad = is_div_diff or is_uncheckable
+        if (quarantine_divergent and is_bad) or (slug in explicit_q):
+            quarantine_set.add(slug)
+            md = float(info["max_diff"]) if has_diff else None
+            na = int(info["affected_rows"]) if info is not None else 0
+            wr = str(info["worst_row_id"]) if info is not None else ""
+            ws = str(info.get("uncheckable_slice") or info.get("worst_slice") or "") if info is not None else ""
+            if is_div_diff and md is not None:
+                reason_code = "teacher_entropy_divergence"
+                note = (
+                    f"Quarantined pending re-score on canonical family teacher: "
+                    f"max |row_teacher_entropy - canonical| = {md:.6f} nats "
+                    f"(>= {max_tol:g} tolerance across {na} row(s), worst {wr} in {info['worst_slice']})."
+                )
+            elif is_uncheckable:
+                reason_code = "uncheckable_teacher_entropy"
+                note = (
+                    f"Quarantined pending valid teacher-entropy scorecard in {ws}: {uncheckable_reason}."
+                )
+            else:
+                reason_code = "explicit_quarantine"
+                note = "Explicitly quarantined pending teacher verification."
+            quarantined.append(
+                {
+                    "slug": slug,
+                    "arm": rec["arm"],
+                    "display_label": rec.get("display_label") or rec["arm"],
+                    "provider": rec.get("provider") or "",
+                    "family_key": rec["family_key"],
+                    "family_display": rec.get("family_display") or rec["family_key"],
+                    "reason": reason_code,
+                    "max_teacher_entropy_diff": _r(md, 6) if md is not None else None,
+                    "tolerance": max_tol,
+                    "affected_rows": na,
+                    "worst_row_id": wr,
+                    "worst_slice": ws,
+                    "note": rc.safe_text(note),
+                }
+            )
+        elif is_bad and info is not None:
+            if is_uncheckable:
+                errs.append(
+                    f"[{rec['family_key']}:{slug}] Uncheckable teacher entropy in {info.get('uncheckable_slice') or info['worst_slice']}: "
+                    f"{uncheckable_reason}"
+                )
+            if is_div_diff:
+                errs.append(
+                    f"[{rec['family_key']}:{slug}] Teacher entropy divergence in {info['worst_slice']}: "
+                    f"max |row_teacher_entropy - canonical| = {float(info['max_diff']):.6f} >= {max_tol:g} "
+                    f"({info['affected_rows']} row(s), worst {info['worst_row_id']})"
+                )
+
+    if quarantine_set:
+        arm_records[:] = [r for r in arm_records if r["slug"] not in quarantine_set]
+        included_dirs[:] = [(d, r) for d, r in included_dirs if r["slug"] not in quarantine_set]
+
+    return quarantined, errs
+
+
 def _extract_pareto_hull(points: list[tuple[float, float]]) -> list[tuple[float, float]]:
     """Return strictly non-dominated (bpw, kl) hull on unrounded floats, sorted ascending by bpw, descending by kl."""
     if not points:
@@ -1154,17 +1617,30 @@ def _interp_bpw_at_kl(hull: list[tuple[float, float]], kl_val: float) -> float |
 
 
 def annotate_pareto_frontier(arm_records: list[dict[str, Any]], slice_key: str = "full") -> None:
-    """Annotate `is_pareto_optimal` and `delta_bpw_eq` per (model family, scoring_mode, completeness) using unrounded values."""
-    by_group: dict[tuple[str, str, bool], list[dict[str, Any]]] = {}
+    """Annotate dual Pareto frontiers (GPU VRAM / `gpu_bpw` AND Total footprint / `total_bpw`).
+
+    Computes both:
+      - `is_pareto_vram`, `delta_bpw_eq_vram`, `ref_bpw_at_kl_vram` (on GPU VRAM / `gpu_bpw`)
+      - `is_pareto_total`, `delta_bpw_eq_total`, `ref_bpw_at_kl_total` (on Total footprint / `total_bpw`)
+    Keeps legacy aliases `is_pareto_optimal = is_pareto_vram`, `delta_bpw_eq = delta_bpw_eq_vram`,
+    and `ref_bpw_at_kl = ref_bpw_at_kl_vram` for backwards compatibility while the UI switches
+    dynamically between VRAM and Total frontier badges/metrics.
+    """
+    by_group_vram: dict[tuple[str, str, bool], list[dict[str, Any]]] = {}
+    by_group_total: dict[tuple[str, str, bool], list[dict[str, Any]]] = {}
     for rec in arm_records:
         blk = rec.get(slice_key)
         if blk is None:
             continue
         blk["is_pareto_optimal"] = False
+        blk["is_pareto_vram"] = False
+        blk["is_pareto_total"] = False
         blk["delta_bpw_eq"] = None
+        blk["delta_bpw_eq_vram"] = None
+        blk["delta_bpw_eq_total"] = None
         blk["ref_bpw_at_kl"] = None
-        if rec.get("bpw_for_plot") is None:
-            continue
+        blk["ref_bpw_at_kl_vram"] = None
+        blk["ref_bpw_at_kl_total"] = None
         if not rec.get("is_primary_ranked", True):
             continue
         grp_key = (
@@ -1172,25 +1648,62 @@ def annotate_pareto_frontier(arm_records: list[dict[str, Any]], slice_key: str =
             str(rec.get("scoring_mode") or "exact_full_vocab"),
             bool(rec.get("is_full_10_domain", True)),
         )
-        by_group.setdefault(grp_key, []).append(rec)
+        vram_x = rec.get("gpu_bpw") if rec.get("gpu_bpw") is not None else rec.get("bpw_for_plot")
+        if vram_x is not None:
+            by_group_vram.setdefault(grp_key, []).append(rec)
+        # Total frontier requires total_bpw (or total_footprint_gib when bpw is also present)
+        tot_x = rec.get("total_bpw")
+        if tot_x is not None or (vram_x is not None and rec.get("total_footprint_gib") is not None):
+            by_group_total.setdefault(grp_key, []).append(rec)
 
-    for grp_recs in by_group.values():
-        pts = [(float(r["bpw_for_plot"]), float(r[slice_key]["macro_all_kl"])) for r in grp_recs]
+    # 1. GPU VRAM / GPU BPW frontier
+    for grp_recs in by_group_vram.values():
+        pts = [
+            (
+                float(r["gpu_bpw"] if r.get("gpu_bpw") is not None else r["bpw_for_plot"]),
+                float(r[slice_key]["macro_all_kl"]),
+            )
+            for r in grp_recs
+        ]
         full_hull = _extract_pareto_hull(pts)
         for idx, rec in enumerate(grp_recs):
-            b = float(rec["bpw_for_plot"])
-            k = float(rec[slice_key]["macro_all_kl"])
+            b, k = pts[idx]
             is_par = any(abs(b - hb) <= 1e-12 and abs(k - hk) <= 1e-12 for hb, hk in full_hull)
+            rec[slice_key]["is_pareto_vram"] = is_par
             rec[slice_key]["is_pareto_optimal"] = is_par
-            if is_par:
-                other_pts = [pts[j] for j in range(len(pts)) if j != idx]
-                ref_hull = _extract_pareto_hull(other_pts)
-            else:
-                ref_hull = full_hull
+            ref_hull = _extract_pareto_hull([pts[j] for j in range(len(pts)) if j != idx]) if is_par else full_hull
             b_ref = _interp_bpw_at_kl(ref_hull, k)
             if b_ref is not None:
+                rec[slice_key]["ref_bpw_at_kl_vram"] = round(b_ref, 3)
+                rec[slice_key]["delta_bpw_eq_vram"] = round(b_ref - b, 3)
                 rec[slice_key]["ref_bpw_at_kl"] = round(b_ref, 3)
                 rec[slice_key]["delta_bpw_eq"] = round(b_ref - b, 3)
+
+    # 2. Total Footprint / Total BPW frontier
+    for grp_recs in by_group_total.values():
+        all_have_total_bpw = all(r.get("total_bpw") is not None for r in grp_recs)
+        all_have_total_gib = all(r.get("total_footprint_gib") is not None for r in grp_recs)
+        if not (all_have_total_bpw or all_have_total_gib):
+            continue
+        use_bpw = all_have_total_bpw
+        pts = [
+            (
+                float(r["total_bpw"]) if use_bpw else float(r["total_footprint_gib"]),
+                float(r[slice_key]["macro_all_kl"]),
+            )
+            for r in grp_recs
+        ]
+        full_hull = _extract_pareto_hull(pts)
+        for idx, rec in enumerate(grp_recs):
+            x, k = pts[idx]
+            is_par = any(abs(x - hx) <= 1e-12 and abs(k - hk) <= 1e-12 for hx, hk in full_hull)
+            rec[slice_key]["is_pareto_total"] = is_par
+            if use_bpw:
+                ref_hull = _extract_pareto_hull([pts[j] for j in range(len(pts)) if j != idx]) if is_par else full_hull
+                b_ref = _interp_bpw_at_kl(ref_hull, k)
+                if b_ref is not None:
+                    rec[slice_key]["ref_bpw_at_kl_total"] = round(b_ref, 3)
+                    rec[slice_key]["delta_bpw_eq_total"] = round(b_ref - x, 3)
 
 
 def _build_repro_cmd(
@@ -1227,41 +1740,41 @@ def _build_repro_cmd(
         gib_val = f"{disk_size_gib:.2f}" if disk_size_gib is not None else "<disk-size-gib>"
         parts = [
             "quantmark eval",
-            f"--model {t}",
-            f"--quant {q}",
-            f"--quant-format {qfmt}",
+            f"--model {shlex.quote(t)}",
+            f"--quant {shlex.quote(q)}",
+            f"--quant-format {shlex.quote(qfmt)}",
             "--format openai-api",
             "--api-base http://127.0.0.1:8080/v1",
             f"--teacher-pack ./public_teacher_packs/{fam_part}",
             f"--disk-size-gib {gib_val}",
         ]
         if manifest:
-            parts.append(f"--file {manifest}")
+            parts.append(f"--file {shlex.quote(manifest)}")
         if clean_rev:
-            parts.append(f"--commit-sha {clean_rev}")
+            parts.append(f"--commit-sha {shlex.quote(clean_rev)}")
         if gpu_vram_gib is not None and ram_offload_gib is not None:
             parts.append(f"--gpu-vram-gib {gpu_vram_gib:.2f}")
             parts.append(f"--ram-offload-gib {ram_offload_gib:.2f}")
             if offload_note:
-                parts.append(f"--offload-note {json.dumps(offload_note)}")
+                parts.append(f"--offload-note {shlex.quote(offload_note)}")
         if effective_bpw is not None:
             parts.append(f"--effective-bpw {effective_bpw:.3f}")
-        parts.append(f"--out {out_path}")
+        parts.append(f"--out {shlex.quote(out_path)}")
         return " ".join(parts)
 
     parts = [
         "quantmark eval",
-        f"--model {t}",
-        f"--quant {q}",
-        f"--format {qfmt}",
+        f"--model {shlex.quote(t)}",
+        f"--quant {shlex.quote(q)}",
+        f"--format {shlex.quote(qfmt)}",
     ]
     if manifest:
-        parts.append(f"--file {manifest}")
+        parts.append(f"--file {shlex.quote(manifest)}")
     if clean_rev:
-        parts.append(f"--commit-sha {clean_rev}")
-    parts.append(f"--from-summary public_receipts/{slug_part}/scores/summary.json")
-    parts.append(f"--slice {sl}")
-    parts.append(f"--out {out_path}")
+        parts.append(f"--commit-sha {shlex.quote(clean_rev)}")
+    parts.append(f"--from-summary {shlex.quote(f'public_receipts/{slug_part}/scores/summary.json')}")
+    parts.append(f"--slice {shlex.quote(sl)}")
+    parts.append(f"--out {shlex.quote(out_path)}")
     return " ".join(parts)
 
 
@@ -1843,34 +2356,6 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
                     cmd=f"hf download {repo}",
                 )
             )
-        if fam == "qwen4":
-            recipes.append(
-                _recipe(
-                    rid="qwen4-tessera-alt",
-                    title="Kindling Tessera (EXLR8 Alternative)",
-                    engine="Tessera",
-                    hardware="RTX 3090 / 5090 / Spark / Mac",
-                    summary="Want 1-command Tessera serving on Qwen4? Use Kindling EXLR8 v2 recipes with built-in MTP-3.",
-                    url=_kindling_recipe_url("qwen4-35b-a3b"),
-                    cmd="tesserax --recipe kindling:qwen4-35b-a3b serve",
-                    is_tessera=True,
-                    is_alternative=True,
-                )
-            )
-        elif fam == "ds41":
-            recipes.append(
-                _recipe(
-                    rid="ds41-gr8-alt",
-                    title="Kindling gr8 / Tessera (EXLR8 Alternative on 4x Spark)",
-                    engine="Kindling gr8",
-                    hardware="4x DGX Spark (TP=4)",
-                    summary="Want a pinned 4x Spark DeepSeek-V4.1 recipe? Kindling EXLR8 + gr8 delivers 137.5 tok/s C=1.",
-                    url=_kindling_recipe_url("deepseek-v4.1-flash-1214"),
-                    cmd="tesserax --recipe kindling:deepseek-v4.1-flash-1214:cuda:4x serve",
-                    is_tessera=True,
-                    is_alternative=True,
-                )
-            )
         return recipes[:5]
 
     # BEGIN_FITQ_RECIPES
@@ -1900,19 +2385,6 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
                     cmd="git clone -b dev https://github.com/tpurtell/cuteafd",
                 )
             )
-            recipes.append(
-                _recipe(
-                    rid="qwen4-tessera-alt-fitq2",
-                    title="Kindling Tessera (EXLR8 Alternative)",
-                    engine="Tessera",
-                    hardware="RTX 3090 / 5090 / Spark / Mac",
-                    summary="Cross-platform 1-command Kindling Tessera recipes for Qwen4 EXLR8 v2 across CUDA, Metal, and ROCm.",
-                    url=_kindling_recipe_url("qwen4-35b-a3b"),
-                    cmd="tesserax --recipe kindling:qwen4-35b-a3b serve",
-                    is_tessera=True,
-                    is_alternative=True,
-                )
-            )
             return recipes[:4]
         if fam == "mistral5-nano":
             recipes = []
@@ -1928,19 +2400,18 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
                         cmd=f"hf download {repo}",
                     )
                 )
-            recipes.append(
-                _recipe(
-                    rid="mistral5-nano-tessera-alt-fitq",
-                    title="Kindling Tessera (EXLR8 Alternative)",
-                    engine="Tessera",
-                    hardware="1x-2x DGX Spark / Mac Studio",
-                    summary="Cross-platform 1-command Kindling Tessera recipes for Mistral-5-Nano EXLR8 across CUDA, Metal, and ROCm.",
-                    url=_kindling_recipe_url("mistral-5-nano"),
-                    cmd="tesserax --recipe kindling:mistral-5-nano serve",
-                    is_tessera=True,
-                    is_alternative=True,
+            if not recipes:
+                recipes.append(
+                    _recipe(
+                        rid="mistral5-nano-fitq-ref",
+                        title="FITQ Reference Runtime & Format Docs",
+                        engine="FITQ Reference",
+                        hardware="Apple Silicon / Metal / CUDA",
+                        summary="Reference FITQ format tooling and checkpoint loader documentation.",
+                        url="https://github.com/Morrowmake/fitq",
+                        cmd="git clone https://github.com/Morrowmake/fitq",
+                    )
                 )
-            )
             return recipes[:4]
         is_launch80 = "launch80" in prov_low or "launch80" in repo.lower()
         recipes = [
@@ -1974,17 +2445,6 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
                 ),
                 url="https://github.com/GGZ14/saber-engine" if is_launch80 else "https://github.com/Morrowmake/fitq",
                 cmd=f"git clone {'https://github.com/GGZ14/saber-engine' if is_launch80 else 'https://github.com/Morrowmake/fitq'}",
-            ),
-            _recipe(
-                rid="qwen4-tessera-alt-fitq",
-                title="Kindling Tessera (EXLR8 Alternative)",
-                engine="Tessera",
-                hardware="RTX 3090 / 5090 / Spark / Mac",
-                summary="Cross-platform 1-command Kindling Tessera recipes for Qwen4 EXLR8 v2 across CUDA, Metal, and ROCm.",
-                url=_kindling_recipe_url("qwen4-35b-a3b"),
-                cmd="tesserax --recipe kindling:qwen4-35b-a3b serve",
-                is_tessera=True,
-                is_alternative=True,
             ),
         ]
         return recipes[:4]
@@ -2020,20 +2480,9 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
                 url=repo_url or "https://pypi.org/project/lookatmyquant/",
                 cmd=f"lamq generate {repo} -p \"Explain sparse MoE routing.\"",
             ),
-            _recipe(
-                rid="mistral5-nano-tessera-alt",
-                title="Kindling Tessera (EXLR8 Alternative)",
-                engine="Tessera",
-                hardware="1x-2x DGX Spark / Mac Studio",
-                summary="Run Mistral-5-Nano natively in Kindling Tessera with EXLR8 dense overlay and MTP-3.",
-                url=_kindling_recipe_url("mistral-5-nano"),
-                cmd="tesserax --recipe kindling:mistral-5-nano serve",
-                is_tessera=True,
-                is_alternative=True,
-            ),
         ]
 
-    # 8. GGUF (all 7 families) -> llama.cpp (+ ik_llama.cpp for big MoE), Unsloth model guide, LM Studio, Ollama/Gemma docs, + Tessera EXLR8 alternative where Kindling publishes one
+    # 8. GGUF (all 7 families) -> llama.cpp (+ ik_llama.cpp for big MoE), Unsloth model guide, LM Studio, Ollama/Gemma docs
     qtag = _extract_gguf_quant_tag(manifest, arm_name)
     hf_sel = f"{repo}:{qtag}" if repo else "<owner>/<repo>:Q4_K_M"
     recipes = [
@@ -2095,77 +2544,7 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
                 cmd=f"ollama run hf.co/{hf_sel}",
             )
         )
-    if fam == "qwen4":
-        recipes.append(
-            _recipe(
-                rid="qwen4-gguf-tessera-alt",
-                title="Kindling Tessera (EXLR8 Alternative)",
-                engine="Tessera",
-                hardware="RTX 3090 / 5090 / Spark / Mac",
-                summary="Want native MTP-3 and 205 tok/s on RTX 5090? Try Kindling's verified Tessera EXLR8 v2 recipe.",
-                url=_kindling_recipe_url("qwen4-35b-a3b"),
-                cmd="tesserax --recipe kindling:qwen4-35b-a3b serve",
-                is_tessera=True,
-                is_alternative=True,
-            )
-        )
-    elif fam == "qwen38":
-        recipes.append(
-            _recipe(
-                rid="qwen38-gguf-tessera-alt",
-                title="Kindling Tessera (EXLR8 Alternative on Mac)",
-                engine="Tessera",
-                hardware="Apple Silicon Mac (24 GB+)",
-                summary="Native Metal Tessera EXLR8 recipe for Qwen3.8-27B with MTP-7 speculative decoding.",
-                url=_kindling_recipe_url("qwen3.8-27b"),
-                cmd="tesserax --recipe kindling:qwen3.8-27b serve",
-                is_tessera=True,
-                is_alternative=True,
-            )
-        )
-    elif fam == "glm53":
-        recipes.append(
-            _recipe(
-                rid="glm53-gguf-tessera-alt",
-                title="Kindling Tessera (EXLR8 Alternative)",
-                engine="Tessera",
-                hardware="1x-2x DGX Spark / PRO 6000 / Mac",
-                summary="Verified native Tessera EXLR8 recipes for GLM-5.3-Flash with DFlash2 and Vision support.",
-                url=_kindling_recipe_url("glm-5.3-flash"),
-                cmd="tesserax --recipe kindling:glm-5.3-flash serve",
-                is_tessera=True,
-                is_alternative=True,
-            )
-        )
-    elif fam == "ds41":
-        recipes.append(
-            _recipe(
-                rid="ds41-gguf-gr8-alt",
-                title="Kindling gr8 / Tessera (EXLR8 Alternative on 4x Spark)",
-                engine="Kindling gr8",
-                hardware="4x DGX Spark (TP=4)",
-                summary="Pinned 4x Spark DeepSeek-V4.1 EXLR8 recipe achieving 137.5 tok/s C=1 decode.",
-                url=_kindling_recipe_url("deepseek-v4.1-flash-1214"),
-                cmd="tesserax --recipe kindling:deepseek-v4.1-flash-1214:cuda:4x serve",
-                is_tessera=True,
-                is_alternative=True,
-            )
-        )
-    elif fam == "mistral5-nano":
-        recipes.append(
-            _recipe(
-                rid="mistral5-nano-gguf-tessera-alt",
-                title="Kindling Tessera (EXLR8 Alternative)",
-                engine="Tessera",
-                hardware="1x-2x DGX Spark / Mac Studio",
-                summary="Verified Tessera EXLR8 recipe with 4M pooled FP8 KV and built-in MTP-3.",
-                url=_kindling_recipe_url("mistral-5-nano"),
-                cmd="tesserax --recipe kindling:mistral-5-nano serve",
-                is_tessera=True,
-                is_alternative=True,
-            )
-        )
-    elif fam in ("gemma4-26b", "gemma4-31b"):
+    if fam in ("gemma4-26b", "gemma4-31b"):
         recipes.append(
             _recipe(
                 rid=f"{fam}-google-gemma4-docs",
@@ -2269,6 +2648,15 @@ def load_arm_record(
         eff_bpw = bpw_computed
 
     footprint_scope, raw_scopes = rc.extract_footprint_scopes(meta, where=f"arm({slug})")
+    # P2-3: Normalize qwen38 footprint_scope consistently across GGUF, EXLR8, and FP8
+    # (all Qwen3.8 GGUFs and EXLR8 exclude separate optional mmproj/vision and MTP weights;
+    # Qwen/Qwen3.8-27B-FP8 includes the 0.858 GiB vision encoder and excludes 0.444 GiB mtp.safetensors).
+    if fam_key == "qwen38":
+        fmt_low = fmt.strip().lower()
+        if fmt_low == "gguf" or footprint_scope.startswith("text_decoder_only"):
+            footprint_scope = "text_decoder_only"
+        elif fmt_low == "fp8" and footprint_scope in ("", "full"):
+            footprint_scope = "text_plus_vision_excl_mtp"
     footprint_scopes = {
         sk: {
             "disk_size_gib": _r(sv.get("disk_size_gib"), 2),
@@ -2277,8 +2665,38 @@ def load_arm_record(
         for sk, sv in raw_scopes.items()
     }
 
+    mem_split = _memory_split(meta, disk_size_gib, f"arm({slug})")
+
+    # P0-2: Unify host-offload disk_size_gib accounting (e.g., DS41 EXLR8 decoder_only -> full_with_engram)
+    # so disk_size_gib includes the mandatory host table across all providers while gpu_vram_gib stays decoder-only.
+    if (
+        footprint_scope == "decoder_only"
+        and mem_split["ram_offload_gib"] is not None
+        and float(mem_split["ram_offload_gib"]) > 0.01
+    ):
+        full_eng = raw_scopes.get("full_with_engram")
+        if full_eng and full_eng.get("disk_size_gib") is not None:
+            disk_size_gib = float(full_eng["disk_size_gib"])
+        elif mem_split["total_footprint_gib"] is not None:
+            disk_size_gib = float(mem_split["total_footprint_gib"])
+        footprint_scope = "full_with_engram"
+
     bpw_for_plot = eff_bpw if eff_bpw is not None else routed_bpw
     bpw_kind = "effective" if eff_bpw is not None else ("routed" if routed_bpw is not None else None)
+
+    # P0-1: Explicit GPU BPW (excl. host table) vs Total BPW (total_footprint_bytes * 8 / total_params_incl_table)
+    gpu_bpw: float | None = _r(bpw_for_plot, 4) if bpw_for_plot is not None else None
+    total_bpw: float | None = None
+    gib8 = 8.0 * float(1024**3)
+    if bpw_for_plot is not None and fam_key in FAMILY_FOOTPRINT_SPECS and mem_split["total_footprint_gib"] is not None:
+        total_bpw = round(
+            float(mem_split["total_footprint_gib"]) * gib8 / float(FAMILY_FOOTPRINT_SPECS[fam_key]["total_params"]),
+            4,
+        )
+    elif "full_with_engram" in raw_scopes and raw_scopes["full_with_engram"].get("effective_bpw") is not None:
+        total_bpw = round(float(raw_scopes["full_with_engram"]["effective_bpw"]), 4)
+    elif bpw_for_plot is not None and float(mem_split["ram_offload_gib"] or 0.0) <= 0.01:
+        total_bpw = round(float(bpw_for_plot), 4)
 
     full_s = _extract_slice_summary(summary.get("full_release"), where=f"{slug}:full_release")
     fast_s = _extract_slice_summary(summary.get("fast_core"), where=f"{slug}:fast_core")
@@ -2317,6 +2735,11 @@ def load_arm_record(
     teacher_repo = str(meta.get("teacher_repo") or "")
     teacher_dtype = str(meta.get("teacher_dtype") or "")
     teacher_src_dtype = str(meta.get("teacher_source_checkpoint_dtype") or "")
+    if not teacher_src_dtype:
+        if fam_key == "ds41":
+            teacher_src_dtype = "fp8/fp4"
+        elif fam_key == "mistral5-nano":
+            teacher_src_dtype = "fp8/mxfp4"
     teacher_comp_dtype = str(meta.get("teacher_compute_dtype") or teacher_dtype)
     ple_container = str(meta.get("ple_container") or "")
     ple_precision = str(meta.get("ple_precision") or "")
@@ -2339,10 +2762,36 @@ def load_arm_record(
     full_scorecard_sha256 = str(full_score_doc.get("scorecard_sha256") or "") if isinstance(full_score_doc, dict) else ""
     fast_scorecard_sha256 = str(fast_score_doc.get("scorecard_sha256") or "") if isinstance(fast_score_doc, dict) else ""
 
+    # P0-4 / M3: Bind both cvar5_kl value and cvar5_method against the authoritative score JSON so
+    # summary.json cannot drift from full_release.json/fast_core.json or emit unverified legacy CVaR.
+    for s_name, s_blk, s_doc in (("full_release", full_s, full_score_doc), ("fast_core", fast_s, fast_score_doc)):
+        if s_blk is None:
+            continue
+        doc_cvar = rc._opt_float(s_doc.get("cvar5_kl")) if isinstance(s_doc, dict) else None
+        doc_meth = str(s_doc.get("cvar5_method") or "").strip() if isinstance(s_doc, dict) else ""
+        cur_meth = str(s_blk.get("cvar5_method") or doc_meth or "").strip()
+        sum_cvar = rc._opt_float(s_blk.get("cvar5_kl"))
+        if doc_cvar is not None:
+            if sum_cvar is not None and abs(sum_cvar - doc_cvar) > 1e-5:
+                raise ValueError(
+                    f"CVaR-5% parity violation for {slug} ({s_name}): "
+                    f"summary.json cvar5_kl={sum_cvar:.6f} != authoritative scorecard cvar5_kl={doc_cvar:.6f} "
+                    f"(diff={abs(sum_cvar - doc_cvar):.6f} > 1e-5)"
+                )
+            s_blk["cvar5_kl"] = _r(doc_cvar, 6)
+            s_blk["cvar5_method"] = cur_meth or "global_token_tail_fp64"
+        else:
+            s_blk["cvar5_kl"] = None
+            if not cur_meth or cur_meth == "global_token_tail_fp64":
+                s_blk["cvar5_method"] = "row_avg_legacy"
+            else:
+                s_blk["cvar5_method"] = cur_meth
+
     provider = infer_provider(f"{arm_name} {slug}", fmt, str(meta.get("provider") or ""), hf_repo=model_id)
     manifest = _scrub_local_path(str(meta.get("manifest") or meta.get("quant_file") or ""))
     file_sha256 = _scrub_local_path(str(meta.get("file_sha256") or ""))
     pack_sha256, fast_pack_sha256, proc_pack_sha256 = rc.extract_pack_hashes(summary, meta)
+    corpus_tokens_sha256, fast_corpus_tokens_sha256 = compute_corpus_tokens_sha256(summary)
 
     kl_mode = str(meta.get("kl_mode") or "exact_full_vocab")
     scoring_mode = _scoring_mode_from_kl_mode(kl_mode)
@@ -2359,14 +2808,14 @@ def load_arm_record(
         bm_st = (full_s or fast_s or {}).get("benchmax_status", "N/A")
         trust_tier = "verified" if bm_st in ("OK", "WATCH", "ALARM", "FLAG") else "community"
 
-    raw_repro = _scrub_local_path(str(meta.get("repro_cmd") or ""))
+    raw_repro = _scrub_local_path(str(meta.get("seal_receipt_cmd") or meta.get("repro_cmd") or ""))
     if raw_repro and ("--out " in raw_repro or "--out=" in raw_repro) and (
         "--from-summary public_receipts/" in raw_repro
         or ("--format openai-api" in raw_repro and "--teacher-pack" in raw_repro and "--api-base" in raw_repro)
     ):
-        repro_cmd = raw_repro
+        built_cmd = raw_repro
     else:
-        repro_cmd = _build_repro_cmd(
+        built_cmd = _build_repro_cmd(
             teacher_repo or MODEL_TEACHER_INFO.get(fam_key, {}).get("teacher_repo", ""),
             model_id,
             fmt,
@@ -2380,6 +2829,11 @@ def load_arm_record(
             effective_bpw=eff_bpw,
             slice_name="fast_core",
         )
+    cmd_fields = (
+        {"seal_receipt_cmd": built_cmd}
+        if "--from-summary" in built_cmd
+        else {"repro_cmd": built_cmd}
+    )
 
     rec = {
         "slug": slug,
@@ -2391,6 +2845,8 @@ def load_arm_record(
         "family_display": fam_disp,
         "format": fmt,
         "format_label": fmt_label,
+        "activation_quant": _activation_quant_label(fmt),
+        "is_qat": _is_qat_arm(slug, arm_name, display_label),
         "ple_mode": ple_mode,
         "ple_container": ple_container,
         "ple_precision": ple_precision,
@@ -2439,13 +2895,18 @@ def load_arm_record(
         ),
         "pack_sha256": pack_sha256,
         "fast_pack_sha256": fast_pack_sha256,
+        "corpus_tokens_sha256": corpus_tokens_sha256,
+        "fast_corpus_tokens_sha256": fast_corpus_tokens_sha256,
+        "pack_sha_note": "",
         "procedural_pack_sha256": proc_pack_sha256,
         "full_scorecard_sha256": full_scorecard_sha256,
         "fast_scorecard_sha256": fast_scorecard_sha256,
-        "repro_cmd": repro_cmd,
+        **cmd_fields,
         "visibility": visibility,
         "is_private": is_priv,
         "effective_bpw": eff_bpw,
+        "gpu_bpw": gpu_bpw,
+        "total_bpw": total_bpw,
         "effective_bpw_weights_only": eff_bpw_wo,
         "routed_bpw": routed_bpw,
         "bpw_for_plot": bpw_for_plot,
@@ -2456,7 +2917,22 @@ def load_arm_record(
         "footprint_scope": footprint_scope,
         "footprint_scopes": footprint_scopes,
         "disk_size_gib": disk_size_gib,
-        **_memory_split(meta, disk_size_gib, f"arm({slug})"),
+        **mem_split,
+        **(
+            {"mtp_excluded_gib": _r(rc._opt_float(meta.get("mtp_excluded_gib")), 3)}
+            if rc._opt_float(meta.get("mtp_excluded_gib")) is not None
+            else {}
+        ),
+        **(
+            {"visual_excluded_gib": _r(rc._opt_float(meta.get("visual_excluded_gib")), 3)}
+            if rc._opt_float(meta.get("visual_excluded_gib")) is not None
+            else {}
+        ),
+        **(
+            {"container_overhead_gib": _r(rc._opt_float(meta.get("container_overhead_gib")), 3)}
+            if rc._opt_float(meta.get("container_overhead_gib")) is not None
+            else {}
+        ),
         "teacher_short": rc._parse_teacher_short(meta),
         "teacher_repo": teacher_repo,
         "teacher_dtype": teacher_dtype,
@@ -2560,10 +3036,20 @@ def load_community_submission(
     macro_can = (sum(can_kls) / len(can_kls)) if can_kls else None
     weighted_mean = rc._req_finite_nonneg(d.get("weighted_mean_kl", macro_all), "weighted_mean_kl", str(sub_path))
 
+    excl_rm_kls_sub = [v["mean_kl"] for dk, v in by_dom_clean.items() if dk != "realmark_sessions"]
+    macro_excl_rm_sub = (sum(excl_rm_kls_sub) / len(excl_rm_kls_sub)) if excl_rm_kls_sub else None
+    fid_excl_rm_sub = rc.fidelity_from_kl(macro_excl_rm_sub) if macro_excl_rm_sub is not None else None
+    rm_share_sub: float | None = None
+    if "realmark_sessions" in by_dom_clean and macro_all > 0.0 and len(by_dom_clean) > 0:
+        rm_share_sub = (by_dom_clean["realmark_sessions"]["mean_kl"] / (macro_all * len(by_dom_clean))) * 100.0
+
     slice_blk = {
         "macro_all_kl": macro_all,
         "macro_core_kl": macro_core,
         "macro_canary_kl": macro_can,
+        "macro_excl_realmark_kl": _r(macro_excl_rm_sub, 6),
+        "fidelity_excl_realmark_pct": _r(fid_excl_rm_sub, 2),
+        "realmark_share_pct": _r(rm_share_sub, 2),
         "weighted_mean_kl": weighted_mean,
         "fidelity_pct": _r(rc.fidelity_from_kl(macro_all), 2),
         "worst_domain_floor": None,
@@ -2572,6 +3058,7 @@ def load_community_submission(
         "cliff_rate_2": None,
         "tail_kl_1": None,
         "cvar5_kl": None,
+        "cvar5_method": "",
         "expected_clean_run": _r(rc._opt_float(d.get("expected_clean_run")), 1),
         "expected_clean_run_2": None,
         "control_kl": None,
@@ -2606,8 +3093,14 @@ def load_community_submission(
         "by_domain": by_dom_clean,
         "by_pos_bucket": {},
         "is_pareto_optimal": False,
+        "is_pareto_vram": False,
+        "is_pareto_total": False,
         "delta_bpw_eq": None,
+        "delta_bpw_eq_vram": None,
+        "delta_bpw_eq_total": None,
         "ref_bpw_at_kl": None,
+        "ref_bpw_at_kl_vram": None,
+        "ref_bpw_at_kl_total": None,
     }
     eff_bpw = rc._opt_positive_strict(d.get("effective_bpw"), "effective_bpw", str(sub_path))
     routed_bpw = rc._opt_positive_strict(d.get("routed_bpw"), "routed_bpw", str(sub_path))
@@ -2633,6 +3126,15 @@ def load_community_submission(
             eff_bpw = round(float(mem_split["total_footprint_gib"]) * gib8 / float(fspec["total_params"]), 4)
 
     bpw_plot = eff_bpw if eff_bpw is not None else routed_bpw
+    sub_gpu_bpw = _r(bpw_plot, 4) if bpw_plot is not None else None
+    sub_total_bpw: float | None = None
+    if bpw_plot is not None and fam_key in FAMILY_FOOTPRINT_SPECS and mem_split["total_footprint_gib"] is not None:
+        sub_total_bpw = round(
+            float(mem_split["total_footprint_gib"]) * 8.0 * float(1024**3) / float(FAMILY_FOOTPRINT_SPECS[fam_key]["total_params"]),
+            4,
+        )
+    elif bpw_plot is not None and float(mem_split["ram_offload_gib"] or 0.0) <= 0.01:
+        sub_total_bpw = round(float(bpw_plot), 4)
     teacher_repo = str(d.get("teacher_repo") or MODEL_TEACHER_INFO.get(fam_key, {}).get("teacher_repo", ""))
     manifest = _scrub_local_path(str(d.get("quant_file") or d.get("manifest") or ""))
     provider = infer_provider(f"{arm_name} {slug}", fmt, str(d.get("provider") or ""), hf_repo=hf_repo)
@@ -2682,6 +3184,8 @@ def load_community_submission(
         "family_display": fam_disp,
         "format": fmt,
         "format_label": clean_format_label(fmt),
+        "activation_quant": _activation_quant_label(fmt),
+        "is_qat": _is_qat_arm(slug, arm_name, arm_name),
         "ple_mode": str(d.get("ple_mode") or ""),
         "hardware": rc.clean_hardware_display(str(d.get("hardware") or "")),
         "eval_backend": str(d.get("runner") or d.get("eval_backend") or "community_cli"),
@@ -2690,6 +3194,21 @@ def load_community_submission(
         "slice": sub_slice,
         "suite_complete": suite_complete,
         "topk_k": topk_k,
+        **(
+            {"tail_bound_method": rc.safe_text(str(d["tail_bound_method"])).strip()}
+            if isinstance(d.get("tail_bound_method"), str) and str(d["tail_bound_method"]).strip()
+            else {}
+        ),
+        **(
+            {"topk_coverage_rate": _r(rc._opt_float(d.get("topk_coverage_rate")), 6)}
+            if rc._opt_float(d.get("topk_coverage_rate")) is not None
+            else {}
+        ),
+        **(
+            {"topk_mass_coverage": _r(rc._opt_float(d.get("topk_mass_coverage")), 6)}
+            if rc._opt_float(d.get("topk_mass_coverage")) is not None
+            else {}
+        ),
         "domains_count": domains_count,
         "is_full_10_domain": is_full_10_domain,
         "is_primary_ranked": is_primary_ranked,
@@ -2702,10 +3221,15 @@ def load_community_submission(
         "file_sha256": _scrub_local_path(str(d.get("file_sha256") or "")),
         "pack_sha256": str(d.get("corpus_sha256") or d.get("pack_sha256") or ""),
         "fast_pack_sha256": str(d.get("corpus_sha256") or d.get("pack_sha256") or ""),
+        "corpus_tokens_sha256": "",
+        "fast_corpus_tokens_sha256": "",
+        "pack_sha_note": "",
         "procedural_pack_sha256": "",
         "teacher_revision": teacher_revision,
         "tokenizer_fingerprint_sha256": tokenizer_hash,
-        "repro_cmd": _build_repro_cmd(
+        **(
+            lambda _c: {"seal_receipt_cmd": _c} if "--from-summary" in _c else {"repro_cmd": _c}
+        )(_build_repro_cmd(
             teacher_repo,
             hf_repo,
             fmt,
@@ -2721,10 +3245,12 @@ def load_community_submission(
             gpu_vram_gib=mem_split["gpu_vram_gib"] if mem_split["vram_split_recorded"] else None,
             ram_offload_gib=mem_split["ram_offload_gib"] if mem_split["vram_split_recorded"] else None,
             offload_note=mem_split["offload_note"] if mem_split["vram_split_recorded"] else None,
-        ),
+        )),
         "visibility": "public",
         "is_private": False,
         "effective_bpw": eff_bpw,
+        "gpu_bpw": sub_gpu_bpw,
+        "total_bpw": sub_total_bpw,
         "effective_bpw_weights_only": None,
         "routed_bpw": routed_bpw,
         "bpw_for_plot": bpw_plot,
@@ -2736,9 +3262,28 @@ def load_community_submission(
         "footprint_scopes": {},
         "disk_size_gib": disk_size_gib,
         **mem_split,
+        **(
+            {"mtp_excluded_gib": _r(rc._opt_float(d.get("mtp_excluded_gib")), 3)}
+            if rc._opt_float(d.get("mtp_excluded_gib")) is not None
+            else {}
+        ),
+        **(
+            {"visual_excluded_gib": _r(rc._opt_float(d.get("visual_excluded_gib")), 3)}
+            if rc._opt_float(d.get("visual_excluded_gib")) is not None
+            else {}
+        ),
+        **(
+            {"container_overhead_gib": _r(rc._opt_float(d.get("container_overhead_gib")), 3)}
+            if rc._opt_float(d.get("container_overhead_gib")) is not None
+            else {}
+        ),
         "teacher_short": teacher_repo.split("/")[-1] if teacher_repo else fam_disp,
         "teacher_repo": teacher_repo,
         "teacher_dtype": str(d.get("teacher_dtype") or "bf16"),
+        "teacher_source_checkpoint_dtype": (
+            "fp8/fp4" if fam_key == "ds41" else ("fp8/mxfp4" if fam_key == "mistral5-nano" else "")
+        ),
+        "teacher_compute_dtype": "bf16" if str(d.get("teacher_dtype") or "").lower() in ("fp8_fp4_official", "fp8_mxfp4_official") else str(d.get("teacher_dtype") or "bf16"),
         "top1_pct": {sub_slice: round(top1_rate * 100.0, 2)} if top1_rate is not None else {},
         "has_full": has_full_sub,
         "has_fast": not has_full_sub,
@@ -3585,7 +4130,7 @@ ac('trackPageview');
     .th-btn[data-tip]:hover, .th-static[data-tip]:hover { text-decoration: underline dotted rgba(255, 194, 74, 0.55); text-underline-offset: 3px; }
     .th-static[data-tip], .tier-key-item[data-tip], .pos-col[data-tip],
     .fmt-badge[data-tip], .badge-tier[data-tip], .frontier-badge[data-tip],
-    .pin-badge[data-tip], .mode-badge[data-tip], .scope-badge[data-tip] { cursor: help; }
+    .pin-badge[data-tip], .mode-badge[data-tip], .scope-badge[data-tip], .warn-badge[data-tip] { cursor: help; }
     .cmp-table th[data-tip], .cmp-table td[data-tip], .receipt-stats dt[data-tip] {
       cursor: help; text-decoration: underline dotted rgba(255, 194, 74, 0.36); text-underline-offset: 3px;
     }
@@ -3631,6 +4176,17 @@ ac('trackPageview');
       padding: 1px 6px; border-radius: 5px; margin-left: 4px;
       background: rgba(239, 106, 80, 0.14); color: var(--bad); border: 1px solid rgba(239, 106, 80, 0.34); white-space: nowrap;
     }
+    .warn-badge {
+      display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: middle;
+      font-family: var(--font-mono); font-size: 10px; font-weight: 600;
+      padding: 1px 6px; border-radius: 5px;
+      background: rgba(255, 194, 74, 0.14); color: var(--amber); border: 1px solid rgba(255, 194, 74, 0.38); white-space: nowrap;
+    }
+    .qat-notice {
+      margin: 0 0 12px; padding: 9px 12px; border-radius: 8px;
+      background: rgba(255, 194, 74, 0.11); border: 1px solid rgba(255, 194, 74, 0.38);
+      color: var(--amber); font-size: 12px; line-height: 1.45;
+    }
     .pin-badge {
       display: inline-block; font-family: var(--font-mono); font-size: 10px; font-weight: 500;
       padding: 0 5px; border-radius: 5px; color: var(--muted); border: 1px solid var(--line-strong); white-space: nowrap;
@@ -3640,6 +4196,27 @@ ac('trackPageview');
       padding: 0 6px; border-radius: 5px; color: var(--ember); background: rgba(255, 107, 26, 0.12);
       border: 1px solid rgba(255, 107, 26, 0.4); white-space: nowrap;
     }
+    .quarantine-banner {
+      flex: 1 1 100%; margin-top: 8px; padding: 10px 12px; border-radius: 9px;
+      background: rgba(255, 194, 74, 0.09); border: 1px solid rgba(255, 194, 74, 0.42);
+      color: var(--paper); font-size: 12px; line-height: 1.45; min-width: 0;
+    }
+    .q-ban-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 5px; }
+    .q-ban-pill {
+      display: inline-flex; align-items: center; font-family: var(--font-mono); font-size: 10px; font-weight: 700;
+      letter-spacing: 0.06em; padding: 2px 7px; border-radius: 999px;
+      background: rgba(255, 194, 74, 0.20); color: var(--amber); border: 1px solid rgba(255, 194, 74, 0.50);
+      white-space: nowrap;
+    }
+    .q-ban-list { margin: 0; padding-left: 18px; color: var(--muted); font-size: 11.5px; }
+    .q-ban-list li { margin: 2px 0; overflow-wrap: anywhere; }
+    .q-ban-list code { font-family: var(--font-mono); color: var(--amber); font-size: 11px; }
+    .quality-strip {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px;
+      padding: 8px 11px; margin: 0 0 12px; border-radius: 8px;
+      background: var(--surface-2); border: 1px solid var(--line); font-size: 12px; color: var(--muted);
+    }
+    .quality-strip strong { font-family: var(--font-mono); color: var(--white-hot); font-weight: 600; }
 
     /* Desktop Table Shell (matches BusinessMark) */
     .table-shell {
@@ -4480,6 +5057,11 @@ __PRIVATE_BANNER__
             <button class="seg-btn active" type="button" data-size="vram" aria-pressed="true" title="GPU VRAM the quant keeps on the GPU">GPU VRAM</button>
             <button class="seg-btn" type="button" data-size="total" aria-pressed="false" title="GPU VRAM plus System RAM offload (PLE / Engram tables)">Total (VRAM + RAM)</button>
           </div>
+          <div class="seg-group" id="quality-group" role="group" aria-label="Quality metric view">
+            <button class="seg-btn active" type="button" data-qmode="macro" aria-pressed="true" data-tip="macro_kl">Macro KL (10)</button>
+            <button class="seg-btn" type="button" data-qmode="nkl" aria-pressed="false" data-tip="nkl_control">NKL</button>
+            <button class="seg-btn" type="button" data-qmode="excl_rm" aria-pressed="false" data-tip="excl_realmark">Excl. RealMark (9)</button>
+          </div>
           <label class="custom-gb" title="Custom rig: GPU VRAM budget in GiB (exact value, no headroom added)"><span id="rig-vram-label">VRAM GiB</span>
             <input id="rig-vram-input" type="number" min="1" step="1" placeholder="24" aria-label="Custom rig VRAM GiB">
           </label>
@@ -4506,7 +5088,8 @@ __PRIVATE_BANNER__
             <div class="seg-group" role="group" aria-label="X axis metric">
               <button class="seg-btn active" type="button" data-xmetric="vram" aria-pressed="true" data-tip="vram_bpw">GPU VRAM</button>
               <button class="seg-btn" type="button" data-xmetric="total" aria-pressed="false" data-tip="total_gib">Total GiB</button>
-              <button class="seg-btn" type="button" data-xmetric="bpw" aria-pressed="false" data-tip="eff_bpw">Eff. BPW</button>
+              <button class="seg-btn" type="button" data-xmetric="bpw" aria-pressed="false" data-tip="gpu_bpw">GPU BPW</button>
+              <button class="seg-btn" type="button" data-xmetric="total_bpw" aria-pressed="false" data-tip="total_bpw">Total BPW</button>
             </div>
             <div class="seg-group" role="group" aria-label="Y axis metric">
               <button class="seg-btn active" type="button" data-ymetric="fidelity" aria-pressed="true" data-tip="fidelity">Fidelity %</button>
@@ -4543,8 +5126,8 @@ __PRIVATE_BANNER__
                 <th class="tier-rail-th" scope="col" data-tip="tier">Tier</th>
                 <th class="pin-col-th center" scope="col"><span class="th-static" data-tip="chart_pin">Pin</span></th>
                 <th class="sortable sticky-col" data-sort="name" aria-sort="none"><button class="th-btn" type="button">Quant / Provider<span class="arrow"></span></button></th>
-                <th class="sortable right" data-sort="size" aria-sort="none"><button class="th-btn" type="button" data-tip="vram_bpw"><span id="size-th-label">GPU VRAM / BPW</span><span class="arrow"></span></button></th>
-                <th class="sortable right sort-active" data-sort="kl" aria-sort="ascending"><button class="th-btn" type="button" data-tip="fidelity">Fidelity / KL<span class="arrow"></span></button></th>
+                <th class="sortable right" data-sort="size" aria-sort="none"><button class="th-btn" type="button" data-tip="vram_bpw"><span id="size-th-label">GPU VRAM / GPU BPW</span><span class="arrow"></span></button></th>
+                <th class="sortable right sort-active" data-sort="kl" aria-sort="ascending"><button class="th-btn" type="button" data-tip="fidelity"><span id="kl-th-label">Fidelity / KL</span><span class="arrow"></span></button></th>
                 <th><span class="th-static" data-tip="domains_10">10 Domains<span class="th-sub">6 core | 4 held-out</span></span></th>
                 <th class="sortable right" data-sort="cvar" aria-sort="none"><button class="th-btn" type="button" data-tip="cvar5">Tail Risk<span class="th-sub">CVaR-5% KL</span><span class="arrow"></span></button></th>
                 <th class="sortable right" data-sort="long" aria-sort="none"><button class="th-btn" type="button" data-tip="long_32k">Long Context<span class="th-sub">32K KL · position decay</span><span class="arrow"></span></button></th>
@@ -4608,7 +5191,7 @@ __PRIVATE_BANNER__
         <article class="feat" id="m-benchmax">
           <div class="feat-k">05 · BENCHMAX</div>
           <h3>Overfitting verification</h3>
-          <p>Every quant is scored on public prompts and on an offline private vault. Benchmax runs family-normalized paired Difference-in-Differences (IVW log-ratio DiD with Holm correction) against each model family's highest-fidelity clean reference anchor so intrinsic prompt difficulty cancels out and only genuine calibration overfitting triggers WATCH or ALARM.</p>
+          <p>Every quant is scored on public prompts and on an offline private vault. Benchmax runs family-normalized paired Difference-in-Differences (IVW log-ratio DiD with Holm correction) against each model family's clean PTQ / non-QAT reference anchor (selected by safety, then neutrality tier Q8_0/FP8 &gt; neutral standard &gt; vendor, then lowest Macro KL) so intrinsic prompt difficulty cancels out and only genuine calibration overfitting triggers WATCH or ALARM.</p>
           <div class="feat-foot"><span class="feat-stat" data-stat="benchmax"></span><button class="link-btn" type="button" data-sort-goto="bm">Rank by Benchmax DiD</button></div>
         </article>
         <article class="feat" id="m-proc">
@@ -4633,38 +5216,43 @@ __PRIVATE_BANNER__
             teacher (BF16, or native FP8/FP4 checkpoint with BF16 compute where released as FP8/FP4) across a frozen multi-domain corpus. No LLM judge, no WikiText-only blind spots.
           </p>
           <ul>
-            <li><strong>Macro KL &amp; Fidelity %:</strong> Unweighted mean exact full-vocabulary KL divergence across all 10 domains (6 core + 4 held-out canary). Fidelity % = <code>100 * exp(-KL)</code>. Exact 10-domain runs are ranked separately from partial or Top-K API lower-bound runs.</li>
-            <li><strong>Evaluation Slices:</strong> Per-tokenizer packed <code>full_release</code> (~1.15M scored tokens incl. 32K long-context) and <code>fast_core</code> (~145K-148K total scored tokens / ~72K public-only tokens, an exact 10-domain prefix of <code>full_standard</code>), plus deterministic Layer-2 procedural verification.</li>
+            <li><strong>Macro KL &amp; Fidelity %:</strong> Unweighted mean exact full-vocabulary KL divergence across the 10 standard-length domains (<code>full_standard</code>, ~418K scored tokens: 6 core + 4 held-out canary). Fidelity % = <code>100 * exp(-KL)</code>. Long-context 32K (<code>long_32k</code>, ~737K tokens) is scored separately. Exact 10-domain runs are ranked separately from partial or Top-K API lower-bound runs.</li>
+            <li><strong>Evaluation Slices &amp; Weight Isolation:</strong> Per-tokenizer packed <code>full_release</code> (~1.15M total scored tokens = ~418K <code>full_standard</code> + ~737K <code>long_32k</code>) and <code>fast_core</code> (~145K-148K total / ~72K public-only tokens, an exact 10-domain prefix of <code>full_standard</code>), plus deterministic Layer-2 procedural verification. Verified runs use <code>dequant_ref_only</code> to isolate weight quantization from runtime kernels and KV cache.</li>
             <li><strong>Fits My Machine:</strong> Filter by measured on-disk weight footprint (GiB) with KV-cache headroom for 16 GiB to 512 GiB GPUs and unified memory nodes. Decoder-only scopes (e.g., models with external Engram tables) are explicitly badged with both scopes.</li>
-            <li><strong>Benchmax Verification:</strong> Paired public vs. offline private canary checks catch calibration overfitting via bootstrap 95% confidence intervals.</li>
-            <li><strong>Clean-Base Policy:</strong> Main tables evaluate unmodified base-model quantizations pinned to exact HuggingFace commit SHAs.</li>
+            <li><strong>Benchmax Verification:</strong> Family-normalized IVW log-ratio Difference-in-Differences (DiD) with Holm correction against each family's clean PTQ / non-QAT reference anchor catches public vs. offline private canary overfitting (paired bootstrap 95% CIs are used for row-paired head-to-head comparisons).</li>
+            <li><strong>Clean-Base Policy &amp; Disclosures:</strong> Main tables evaluate unmodified base-model quantizations pinned to exact HuggingFace commit SHAs. Activation-quantized formats (<code>W4A4 (FP4 acts)</code>) and retrained QAT checkpoints (<code>QAT (retrained)</code>) are explicitly badged.</li>
           </ul>
         </div>
 
         <div class="panel">
           <h2>How to submit to <code>kindlingai/quantmark</code></h2>
           <p>
-            Score any locally served quantization against a precomputed public teacher pack (no 400B teacher download required),
-            or package an exact local <code>scores/summary.json</code> with <code>--from-summary</code>, and open a PR.
+            Download a precomputed public teacher pack from <a href="https://huggingface.co/datasets/kindlingai/quantmark-teacher-packs" target="_blank" rel="noopener">kindlingai/quantmark-teacher-packs</a>
+            (no 400B teacher download required), score your locally served quantization via OpenAI-API top-K lower bound (<code>topk_api_k20</code>),
+            or seal an existing exact local <code>scores/summary.json</code> receipt with <code>--from-summary</code> (receipt sealing only, does not run inference), and open a PR.
           </p>
           <div class="code-box"><button class="copy-btn" type="button" data-copy="git clone https://github.com/kindlingai/quantmark.git
 cd quantmark && pip install -e .
-quantmark eval --model Qwen/Qwen4-35B-A3B --quant unsloth/Qwen4-35B-A3B-GGUF --quant-format gguf --format openai-api --api-base http://127.0.0.1:8080/v1 --api-model Qwen4-35B-A3B-UD-Q4_K_XL --file UD-Q4_K_XL --disk-size-gib 33.75 --effective-bpw 5.14 --teacher-pack ./public_teacher_packs/qwen4-35b-a3b --out submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json
-quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json">Copy</button><span class="cm"># 1. Install QuantMark CLI</span>
+hf download kindlingai/quantmark-teacher-packs --repo-type dataset --local-dir ./public_teacher_packs
+quantmark eval --model Qwen/Qwen4-35B-A3B --quant unsloth/Qwen4-35B-A3B-GGUF --quant-format gguf --format openai-api --api-base http://127.0.0.1:8080/v1 --api-model Qwen4-35B-A3B-UD-Q4_K_XL --file UD-Q4_K_XL --commit-sha 3260a77d6f04ad2a5b227b1915b6a1d148140fad --disk-size-gib 33.75 --gpu-vram-gib 22.97 --ram-offload-gib 10.77 --effective-bpw 5.63 --teacher-pack ./public_teacher_packs/qwen4 --out submissions/qwen4/unsloth/ud-q4-k-xl.json
+quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json">Copy</button><span class="cm"># 1. Install QuantMark CLI &amp; download public teacher packs</span>
 git clone https://github.com/kindlingai/quantmark.git
 cd quantmark &amp;&amp; pip install -e .
+hf download kindlingai/quantmark-teacher-packs --repo-type dataset --local-dir ./public_teacher_packs
 
 <span class="cm"># 2. Score an OpenAI-compatible server against the public teacher pack</span>
-<span class="cm">#    (or pass --from-summary public_receipts/&lt;arm&gt;/scores/summary.json --slice fast_core)</span>
+<span class="cm">#    (supports token-ID and decoded-string logprobs via --tokenizer;</span>
+<span class="cm">#     --from-summary seals an existing local summary.json without running inference)</span>
 quantmark eval --model <span class="kw">Qwen/Qwen4-35B-A3B</span> \
   --quant <span class="kw">unsloth/Qwen4-35B-A3B-GGUF</span> --quant-format gguf --format openai-api \
   --api-base http://127.0.0.1:8080/v1 --api-model Qwen4-35B-A3B-UD-Q4_K_XL \
-  --file UD-Q4_K_XL --disk-size-gib 33.75 --effective-bpw 5.14 \
-  --teacher-pack ./public_teacher_packs/qwen4-35b-a3b \
-  --out submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json
+  --file UD-Q4_K_XL --commit-sha 3260a77d6f04ad2a5b227b1915b6a1d148140fad \
+  --disk-size-gib 33.75 --gpu-vram-gib 22.97 --ram-offload-gib 10.77 --effective-bpw 5.63 \
+  --teacher-pack ./public_teacher_packs/qwen4 \
+  --out submissions/qwen4/unsloth/ud-q4-k-xl.json
 
 <span class="cm"># 3. Validate provenance &amp; open a PR to kindlingai/quantmark</span>
-quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json</div>
+quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
           <p style="margin-bottom:0">
             Automated CI verifies schema, HuggingFace repo/commit provenance, and corpus SHA256 for the
             <strong>Community</strong> badge; independent reproduction promotes entries to <strong>Verified</strong>.
@@ -4734,18 +5322,18 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
     </p>
     <div class="step-list">
       <div class="step-card">
-        <div class="step-title">1. Install the QuantMark CLI</div>
-        <div class="code-box">git clone https://github.com/kindlingai/quantmark.git &amp;&amp; cd quantmark &amp;&amp; pip install -e .<button class="copy-btn" type="button" data-copy="git clone https://github.com/kindlingai/quantmark.git && cd quantmark && pip install -e .">Copy</button></div>
+        <div class="step-title">1. Install QuantMark CLI &amp; download public teacher packs</div>
+        <div class="code-box">git clone https://github.com/kindlingai/quantmark.git &amp;&amp; cd quantmark &amp;&amp; pip install -e . &amp;&amp; hf download kindlingai/quantmark-teacher-packs --repo-type dataset --local-dir ./public_teacher_packs<button class="copy-btn" type="button" data-copy="git clone https://github.com/kindlingai/quantmark.git && cd quantmark && pip install -e . && hf download kindlingai/quantmark-teacher-packs --repo-type dataset --local-dir ./public_teacher_packs">Copy</button></div>
       </div>
       <div class="step-card">
-        <div class="step-title">2. Score a served quant against the public teacher pack (or pass --from-summary)</div>
-        <div class="code-box">quantmark eval --model Qwen/Qwen4-35B-A3B --quant unsloth/Qwen4-35B-A3B-GGUF --quant-format gguf --format openai-api --api-base http://127.0.0.1:8080/v1 --api-model Qwen4-35B-A3B-UD-Q4_K_XL --file UD-Q4_K_XL --disk-size-gib 33.75 --effective-bpw 5.14 --teacher-pack ./public_teacher_packs/qwen4-35b-a3b --out submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<button class="copy-btn" type="button" data-copy="quantmark eval --model Qwen/Qwen4-35B-A3B --quant unsloth/Qwen4-35B-A3B-GGUF --quant-format gguf --format openai-api --api-base http://127.0.0.1:8080/v1 --api-model Qwen4-35B-A3B-UD-Q4_K_XL --file UD-Q4_K_XL --disk-size-gib 33.75 --effective-bpw 5.14 --teacher-pack ./public_teacher_packs/qwen4-35b-a3b --out submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json">Copy</button></div>
+        <div class="step-title">2. Score a served quant via OpenAI-API top-K lower bound (or seal a precomputed summary with --from-summary)</div>
+        <div class="code-box">quantmark eval --model Qwen/Qwen4-35B-A3B --quant unsloth/Qwen4-35B-A3B-GGUF --quant-format gguf --format openai-api --api-base http://127.0.0.1:8080/v1 --api-model Qwen4-35B-A3B-UD-Q4_K_XL --file UD-Q4_K_XL --commit-sha 3260a77d6f04ad2a5b227b1915b6a1d148140fad --disk-size-gib 33.75 --gpu-vram-gib 22.97 --ram-offload-gib 10.77 --effective-bpw 5.63 --teacher-pack ./public_teacher_packs/qwen4 --out submissions/qwen4/unsloth/ud-q4-k-xl.json<button class="copy-btn" type="button" data-copy="quantmark eval --model Qwen/Qwen4-35B-A3B --quant unsloth/Qwen4-35B-A3B-GGUF --quant-format gguf --format openai-api --api-base http://127.0.0.1:8080/v1 --api-model Qwen4-35B-A3B-UD-Q4_K_XL --file UD-Q4_K_XL --commit-sha 3260a77d6f04ad2a5b227b1915b6a1d148140fad --disk-size-gib 33.75 --gpu-vram-gib 22.97 --ram-offload-gib 10.77 --effective-bpw 5.63 --teacher-pack ./public_teacher_packs/qwen4 --out submissions/qwen4/unsloth/ud-q4-k-xl.json">Copy</button></div>
       </div>
       <div class="step-card">
         <div class="step-title">3. Validate &amp; open a Pull Request</div>
-        <div class="code-box">quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<button class="copy-btn" type="button" data-copy="quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json">Copy</button></div>
+        <div class="code-box">quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json<button class="copy-btn" type="button" data-copy="quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json">Copy</button></div>
         <div style="margin-top:6px;font-size:12px;color:var(--muted);">
-          CI verifies the schema, HuggingFace repo/commit provenance, corpus SHA256, and metric bounds automatically. See <code>CONTRIBUTING.md</code> for full format notes (GGUF, EXL3, NVFP4, FP8, AWQ, EXLR8).
+          CI verifies the schema, HuggingFace repo/commit provenance, corpus SHA256, and metric bounds automatically. See <a href="https://huggingface.co/datasets/kindlingai/quantmark-teacher-packs" target="_blank" rel="noopener">public teacher packs</a> and <code>CONTRIBUTING.md</code> for format notes (GGUF, EXL3, NVFP4, FP8, AWQ, EXLR8).
         </div>
       </div>
     </div>
@@ -4834,19 +5422,34 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       tier_c: { t: "Tier C · Compact (88-92%)", b: "Macro KL roughly 0.0834 to 0.1278. Ultra-low-bit compression with noticeable divergence on strict syntax, code, or hard reasoning.", h: "Inspect the Reliability tab (CVaR-5% and Hard Flips) before using for coding/agents." },
       tier_d: { t: "Tier D · Extreme (<88%)", b: "Macro KL > 0.1278. Heavy probability distortion from extreme bit-width reduction.", h: "Best reserved for experimentation or ultra-constrained hardware." },
       vram_bpw: {
-        t: "GPU VRAM & Effective BPW",
-        b: "Weight footprint resident on GPU (GiB) alongside average bits per weight (BPW) across all parameters. Use the Total toggle to include CPU-offloaded embedding or Engram tables.",
+        t: "GPU VRAM & GPU BPW (excl. host table)",
+        b: "Weight footprint resident on GPU (GiB) alongside GPU BPW (8 * GPU weight bytes / decoder parameters, excluding host-RAM PLE or Engram tables). Switch to Total (VRAM + RAM) to view full footprint and Total BPW.",
         h: "Smaller fits tighter GPUs; leave ~10-15% VRAM headroom for KV cache and activations."
       },
       total_gib: {
         t: "Total Footprint (VRAM + System RAM)",
-        b: "Combined memory needed across GPU VRAM plus any weights offloaded to host System RAM (such as Gemma-4 Per-Layer Embeddings or Engram tables).",
+        b: "Combined memory needed across GPU VRAM plus any weights offloaded to host System RAM (such as Per-Layer Embeddings or Engram tables).",
         h: "Critical for unified-memory machines (like DGX Spark or Apple Silicon) where GPU and CPU share one pool."
       },
+      gpu_bpw: {
+        t: "GPU BPW (excl. host table)",
+        b: "Average bits per weight across GPU-resident decoder weights (excluding CPU-offloaded PLE or Engram lookup tables). Identical to Total BPW on models without host-offload tables.",
+        h: "Measures GPU VRAM compression efficiency; use Total BPW to compare full disk/unified-memory footprint."
+      },
+      total_bpw: {
+        t: "Total BPW (incl. host table)",
+        b: "Total weight bytes across GPU VRAM plus host-offloaded tables multiplied by 8, divided by total model parameters.",
+        h: "Accounts for the full memory and disk cost of offloaded PLE/Engram tables on unified-memory or host-RAM-constrained systems."
+      },
       eff_bpw: {
-        t: "Effective BPW (Bits Per Weight)",
-        b: "Total weight bytes on disk multiplied by 8, divided by total model parameters. Accounts for quantization scales, block metadata, and higher-precision sensitive layers.",
-        h: "Lower = smaller model. BF16 is 16.0 bpw; 4-bit quants typically sit around 4.1-5.0 eff. bpw."
+        t: "GPU BPW (excl. host table) / Effective BPW",
+        b: "Average bits per weight across GPU-resident decoder weights (excluding host-RAM tables on offload architectures, or all weights on standard models). Accounts for quantization scales, block metadata, and higher-precision sensitive layers.",
+        h: "Lower = smaller GPU footprint. Switch to Total (VRAM + RAM) or Total BPW to include offloaded host tables."
+      },
+      excl_realmark: {
+        t: "Macro KL Excl. RealMark (9 Domains)",
+        b: "Unweighted mean exact KL across the 9 non-RealMark domains (5 core + 4 held-out canary), excluding realmark_sessions for cross-check transparency.",
+        h: "Verify that rankings hold both with all 10 domains and when excluding RealMark multi-turn sessions."
       },
       routed_bpw: {
         t: "Effective vs Routed BPW",
@@ -4935,7 +5538,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       },
       benchmax: {
         t: "Benchmax Overfitting Check (Family-Normalized DiD)",
-        b: "Runs slice-stratified IVW log-ratio Difference-in-Differences (DiD) with Holm correction on paired public vs offline private-vault prompts against each model family's highest-fidelity clean reference anchor (with Welch t + Holm fallback excluding n<5 strata when no family peer exists).",
+        b: "Runs slice-stratified IVW log-ratio Difference-in-Differences (DiD) with Holm correction on paired public vs offline private-vault prompts against each model family's clean PTQ / non-QAT reference anchor (selected by safety, then neutrality tier Q8_0/FP8 > neutral standard > vendor, then lowest Macro KL; Welch t + Holm fallback excluding n<5 strata when no family peer exists).",
         h: "Cancels out intrinsic private-vs-public doc difficulty. OK (~0% DiD) = generalizes honestly; WATCH or ALARM = public prompts look artificially better than unseen private text."
       },
       benchmax_ratio: {
@@ -4949,9 +5552,9 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         h: "Use Family DiD for apples-to-apples overfitting detection across intrinsic doc difficulty."
       },
       pareto: {
-        t: "Pareto Frontier",
-        b: "A quant is on the Pareto frontier when no other quant of the same base model is both smaller (lower eff. BPW) AND closer to the teacher (lower Macro KL).",
-        h: "Frontier picks give you the best possible fidelity for their size class."
+        t: "Pareto Frontier (GPU VRAM vs Total)",
+        b: "A quant is on the active Pareto frontier when no other quant of the same base model is both smaller on the selected footprint scope (GPU VRAM / GPU BPW vs Total GiB / Total BPW) AND closer to the teacher (lower Macro KL).",
+        h: "Switch between GPU VRAM and Total (VRAM + RAM) to see how offloaded host tables shift frontier membership."
       },
       chart_pin: {
         t: "Pin Quants to Chart",
@@ -5009,9 +5612,9 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         h: "Lower is better; closely tracks full_release Macro KL."
       },
       nkl_control: {
-        t: "NKL / ControlKL",
-        b: "Normalized KL (NKL) expresses this quant's KL as a percentage of a reference baseline's ControlKL, making relative degradation easy to compare across slices.",
-        h: "Lower NKL % means closer fidelity relative to the control baseline."
+        t: "NKL (Entropy-Normalized KL) / ControlKL",
+        b: "Normalized KL (NKL = Macro KL / teacher entropy) expresses quantization KL as a fraction of the teacher's intrinsic next-token entropy, normalizing away base-model entropy scale differences.",
+        h: "Lower NKL % means less relative distortion of the teacher's distribution."
       },
       scoring_mode: {
         t: "Scoring Mode (Exact Full-Vocab vs Top-K LB)",
@@ -5080,7 +5683,22 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       fmt_mxfp4: { t: "MXFP4 Format (Microscaling FP4)", b: "OCP Microscaling 4-bit floating-point format sharing a power-of-two scale exponent across 32-weight blocks.", h: "Hardware-friendly 4-bit format used in several native MoE checkpoints." },
       fmt_fp8: { t: "FP8 Format (8-bit Floating Point)", b: "8-bit floating-point weights (typically E4M3), halving BF16 weight memory while staying near-lossless.", h: "Common high-fidelity baseline (~99%+ fidelity)." },
       fmt_awq: { t: "AWQ Format (Activation-Aware)", b: "Activation-Aware Weight Quantization (typically W4A16) that protects salient weight channels using activation statistics.", h: "Fast standard 4-bit GPU format supported by vLLM, SGLang, and TensorRT-LLM." },
-      fmt_lamq: { t: "Quantization Format", b: "Weight compression format used to quantize this model checkpoint.", h: "Compare across formats on the Pareto chart to see which gives the best fidelity at your size budget." }
+      fmt_lamq: { t: "Quantization Format", b: "Weight compression format used to quantize this model checkpoint.", h: "Compare across formats on the Pareto chart to see which gives the best fidelity at your size budget." },
+      eval_backend_dequant: {
+        t: "Eval Backend: dequant_ref_only",
+        b: "Verified QuantMark runs dequantize checkpoint weights into BF16 and compute exact FP64 full-vocabulary KL against the native base teacher. This isolates weight quantization quality from runtime kernel approximations and KV-cache quantization.",
+        h: "Apples-to-apples weight fidelity; live serving speed and runtime kernel behavior are measured separately."
+      },
+      act_quant_w4a4: {
+        t: "Activation Quantization (W4A4 vs W*A16)",
+        b: "NVFP4 quantizes both weights and activations to 4-bit FP4 (W4A4), whereas weight-only formats (GGUF, EXL3, EXLR8, AWQ) keep activations in BF16/FP16 (W*A16).",
+        h: "Activation quantization adds extra distribution shift beyond weight quantization alone."
+      },
+      qat_disclosure: {
+        t: "QAT (Quantization-Aware Training)",
+        b: "QAT checkpoints are retrained with quantization in the loop, shifting weights away from the unmodified base checkpoint. Because the reference teacher is the original base model, QAT KL divergence is not directly comparable to pure Post-Training Quantization (PTQ).",
+        h: "Evaluate QAT checkpoints separately from PTQ rows when comparing teacher KL."
+      }
     };
     function fmtTipKey(fmtLabel) {
       const u = String(fmtLabel || "").toUpperCase();
@@ -5112,6 +5730,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
     const IS_TOUCH = window.matchMedia("(pointer: coarse)").matches || window.innerWidth <= 768;
     const state = {
       model: null, hwPreset: "any", customVram: null, customRam: null, unified: false, sizeMode: "vram",
+      qualityMode: "macro",
       search: "", format: "ALL", provider: "ALL", tier: "ALL",
       view: "split", xMetric: "vram", yMetric: "fidelity", sortKey: "kl", sortDir: "asc", showAll: false,
       activeSlug: null, drawerTab: "domains", compareSlug: null, comboItems: [], comboActive: -1,
@@ -5223,6 +5842,195 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
     }
     function isNum(v) { return v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v)); }
     function primarySlice(arm) { return arm.full || arm.fast || null; }
+    function gpuBpwVal(a) {
+      if (isNum(a.gpu_bpw)) return Number(a.gpu_bpw);
+      if (isNum(a.bpw_for_plot)) return Number(a.bpw_for_plot);
+      return isNum(a.effective_bpw) ? Number(a.effective_bpw) : null;
+    }
+    function totalBpwVal(a) {
+      if (isNum(a.total_bpw)) return Number(a.total_bpw);
+      const m = memOf(a);
+      if (m.ram <= 0.01) return gpuBpwVal(a);
+      return null;
+    }
+    function activeBpwVal(a) {
+      return state.sizeMode === "total" ? (totalBpwVal(a) ?? gpuBpwVal(a)) : gpuBpwVal(a);
+    }
+    function qualityModeLbl() {
+      if (state.qualityMode === "excl_rm") return "Excl. RealMark (9)";
+      if (state.qualityMode === "nkl") return "NKL";
+      return "Macro KL (10)";
+    }
+    function extractParetoHullJs(pts) {
+      if (!pts.length) return [];
+      const ordered = [...pts].sort((a, b) => (a.x - b.x) || (a.q - b.q));
+      const hull = [];
+      let bestQ = Infinity;
+      for (const p of ordered) {
+        if (hull.length && Math.abs(p.x - hull[hull.length - 1].x) <= 1e-12) {
+          if (p.q < hull[hull.length - 1].q - 1e-12) {
+            hull[hull.length - 1] = p;
+            bestQ = p.q;
+          }
+          continue;
+        }
+        if (p.q < bestQ - 1e-12) {
+          hull.push(p);
+          bestQ = p.q;
+        }
+      }
+      return hull;
+    }
+    function interpBpwAtKlJs(hull, klVal) {
+      if (hull.length < 2 || !isNum(klVal) || klVal <= 0) return null;
+      if (klVal > hull[0].q + 1e-12 || klVal < hull[hull.length - 1].q - 1e-12) return null;
+      const logK = Math.log(Math.max(klVal, 1e-12));
+      for (let i = 0; i < hull.length - 1; i++) {
+        const p0 = hull[i], p1 = hull[i + 1];
+        if (p1.q - 1e-12 <= klVal && klVal <= p0.q + 1e-12) {
+          if (Math.abs(p0.q - p1.q) < 1e-12) return p0.x;
+          const lk0 = Math.log(Math.max(p0.q, 1e-12));
+          const lk1 = Math.log(Math.max(p1.q, 1e-12));
+          const t = (logK - lk0) / (lk1 - lk0);
+          return p0.x + t * (p1.x - p0.x);
+        }
+      }
+      return null;
+    }
+    let _frontierCacheKey = "";
+    let _frontierCacheMap = null;
+    function computeActiveFrontierMap() {
+      if (state.qualityMode === "macro") return null;
+      const arms = (RAW && RAW.arms) || [];
+      const key = `${state.sizeMode}|${state.qualityMode}|${arms.length}`;
+      if (_frontierCacheKey === key && _frontierCacheMap) return _frontierCacheMap;
+      const out = new Map();
+      const groups = new Map();
+      for (const a of arms) {
+        if (a.is_primary_ranked === false || (a.scoring_mode || "exact_full_vocab") !== "exact_full_vocab") continue;
+        const s = primarySlice(a);
+        const qv = qualityKlVal(s);
+        if (!s || !isNum(qv)) continue;
+        const gKey = `${a.family_key}|${a.scoring_mode || "exact_full_vocab"}|${a.is_full_10_domain !== false}`;
+        if (!groups.has(gKey)) groups.set(gKey, []);
+        groups.get(gKey).push({ arm: a, q: Number(qv) });
+      }
+      for (const grp of groups.values()) {
+        let useBpw = true;
+        const pts = [];
+        if (state.sizeMode === "total") {
+          const allTotBpw = grp.every(it => isNum(totalBpwVal(it.arm)));
+          const allTotGib = grp.every(it => isNum(sizeVal(it.arm, "total")));
+          if (!allTotBpw && !allTotGib) continue;
+          useBpw = allTotBpw;
+          for (const it of grp) {
+            const xv = useBpw ? totalBpwVal(it.arm) : sizeVal(it.arm, "total");
+            if (isNum(xv)) pts.push({ slug: it.arm.slug, x: Number(xv), q: it.q });
+          }
+        } else {
+          for (const it of grp) {
+            const xv = gpuBpwVal(it.arm);
+            if (isNum(xv)) pts.push({ slug: it.arm.slug, x: Number(xv), q: it.q });
+          }
+        }
+        const fullHull = extractParetoHullJs(pts);
+        for (let idx = 0; idx < pts.length; idx++) {
+          const p = pts[idx];
+          const isPar = fullHull.some(h => Math.abs(p.x - h.x) <= 1e-12 && Math.abs(p.q - h.q) <= 1e-12);
+          let refBpw = null, deltaBpw = null;
+          if (useBpw) {
+            const refHull = isPar ? extractParetoHullJs(pts.filter((_, j) => j !== idx)) : fullHull;
+            const bRef = interpBpwAtKlJs(refHull, p.q);
+            if (bRef !== null) {
+              refBpw = Math.round(bRef * 1000) / 1000;
+              deltaBpw = Math.round((bRef - p.x) * 1000) / 1000;
+            }
+          }
+          out.set(p.slug, { isPareto: isPar, refBpw, deltaBpw });
+        }
+      }
+      _frontierCacheKey = key;
+      _frontierCacheMap = out;
+      return out;
+    }
+    function isParetoActive(arm, s) {
+      if (!s) return false;
+      if (state.qualityMode !== "macro" && arm && arm.slug) {
+        const fmap = computeActiveFrontierMap();
+        const hit = fmap && fmap.get(arm.slug);
+        return Boolean(hit && hit.isPareto);
+      }
+      if (state.sizeMode === "total") {
+        if (typeof s.is_pareto_total === "boolean") return s.is_pareto_total;
+        return s.is_pareto_optimal === true;
+      }
+      if (typeof s.is_pareto_vram === "boolean") return s.is_pareto_vram;
+      return s.is_pareto_optimal === true;
+    }
+    function activeDeltaBpw(arm, s) {
+      if (!s) return null;
+      if (state.qualityMode !== "macro" && arm && arm.slug) {
+        const fmap = computeActiveFrontierMap();
+        const hit = fmap && fmap.get(arm.slug);
+        return (hit && isNum(hit.deltaBpw)) ? Number(hit.deltaBpw) : null;
+      }
+      if (state.sizeMode === "total" && Object.prototype.hasOwnProperty.call(s, "delta_bpw_eq_total")) {
+        return isNum(s.delta_bpw_eq_total) ? Number(s.delta_bpw_eq_total) : null;
+      }
+      if (state.sizeMode === "vram" && Object.prototype.hasOwnProperty.call(s, "delta_bpw_eq_vram")) {
+        return isNum(s.delta_bpw_eq_vram) ? Number(s.delta_bpw_eq_vram) : null;
+      }
+      return isNum(s.delta_bpw_eq) ? Number(s.delta_bpw_eq) : null;
+    }
+    function activeRefBpw(arm, s) {
+      if (!s) return null;
+      if (state.qualityMode !== "macro" && arm && arm.slug) {
+        const fmap = computeActiveFrontierMap();
+        const hit = fmap && fmap.get(arm.slug);
+        return (hit && isNum(hit.refBpw)) ? Number(hit.refBpw) : null;
+      }
+      if (state.sizeMode === "total" && Object.prototype.hasOwnProperty.call(s, "ref_bpw_at_kl_total")) {
+        return isNum(s.ref_bpw_at_kl_total) ? Number(s.ref_bpw_at_kl_total) : null;
+      }
+      if (state.sizeMode === "vram" && Object.prototype.hasOwnProperty.call(s, "ref_bpw_at_kl_vram")) {
+        return isNum(s.ref_bpw_at_kl_vram) ? Number(s.ref_bpw_at_kl_vram) : null;
+      }
+      return isNum(s.ref_bpw_at_kl) ? Number(s.ref_bpw_at_kl) : null;
+    }
+    function exclRmKl(s) {
+      if (!s) return null;
+      if (isNum(s.macro_excl_realmark_kl)) return Number(s.macro_excl_realmark_kl);
+      if (s.by_domain && typeof s.by_domain === "object") {
+        const vals = Object.entries(s.by_domain)
+          .filter(([dk, dv]) => dk !== "realmark_sessions" && dv && isNum(dv.mean_kl))
+          .map(([, dv]) => Number(dv.mean_kl));
+        if (vals.length) return vals.reduce((acc, x) => acc + x, 0) / vals.length;
+      }
+      return null;
+    }
+    function exclRmFid(s) {
+      if (!s) return null;
+      if (isNum(s.fidelity_excl_realmark_pct)) return Number(s.fidelity_excl_realmark_pct);
+      const kl = exclRmKl(s);
+      return kl !== null ? 100 * Math.exp(-kl) : null;
+    }
+    function qualityKlVal(s) {
+      if (!s) return null;
+      if (state.qualityMode === "nkl") return isNum(s.nkl) ? Number(s.nkl) : null;
+      if (state.qualityMode === "excl_rm") return exclRmKl(s);
+      return isNum(s.macro_all_kl) ? Number(s.macro_all_kl) : null;
+    }
+    function qualityFidVal(s) {
+      if (!s) return null;
+      if (state.qualityMode === "excl_rm") return exclRmFid(s);
+      if (state.qualityMode === "nkl") return isNum(s.nkl) ? 100 * Math.exp(-Number(s.nkl)) : null;
+      return isNum(s.fidelity_pct) ? Number(s.fidelity_pct) : null;
+    }
+    function isNulledLegacyCvar(s) {
+      if (!s || isNum(s.cvar5_kl)) return false;
+      const m = String(s.cvar5_method || "").toLowerCase();
+      return Boolean(m && (m.includes("legacy") || m.startsWith("row_")));
+    }
     function rankGroup(arm) {
       if ((arm.scoring_mode || "exact_full_vocab") !== "exact_full_vocab") return 3;
       if (arm.is_full_10_domain === false) return 2;
@@ -5311,8 +6119,9 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       if (s && isNum(s.fidelity_pct)) parts.push(`${Number(s.fidelity_pct).toFixed(2)}% fidelity (KL ${Number(s.macro_all_kl).toFixed(5)})`);
       const sz = sizeVal(arm);
       if (sz !== null) parts.push(`${sz.toFixed(1)} GiB ${state.sizeMode === "total" ? "total" : "VRAM"}`);
-      if (isNum(arm.bpw_for_plot)) parts.push(`${Number(arm.bpw_for_plot).toFixed(2)} bpw`);
-      const fr = s && s.is_pareto_optimal === true ? " · Pareto frontier" : "";
+      const bpw = activeBpwVal(arm);
+      if (bpw !== null) parts.push(`${bpw.toFixed(2)} ${state.sizeMode === "total" ? "total" : "GPU"} bpw`);
+      const fr = isParetoActive(arm, s) ? ` · Pareto frontier (${state.sizeMode === "total" ? "Total" : "VRAM"}, ${qualityModeLbl()})` : "";
       return `${fam} · ${name} on QuantMark: ${parts.join(" · ")}${fr}.`;
     }
     function compareShareText(arm, peer, s, ps, klDeltaPct, wins, total, incomparable, rcpt, forwardDiff, reverseDiff) {
@@ -5357,8 +6166,9 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
     }
     function frontierBadgeHtml(a) {
       const s = primarySlice(a);
-      if (!s || s.is_pareto_optimal !== true) return "";
-      return `<span class="frontier-badge" data-tip="pareto">&#9670; Frontier</span>`;
+      if (!isParetoActive(a, s)) return "";
+      const scopeTxt = `${state.sizeMode === "total" ? "Total GiB / Total BPW" : "GPU VRAM / GPU BPW"} Pareto frontier (${qualityModeLbl()})`;
+      return `<span class="frontier-badge" data-tip="pareto" data-tip-extra="${esc(scopeTxt)}" data-pareto-scope="${esc(state.sizeMode)}" data-pareto-qmode="${esc(state.qualityMode)}">&#9670; Frontier</span>`;
     }
     function pinBadgeHtml(arm) {
       return arm.is_pinned === false
@@ -5369,17 +6179,19 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       const scopes = arm.footprint_scopes || {};
       const dec = scopes.decoder_only;
       const fullEng = scopes.full_with_engram;
-      if (arm.footprint_scope !== "decoder_only" && !fullEng) return "";
+      const scope = String(arm.footprint_scope || "").trim().toLowerCase();
+      if (scope !== "decoder_only" && scope !== "full_with_engram" && !fullEng) return "";
       const parts = [];
       if (dec) {
         parts.push(`Decoder-only: ${dec.disk_size_gib != null ? Number(dec.disk_size_gib).toFixed(1) + " GiB" : "-"} / ${dec.effective_bpw != null ? Number(dec.effective_bpw).toFixed(2) + " bpw" : "-"}`);
-      } else if (arm.disk_size_gib != null) {
+      } else if (scope === "decoder_only" && arm.disk_size_gib != null) {
         parts.push(`Decoder-only: ${Number(arm.disk_size_gib).toFixed(1)} GiB`);
       }
       if (fullEng) {
         parts.push(`Full w/ Engram: ${fullEng.disk_size_gib != null ? Number(fullEng.disk_size_gib).toFixed(1) + " GiB" : "-"} / ${fullEng.effective_bpw != null ? Number(fullEng.effective_bpw).toFixed(2) + " bpw" : "-"}`);
       }
-      return `<div class="scope-badge" data-tip="footprint_scope" data-tip-extra="${esc(parts.join(" | "))}">Decoder-only</div>`;
+      const badgeLabel = scope === "decoder_only" ? "Decoder-only" : "Full w/ Engram";
+      return `<div class="scope-badge" data-tip="footprint_scope" data-tip-extra="${esc(parts.join(" | "))}">${esc(badgeLabel)}</div>`;
     }
     function scoringModeBadgeHtml(arm) {
       if ((arm.scoring_mode || "exact_full_vocab") !== "exact_full_vocab") {
@@ -5389,6 +6201,23 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         return `<span class="mode-badge" data-tip="domains_10" data-tip-extra="Partial domain coverage (${arm.domains_count || 0}/10 domains); ranked separately from full 10-domain runs.">Partial ${arm.domains_count || 0}/10</span>`;
       }
       return "";
+    }
+    function actQuantBadgeHtml(arm) {
+      const aq = String(arm.activation_quant || "");
+      if (/^w4a4/i.test(aq)) {
+        return `<span class="warn-badge" data-tip="act_quant_w4a4" tabindex="0">W4A4 (FP4 acts)</span>`;
+      }
+      return "";
+    }
+    function qatBadgeHtml(arm) {
+      if (arm.is_qat === true) {
+        return `<span class="warn-badge" data-tip="qat_disclosure" tabindex="0">QAT (retrained)</span>`;
+      }
+      return "";
+    }
+    function qatDrawerNoticeHtml(arm) {
+      if (arm.is_qat !== true) return "";
+      return `<div class="qat-notice" data-tip="qat_disclosure" tabindex="0"><strong>QAT (retrained - non-comparable to PTQ KL):</strong> This checkpoint underwent Quantization-Aware Training, shifting its distribution from the unmodified base teacher. Compare QAT runs separately from pure PTQ KL scores.</div>`;
     }
     function metricVal(a, key) {
       const s = primarySlice(a);
@@ -5401,7 +6230,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         if (isNum(s.benchmax_did_pct)) return Number(s.benchmax_did_pct);
         return isNum(s.benchmax_ratio) ? (Number(s.benchmax_ratio) - 1.0) * 100.0 : null;
       }
-      return s && isNum(s.macro_all_kl) ? Number(s.macro_all_kl) : null;
+      return qualityKlVal(s);
     }
     function posDecayPct(s) {
       const pb = s && s.by_pos_bucket;
@@ -5606,7 +6435,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       };
       arms.forEach(a => {
         const s = primarySlice(a);
-        if (s && s.is_pareto_optimal === true) { out.frontier += 1; out.frontierModels.add(a.family_key); }
+        if (isParetoActive(a, s)) { out.frontier += 1; out.frontierModels.add(a.family_key); }
         const c = bmClass(s ? s.benchmax_status : "N/A");
         if (c === "bm-ok") out.bmOk += 1; else if (c === "bm-watch") out.bmWatch += 1; else if (c === "bm-flag") out.bmAlarm += 1; else out.bmNa += 1;
         if (s && isNum(s.scored_tokens)) out.tok += Number(s.scored_tokens);
@@ -5623,11 +6452,12 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       if (!RAW || !grid) return;
       const b = benchStats();
       const checked = b.bmOk + b.bmWatch + b.bmAlarm;
+      const frontierScopeLbl = state.sizeMode === "total" ? "Total GiB/BPW" : "GPU VRAM/BPW";
       grid.innerHTML = `
         <a class="kpi kpi-link" href="#pareto-panel" data-goto="frontier" data-tip="pareto">
           <div class="kpi-label">Pareto Frontier</div>
           <div class="kpi-val">${b.frontier} <span class="accent">quants</span></div>
-          <div class="kpi-sub">size-optimal picks across ${b.frontierModels.size} models</div>
+          <div class="kpi-sub">${frontierScopeLbl} · ${qualityModeLbl()} picks across ${b.frontierModels.size} models</div>
         </a>
         <a class="kpi kpi-link" href="#m-benchmax" data-tip="benchmax">
           <div class="kpi-label">Benchmax Integrity</div>
@@ -5714,17 +6544,37 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       const offChip = offArms.length
         ? `<span class="mode-badge" title="${esc(`${offArms.length} of ${arms.length} quants keep ${offNotes.join(" / ")} tables in System RAM (${Math.min(...offRams).toFixed(1)}-${Math.max(...offRams).toFixed(1)} GiB)`)}">System RAM offload: ${esc(offNotes.join(" / "))}</span>`
         : "";
-      const frontier = arms.filter(a => { const s = primarySlice(a); return s && s.is_pareto_optimal === true; }).length;
+      const frontier = arms.filter(a => isParetoActive(a, primarySlice(a))).length;
       const provs = new Set(arms.map(a => a.provider)).size;
       const covChip = cur.coverage_note
         ? `<span class="mode-badge" title="${esc(cur.coverage_note)}">Coverage: ${cur.fast_core_rows && cur.fast_core_expected_rows ? `${cur.fast_core_rows}/${cur.fast_core_expected_rows} fast_core rows` : "partial pack"}</span>`
         : "";
+      const hasDequant = arms.some(a => String(a.eval_backend || "") === "dequant_ref_only");
+      const dequantChip = hasDequant
+        ? `<span class="mode-badge" data-tip="eval_backend_dequant" tabindex="0">Eval: dequant_ref_only (weight quant isolated)</span>`
+        : "";
       const tok = cur.full_scored_tokens ? `${fmtTokensCompact(cur.full_scored_tokens)} full` : (cur.fast_scored_tokens ? `${fmtTokensCompact(cur.fast_scored_tokens)} fast` : "-");
+      const qList = Array.isArray(cur.quarantined_arms) ? cur.quarantined_arms : [];
+      const quarantineBannerHtml = qList.length ? `
+        <div class="quarantine-banner" role="status" data-quarantine-count="${qList.length}">
+          <div class="q-ban-head">
+            <span class="q-ban-pill">QUARANTINED (${qList.length})</span>
+            <span>Excluded from active rankings pending re-score on the canonical family teacher (max |row_teacher_entropy - canonical| &ge; 1e-3 nats):</span>
+          </div>
+          <ul class="q-ban-list">
+            ${qList.map(q => {
+              const md = isNum(q.max_teacher_entropy_diff) ? `max diff ${Number(q.max_teacher_entropy_diff).toFixed(6)} nats` : "teacher mismatch";
+              const rowsTxt = isNum(q.affected_rows) && Number(q.affected_rows) > 0 ? ` across ${q.affected_rows} row(s)` : "";
+              const worstTxt = q.worst_row_id ? ` (worst ${q.worst_row_id}${q.worst_slice ? " in " + q.worst_slice : ""})` : "";
+              return `<li><code>${esc(q.slug || q.arm || "")}</code> (${esc(q.display_label || q.arm || "")}): ${esc(md + rowsTxt + worstTxt)}</li>`;
+            }).join("")}
+          </ul>
+        </div>` : "";
       const statsHtml = arms.length ? `
         <dl class="ms-stats">
           <div><dt>Quants</dt><dd>${arms.length}</dd></div>
           <div><dt>Providers</dt><dd>${provs}</dd></div>
-          <div><dt>Frontier</dt><dd>${frontier}</dd></div>
+          <div><dt>${state.sizeMode === "total" ? "Frontier (Total)" : "Frontier (VRAM)"}</dt><dd data-ms-frontier="${frontier}">${frontier}</dd></div>
           <div><dt>Fidelity range</dt><dd>${fids.length ? `${Math.min(...fids).toFixed(1)}-${Math.max(...fids).toFixed(1)}%` : "-"}</dd></div>
           <div><dt>${state.sizeMode === "total" ? "Total range" : "VRAM range"}</dt><dd>${sizes.length ? `${Math.min(...sizes).toFixed(1)}-${Math.max(...sizes).toFixed(1)} GiB` : "-"}</dd></div>
           <div><dt>Tokens / quant</dt><dd title="${esc(cur.fast_scored_tokens ? "fast_core prefix: " + Number(cur.fast_scored_tokens).toLocaleString() + " tok" : "")}">${esc(tok)}</dd></div>
@@ -5739,11 +6589,13 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
           </div>
           <div class="ms-chips">
             <span class="teacher-chip" title="${esc(cur.explainer || "")}">Teacher: ${esc(cur.teacher_repo)} (${esc(cur.teacher_precision)})</span>
+            ${dequantChip}
             ${covChip}
             ${offChip}
           </div>
         </div>
-        ${statsHtml}`;
+        ${statsHtml}
+        ${quarantineBannerHtml}`;
     }
     function comboOpen() { return !document.getElementById("model-pop").hidden; }
     function isSheetLayout() { return window.matchMedia("(max-width: 768px)").matches; }
@@ -5888,17 +6740,24 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         : `${esc(rigLabel(rig))}: <b>${nV}</b> fit in VRAM · <b>${nO}</b> with System RAM offload · ${nNo} too big`
           + (rig.ram === null && nO ? " · add System RAM to check offload" : "");
     }
-    function setSizeMode(mode) {
+    function setSizeMode(mode, explicitXMetric = null) {
       state.sizeMode = mode === "total" ? "total" : "vram";
       setSegActive("#size-group [data-size]", "size", state.sizeMode);
-      if (state.xMetric !== "bpw") {
+      if (explicitXMetric) {
+        state.xMetric = explicitXMetric;
+      } else if (state.xMetric === "bpw" || state.xMetric === "total_bpw") {
+        state.xMetric = state.sizeMode === "total" ? "total_bpw" : "bpw";
+      } else {
         state.xMetric = state.sizeMode;
-        setSegActive("[data-xmetric]", "xmetric", state.xMetric);
-        paretoZoom = null;
       }
+      setSegActive("[data-xmetric]", "xmetric", state.xMetric);
+      paretoZoom = null;
+      renderHeroKpis();
+      renderFeatureStats();
       renderModelPicker();
       renderTable();
       renderPareto();
+      if (state.activeSlug) renderDrawer();
     }
     function wireRigInputs() {
       const vIn = document.getElementById("rig-vram-input");
@@ -5994,9 +6853,25 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
           : `+${m.ram.toFixed(1)} GiB RAM (${offloadShort(m.note)})`;
         memSubShort = state.sizeMode === "total" ? `${m.vram.toFixed(1)} VRAM` : `+${m.ram.toFixed(1)} RAM`;
       }
-      const bpw = isNum(a.bpw_for_plot) ? `${Number(a.bpw_for_plot).toFixed(2)} ${a.bpw_kind === "routed" ? "routed" : "eff."} bpw` : "";
-      const bpwShort = isNum(a.bpw_for_plot) ? `${Number(a.bpw_for_plot).toFixed(2)}` : "-";
-      return { size, bpw, bpwShort, memSub, memSubShort, memTip: memTitle(a) };
+      const gBpw = gpuBpwVal(a);
+      const tBpw = totalBpwVal(a);
+      const actBpw = activeBpwVal(a);
+      let bpw = "";
+      if (state.sizeMode === "total") {
+        bpw = tBpw !== null
+          ? `${tBpw.toFixed(2)} total bpw`
+          : (gBpw !== null ? `${gBpw.toFixed(2)} ${a.bpw_kind === "routed" ? "routed" : "GPU"} bpw` : "");
+      } else if (gBpw !== null) {
+        const lbl = a.bpw_kind === "routed" ? "routed bpw" : (m.ram > 0 ? "GPU bpw" : "eff. bpw");
+        bpw = `${gBpw.toFixed(2)} ${lbl}`;
+      }
+      const bpwShort = actBpw !== null ? `${actBpw.toFixed(2)}` : "-";
+      const bpwTipBits = [];
+      if (gBpw !== null) bpwTipBits.push(`GPU BPW (excl. host table): ${gBpw.toFixed(3)}`);
+      if (tBpw !== null && (gBpw === null || Math.abs(tBpw - gBpw) > 0.005)) bpwTipBits.push(`Total BPW: ${tBpw.toFixed(3)}`);
+      const baseTip = memTitle(a);
+      const memTip = bpwTipBits.length ? `${baseTip}${baseTip ? " · " : ""}${bpwTipBits.join(" | ")}` : baseTip;
+      return { size, bpw, bpwShort, memSub, memSubShort, memTip };
     }
     function longCellHtml(s) {
       if (!s || !isNum(s.long_32k_kl)) return '<span class="cell-na">-</span>';
@@ -6053,7 +6928,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
 
       const fidelityTier = (arm) => {
         const sl = primarySlice(arm);
-        const f = sl && isNum(sl.fidelity_pct) ? Number(sl.fidelity_pct) : null;
+        const f = sl ? (state.qualityMode === "excl_rm" ? exclRmFid(sl) : (isNum(sl.fidelity_pct) ? Number(sl.fidelity_pct) : null)) : null;
         if (f === null) return { id: "u", code: "-", name: "Unscored", short: "-", range: "n/a" };
         if (f >= 97.0) return { id: "s", code: "S", name: "Near-Lossless", short: "Lossless", range: ">=97%" };
         if (f >= 95.0) return { id: "a", code: "A", name: "High Fidelity", short: "High", range: "95-97%" };
@@ -6063,7 +6938,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       };
       const visible = state.showAll ? rows : rows.slice(0, DEFAULT_TOP_N);
       const tiers = visible.map(fidelityTier);
-      const groupByTier = state.sortKey === "kl";
+      const groupByTier = state.sortKey === "kl" && state.qualityMode !== "nkl";
       const runInfo = visible.map(() => ({ start: false, span: 1 }));
       if (groupByTier) {
         let i = 0;
@@ -6086,8 +6961,25 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         const rowCls = `${topCls} tier-row tier-${t.id}${groupByTier && ri.start ? " tier-start" : ""}${isPinned ? " row-pinned" : ""}`.trim();
         const pinLabel = `Pin ${a.display_label || a.arm} onto the Pareto chart`;
         const cvar = metricVal(a, "cvar");
+        const scoreMainTxt = (() => {
+          if (!s) return "-";
+          if (state.qualityMode === "nkl") return isNum(s.nkl) ? `${(Number(s.nkl) * 100).toFixed(2)}%` : "-";
+          if (state.qualityMode === "excl_rm") return fmtFid(exclRmFid(s));
+          return fmtFid(s.fidelity_pct);
+        })();
+        const scoreSubTxt = (() => {
+          if (!s) return "-";
+          if (state.qualityMode === "nkl") return `NKL · ${fmtNum(s.macro_all_kl, 5)} KL`;
+          if (state.qualityMode === "excl_rm") {
+            const ekl = exclRmKl(s);
+            return ekl !== null ? `${fmtNum(ekl, 5)} KL (9d)` : "-";
+          }
+          return `${fmtNum(s.macro_all_kl, 5)} KL`;
+        })();
         const cvarHtml = cvar === null
-          ? '<span class="cell-na">-</span>'
+          ? (isNulledLegacyCvar(s)
+            ? '<span class="cell-na" title="Excluded: legacy row-avg CVaR-5% awaiting global token-tail re-emit">Excluded</span>'
+            : '<span class="cell-na">-</span>')
           : `<div class="cell-main">${fmtKl(cvar)}</div><div class="rel-bar" aria-hidden="true"><span style="width:${maxCvar > 0 ? Math.max(4, (cvar / maxCvar) * 100).toFixed(1) : 0}%"></span></div>`;
         const cardBtn = a.card_path
           ? `<button class="card-btn" type="button" data-card-slug="${esc(a.slug)}" aria-label="PNG card for ${esc(a.display_label || a.arm)}">Card</button>`
@@ -6125,7 +7017,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
                   <div class="q-meta">
                     <span>${esc(a.provider)}</span>
                     <span class="${fmtBadgeClass(a.format_label)}" data-tip="${fmtTipKey(a.format_label)}">${esc(a.format_label)}</span>
-                    ${hfPill}${tierHtml(a)}${frontierBadgeHtml(a)}${pinBadgeHtml(a)}
+                    ${actQuantBadgeHtml(a)}${qatBadgeHtml(a)}${hfPill}${tierHtml(a)}${frontierBadgeHtml(a)}${pinBadgeHtml(a)}
                   </div>
                 </div>
               </div>
@@ -6138,8 +7030,8 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
               ${fitPillHtml(a)}
             </td>
             <td class="right">
-              <div class="score-main ${scCls}">${s ? fmtFid(s.fidelity_pct) : "-"}</div>
-              <div class="score-sub">${s ? fmtNum(s.macro_all_kl, 5) + " KL" : "-"}</div>
+              <div class="score-main ${scCls}">${esc(scoreMainTxt)}</div>
+              <div class="score-sub">${esc(scoreSubTxt)}</div>
             </td>
             <td>${domainMiniVisual(s)}</td>
             <td class="right">${cvarHtml}</td>
@@ -6176,6 +7068,21 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         const mHfPill = mHfHref
           ? `<a class="repo-pill" href="${esc(mHfHref)}" target="_blank" rel="noopener noreferrer" title="Open ${esc(a.hf_repo || "quant")} on Hugging Face">HF &#8599;</a>`
           : "";
+        const mScoreMain = (() => {
+          if (!s) return "-";
+          if (state.qualityMode === "nkl") return isNum(s.nkl) ? `${(Number(s.nkl) * 100).toFixed(2)}%` : "-";
+          if (state.qualityMode === "excl_rm") return fmtFid(exclRmFid(s));
+          return fmtFid(s.fidelity_pct);
+        })();
+        const mScoreSub = (() => {
+          if (!s) return "-";
+          if (state.qualityMode === "nkl") return `NKL · ${fmtNum(s.macro_all_kl, 5)} KL`;
+          if (state.qualityMode === "excl_rm") {
+            const ekl = exclRmKl(s);
+            return ekl !== null ? `${fmtNum(ekl, 5)} KL (9d)` : "-";
+          }
+          return `${fmtNum(s.macro_all_kl, 5)} KL`;
+        })();
         return `${mHead}
           <article class="m-card tier-card tier-${t.id} ${topCls}${isPinned ? " row-pinned" : ""}" data-slug="${esc(a.slug)}" tabindex="0" aria-label="Inspect ${esc(a.display_label || a.arm)}">
             <div class="m-card-head">
@@ -6189,20 +7096,20 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
                   <div class="m-meta">
                     <span>${esc(a.provider)}</span>
                     <span class="${fmtBadgeClass(a.format_label)}" data-tip="${fmtTipKey(a.format_label)}">${esc(a.format_label)}</span>
-                    ${mHfPill}${tierHtml(a)}${frontierBadgeHtml(a)}${pinBadgeHtml(a)}
+                    ${actQuantBadgeHtml(a)}${qatBadgeHtml(a)}${mHfPill}${tierHtml(a)}${frontierBadgeHtml(a)}${pinBadgeHtml(a)}
                     ${footprintScopeBadgeHtml(a)}${fitPillHtml(a)}
                   </div>
                 </div>
               </div>
               <div class="m-score-box">
-                <div class="m-score-num ${scCls}">${s ? fmtFid(s.fidelity_pct) : "-"}</div>
-                <div class="m-score-sub">${s ? fmtNum(s.macro_all_kl, 5) + " KL" : "-"}</div>
+                <div class="m-score-num ${scCls}">${esc(mScoreMain)}</div>
+                <div class="m-score-sub">${esc(mScoreSub)}</div>
               </div>
             </div>
             <div class="m-stats">
               <div class="m-stat" title="${esc(memTip)}"><div class="m-stat-label">${state.sizeMode === "total" ? "Total" : "GPU VRAM"}</div><div class="m-stat-val">${esc(size)}</div>${memSubShort ? `<div class="m-stat-sub">${esc(memSubShort)}</div>` : ""}</div>
-              <div class="m-stat"><div class="m-stat-label">BPW</div><div class="m-stat-val">${esc(bpwShort)}</div></div>
-              <div class="m-stat"><div class="m-stat-label">Tail CVaR-5%</div><div class="m-stat-val">${s && isNum(s.cvar5_kl) ? fmtKl(s.cvar5_kl) : "-"}</div></div>
+              <div class="m-stat"><div class="m-stat-label">${state.sizeMode === "total" ? "Total BPW" : "GPU BPW"}</div><div class="m-stat-val">${esc(bpwShort)}</div></div>
+              <div class="m-stat"><div class="m-stat-label">Tail CVaR-5%</div><div class="m-stat-val">${s && isNum(s.cvar5_kl) ? fmtKl(s.cvar5_kl) : (isNulledLegacyCvar(s) ? "Excl." : "-")}</div></div>
               <div class="m-stat"><div class="m-stat-label">32K KL</div><div class="m-stat-val">${s && isNum(s.long_32k_kl) ? fmtKl(s.long_32k_kl) : "-"}</div></div>
               <div class="m-stat"><div class="m-stat-label">L2 Proc</div><div class="m-stat-val">${a.proc && isNum(a.proc.fidelity_pct) ? fmtFid(a.proc.fidelity_pct) : "-"}</div></div>
               <div class="m-stat"><div class="m-stat-label">Benchmax</div><div class="m-stat-val ${bmClass(st)}">${bmTxt}</div></div>
@@ -6279,7 +7186,13 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       const rigNow = rigSpec();
       const fitNote = rigNow ? ` · filtered to ${rigLabel(rigNow)}` : "";
       const thLbl = document.getElementById("size-th-label");
-      if (thLbl) thLbl.textContent = state.sizeMode === "total" ? "Total / BPW" : "GPU VRAM / BPW";
+      if (thLbl) thLbl.textContent = state.sizeMode === "total" ? "Total / Total BPW" : "GPU VRAM / GPU BPW";
+      const klLbl = document.getElementById("kl-th-label");
+      if (klLbl) {
+        klLbl.textContent = state.qualityMode === "nkl"
+          ? "NKL / KL"
+          : (state.qualityMode === "excl_rm" ? "Excl. RealMark (9)" : "Fidelity / KL");
+      }
       syncRigUi();
       const moreBtn = rows.length > DEFAULT_TOP_N
         ? `<button class="btn" type="button" id="see-all-btn">${state.showAll ? `Show top ${DEFAULT_TOP_N}` : `Show all ${rows.length} quants`}</button>`
@@ -6323,16 +7236,23 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
     function pTipHtml(d) {
       const a = d.arm, s = primarySlice(a) || {};
       const t1 = a.top1_pct ? (a.top1_pct.full_release ?? a.top1_pct.full_standard ?? a.top1_pct.fast_core) : null;
+      const gBpw = gpuBpwVal(a);
+      const tBpw = totalBpwVal(a);
+      const hasDistinctTotalBpw = tBpw !== null && (gBpw === null || Math.abs(tBpw - gBpw) > 0.005);
       const row = (k, v) => `<div class="p-tip-k">${k}</div><div class="p-tip-v">${v}</div>`;
       const rows = [
-        row("Fidelity", fmtFid(d.fid)),
-        row("Macro KL", fmtKl(d.kl)),
-        row(a.bpw_kind === "routed" ? "Routed BPW" : "Effective BPW", isNum(a.bpw_for_plot) ? Number(a.bpw_for_plot).toFixed(2) : "-"),
+        row("Fidelity (10d)", fmtFid(d.fid)),
+        row("Macro KL (10d)", fmtKl(d.kl)),
+        ...(exclRmKl(s) !== null ? [row("Excl. RealMark (9d)", `${fmtFid(exclRmFid(s))} (${fmtKl(exclRmKl(s))})`)] : []),
+        ...(isNum(s.nkl) ? [row("NKL", `${(Number(s.nkl) * 100).toFixed(2)}%`)] : []),
+        row(a.bpw_kind === "routed" ? "Routed BPW" : (memOf(a).ram > 0 ? "GPU BPW (excl. host)" : "GPU BPW"), gBpw !== null ? gBpw.toFixed(2) : "-"),
+        ...(hasDistinctTotalBpw ? [row("Total BPW", tBpw.toFixed(2))] : []),
         row("GPU VRAM", fmtGib(memOf(a).vram, 2)),
         ...(memOf(a).ram > 0 ? [row("System RAM", `+${memOf(a).ram.toFixed(2)} GiB`), row("Total", fmtGib(memOf(a).total, 2))] : []),
         row("Top-1 match", isNum(t1) ? `${Number(t1).toFixed(2)}%` : "-"),
       ];
       if (isNum(s.cvar5_kl)) rows.push(row("Tail CVaR-5%", fmtKl(s.cvar5_kl)));
+      else if (isNulledLegacyCvar(s)) rows.push(row("Tail CVaR-5%", "excluded (legacy)"));
       if (isNum(s.long_32k_kl)) rows.push(row("32K long KL", fmtKl(s.long_32k_kl)));
       return `<div class="p-tip-name">${esc(a.display_label || a.arm)}</div>
         <div class="p-tip-meta">
@@ -6462,10 +7382,26 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       lastParetoW = W;
       svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
 
+      const isBpwAxis = state.xMetric === "bpw" || state.xMetric === "total_bpw";
+      const xOf = a => {
+        if (state.xMetric === "bpw") return gpuBpwVal(a);
+        if (state.xMetric === "total_bpw") return totalBpwVal(a);
+        return sizeVal(a, state.xMetric);
+      };
+      const yOf = s => {
+        if (!s) return null;
+        if (state.qualityMode === "nkl") {
+          if (!isNum(s.nkl)) return null;
+          return state.yMetric === "kl" ? Number(s.nkl) * 100.0 : 100.0 * Math.exp(-Number(s.nkl));
+        }
+        if (state.qualityMode === "excl_rm") {
+          return state.yMetric === "kl" ? exclRmKl(s) : exclRmFid(s);
+        }
+        return state.yMetric === "kl" ? (isNum(s.macro_all_kl) ? Number(s.macro_all_kl) : null) : (isNum(s.fidelity_pct) ? Number(s.fidelity_pct) : null);
+      };
       const rows = filteredArms().filter(a => {
         const s = primarySlice(a);
-        const x = state.xMetric === "bpw" ? a.bpw_for_plot : sizeVal(a, state.xMetric);
-        return s && isNum(x) && isNum(state.yMetric === "kl" ? s.macro_all_kl : s.fidelity_pct);
+        return s && isNum(xOf(a)) && isNum(yOf(s)) && isNum(qualityKlVal(s));
       });
       const dock = document.getElementById("pareto-zoom-dock");
       if (!rows.length) {
@@ -6487,9 +7423,10 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       }
       const pts = rows.map(a => {
         const s = primarySlice(a);
-        const x = Number(state.xMetric === "bpw" ? a.bpw_for_plot : sizeVal(a, state.xMetric));
-        const y = Number(state.yMetric === "kl" ? s.macro_all_kl : s.fidelity_pct);
-        return { arm: a, x, y, kl: Number(s.macro_all_kl), fid: Number(s.fidelity_pct) };
+        const x = Number(xOf(a));
+        const y = Number(yOf(s));
+        const qVal = Number(qualityKlVal(s));
+        return { arm: a, x, y, qVal, kl: Number(s.macro_all_kl), fid: Number(s.fidelity_pct) };
       });
 
       let baseMinX = Math.min(...pts.map(p => p.x)), baseMaxX = Math.max(...pts.map(p => p.x));
@@ -6523,14 +7460,17 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       const nY = 4, nX = narrow ? 3 : 4;
       const stepY = (maxY - minY) / nY;
       const stepX = (maxX - minX) / nX;
-      const yDec = state.yMetric === "kl" ? (stepY < 0.002 ? 4 : 3) : (stepY < 0.25 ? 2 : 1);
-      const xDec = state.xMetric !== "bpw" ? (stepX < 0.25 ? 2 : (stepX < 2.0 ? 1 : 0)) : (stepX < 0.05 ? 3 : 2);
+      const yIsPct = state.yMetric !== "kl" || state.qualityMode === "nkl";
+      const yDec = state.yMetric === "kl"
+        ? (state.qualityMode === "nkl" ? (stepY < 0.25 ? 2 : 1) : (stepY < 0.002 ? 4 : 3))
+        : (stepY < 0.25 ? 2 : 1);
+      const xDec = !isBpwAxis ? (stepX < 0.25 ? 2 : (stepX < 2.0 ? 1 : 0)) : (stepX < 0.05 ? 3 : 2);
       for (let i = 0; i <= nY; i++) {
         const t = i / nY;
         const gy = padT + t * plotH;
         const yv = state.yMetric === "kl" ? (minY + t * (maxY - minY)) : (maxY - t * (maxY - minY));
         grid += `<line x1="${padL}" y1="${gy.toFixed(1)}" x2="${W - padR}" y2="${gy.toFixed(1)}" stroke="rgba(242,237,228,0.10)" stroke-dasharray="3,3"/>`;
-        grid += `<text x="${padL - 8}" y="${(gy + 4).toFixed(1)}" text-anchor="end" fill="#A39A8C" font-size="${fs}" font-family="var(--font-mono)">${state.yMetric === "kl" ? yv.toFixed(yDec) : yv.toFixed(yDec) + "%"}</text>`;
+        grid += `<text x="${padL - 8}" y="${(gy + 4).toFixed(1)}" text-anchor="end" fill="#A39A8C" font-size="${fs}" font-family="var(--font-mono)">${yIsPct ? yv.toFixed(yDec) + "%" : yv.toFixed(yDec)}</text>`;
       }
       for (let i = 0; i <= nX; i++) {
         const t = i / nX;
@@ -6538,7 +7478,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         const xv = minX + t * (maxX - minX);
         grid += `<line x1="${gx.toFixed(1)}" y1="${padT}" x2="${gx.toFixed(1)}" y2="${H - padB}" stroke="rgba(242,237,228,0.10)" stroke-dasharray="3,3"/>`;
         const anchor = i === 0 ? "start" : (i === nX ? "end" : "middle");
-        grid += `<text x="${gx.toFixed(1)}" y="${H - padB + 18}" text-anchor="${anchor}" fill="#A39A8C" font-size="${fs}" font-family="var(--font-mono)">${state.xMetric !== "bpw" ? xv.toFixed(xDec) + " GiB" : xv.toFixed(xDec)}</text>`;
+        grid += `<text x="${gx.toFixed(1)}" y="${H - padB + 18}" text-anchor="${anchor}" fill="#A39A8C" font-size="${fs}" font-family="var(--font-mono)">${!isBpwAxis ? xv.toFixed(xDec) + " GiB" : xv.toFixed(xDec)}</text>`;
       }
       if (zoomed) {
         grid += `<rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" fill="none" stroke="rgba(255,194,74,0.22)" stroke-width="1"/>`;
@@ -6552,15 +7492,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
 
       // Frontier line strictly across primary exact full-vocab runs (never promote Top-K LB-only runs to the primary frontier)
       const primPts = pts.filter(p => p.arm.is_primary_ranked !== false && (p.arm.scoring_mode || "exact_full_vocab") === "exact_full_vocab");
-      const sortedPts = [...primPts].sort((a, b) => a.x - b.x || a.kl - b.kl);
-      const hull = [];
-      let bestKl = Infinity;
-      for (const p of sortedPts) {
-        if (p.kl < bestKl - 1e-12) {
-          hull.push(p);
-          bestKl = p.kl;
-        }
-      }
+      const hull = extractParetoHullJs(primPts.map(p => ({ ...p, q: p.qVal })));
       const hullSet = new Set(hull.map(p => p.arm.slug));
       const pinSet = new Set(modelPinnedSlugs());
       const pinnedRaw = pts.filter(p => pinSet.has(p.arm.slug)).sort((a, b) => a.x - b.x || a.kl - b.kl);
@@ -6755,9 +7687,18 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         return `<circle class="${cls}" data-slug="${esc(p.arm.slug)}" cx="${p.px.toFixed(1)}" cy="${p.py.toFixed(1)}" r="${p.r}" fill="${col}" fill-opacity="${isPinned ? "1.0" : (hasPins ? "0.28" : (isFrontier ? "0.98" : "0.82"))}" stroke="${isPinned ? "#FFF6E3" : (isFrontier ? "#FFF6E3" : "#181410")}" stroke-width="${isPinned ? 2.2 : (isFrontier ? 1.8 : 1.5)}" tabindex="0" role="button" aria-label="${esc(tip)}"></circle>`;
       }).join("");
 
-      const xLbl = state.xMetric === "vram" ? "GPU VRAM (GiB), smaller is better"
-        : (state.xMetric === "total" ? "Total footprint: GPU VRAM + System RAM (GiB), smaller is better" : "Effective BPW, lower is smaller");
-      const yLbl = state.yMetric === "kl" ? "Macro KL (lower is better)" : "Fidelity % (higher is better)";
+      const xLbl = state.xMetric === "vram"
+        ? "GPU VRAM (GiB), smaller is better"
+        : (state.xMetric === "total"
+          ? "Total footprint: GPU VRAM + System RAM (GiB), smaller is better"
+          : (state.xMetric === "total_bpw"
+            ? "Total BPW (incl. host table), lower is smaller"
+            : "GPU BPW (excl. host table), lower is smaller"));
+      const yLbl = state.qualityMode === "nkl"
+        ? (state.yMetric === "kl" ? "NKL % (KL / teacher entropy, lower is better)" : "Entropy-Norm. Fidelity % (higher is better)")
+        : (state.qualityMode === "excl_rm"
+          ? (state.yMetric === "kl" ? "Macro KL excl. RealMark (9d, lower is better)" : "Fidelity % excl. RealMark (9d, higher is better)")
+          : (state.yMetric === "kl" ? "Macro KL (lower is better)" : "Fidelity % (higher is better)"));
       svg.innerHTML = `
         <defs><clipPath id="pareto-plot-clip"><rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}"/></clipPath></defs>
         <g class="layer-grid" pointer-events="none">${grid}</g>
@@ -6771,7 +7712,9 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       svg.querySelectorAll(".p-dot").forEach(bindParetoDot);
 
       const nFront = hull.length;
-      const axisName = state.xMetric === "vram" ? "GPU VRAM" : (state.xMetric === "total" ? "total GiB" : "eff. BPW");
+      const axisName = state.xMetric === "vram"
+        ? "GPU VRAM"
+        : (state.xMetric === "total" ? "total GiB" : (state.xMetric === "total_bpw" ? "Total BPW" : "GPU BPW (excl. host table)"));
       sub.textContent = zoomed
         ? `Zoomed ${paretoZoomFactor().toFixed(1)}x (${placedPts.filter(p => p.inStrict).length} of ${pts.length} quants in view on ${axisName}). Drag to pan, ${IS_TOUCH ? "pinch" : "hold Cmd+scroll"} or use +/- to zoom, ${IS_TOUCH ? "tap" : "double-click or"} Reset to fit.`
         : (hasPins
@@ -7137,6 +8080,8 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         <span>·</span>
         <span>${esc(arm.provider)}</span>
         <span class="${fmtBadgeClass(arm.format_label)}" data-tip="${fmtTipKey(arm.format_label)}">${esc(arm.format_label)}</span>
+        ${actQuantBadgeHtml(arm)}
+        ${qatBadgeHtml(arm)}
         ${tierHtml(arm)}
         ${frontierBadgeHtml(arm)}
         ${scoringModeBadgeHtml(arm)}
@@ -7144,7 +8089,8 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         ${footprintScopeBadgeHtml(arm)}`;
 
       const top1Val = (arm.top1_pct && (arm.top1_pct.full_release ?? arm.top1_pct.full_standard ?? arm.top1_pct.fast_core)) ?? null;
-      const sizeSub = isNum(arm.bpw_for_plot) ? ` / ${Number(arm.bpw_for_plot).toFixed(2)} bpw` : "";
+      const actBpw = activeBpwVal(arm);
+      const sizeSub = actBpw !== null ? ` / ${actBpw.toFixed(2)} ${state.sizeMode === "total" ? "total" : "GPU"} bpw` : "";
       const st = s ? (s.benchmax_status || "N/A") : "N/A";
       const box = (lbl, val, tipKey, sub, extra) => `<div class="kpi-box"><div class="kpi-lbl"${tipKey ? ` data-tip="${esc(tipKey)}" tabindex="0"` : ""}${extra ? ` data-tip-extra="${esc(extra)}"` : ""}>${lbl}</div><div class="kpi-val">${val}</div>${sub ? `<div class="kpi-sub">${sub}</div>` : ""}</div>`;
       const dm = memOf(arm);
@@ -7152,12 +8098,14 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       const dMemSub = (dm.ram > 0 && dm.vram !== null)
         ? esc(state.sizeMode === "total" ? `${dm.vram.toFixed(1)} VRAM + ${dm.ram.toFixed(1)} RAM (${offloadShort(dm.note)})` : `+${dm.ram.toFixed(1)} GiB RAM (${offloadShort(dm.note)})`)
         : "";
+      const dCvarVal = s && isNum(s.cvar5_kl) ? fmtKl(s.cvar5_kl) : (isNulledLegacyCvar(s) ? "Excluded" : "-");
+      const dCvarSub = isNulledLegacyCvar(s) ? "legacy row-avg" : "";
       document.getElementById("d-kpis").innerHTML = [
         box("Fidelity", s ? fmtFid(s.fidelity_pct) : "-", "fidelity"),
         box("Macro KL", s ? fmtNum(s.macro_all_kl, 5) : "-", "macro_kl"),
-        box(state.sizeMode === "total" ? "Total / BPW" : "GPU VRAM / BPW", dSize !== null ? dSize.toFixed(1) + " GiB" + sizeSub : "-", state.sizeMode === "total" ? "total_gib" : "vram_bpw", dMemSub, memTitle(arm)),
+        box(state.sizeMode === "total" ? "Total / Total BPW" : "GPU VRAM / GPU BPW", dSize !== null ? dSize.toFixed(1) + " GiB" + sizeSub : "-", state.sizeMode === "total" ? "total_gib" : "vram_bpw", dMemSub, memTitle(arm)),
         box("Top-1 Match", isNum(top1Val) ? Number(top1Val).toFixed(2) + "%" : "-", "top1_match"),
-        box("Tail CVaR-5%", s && isNum(s.cvar5_kl) ? fmtKl(s.cvar5_kl) : "-", "cvar5"),
+        box("Tail CVaR-5%", dCvarVal, "cvar5", dCvarSub),
         box("32K KL", s && isNum(s.long_32k_kl) ? fmtKl(s.long_32k_kl) : "-", "long_32k"),
         box("L2 Proc", arm.proc && isNum(arm.proc.fidelity_pct) ? fmtFid(arm.proc.fidelity_pct) : "-", "l2_proc"),
         box("Benchmax", `<span class="${bmClass(st)}">${esc(st)}</span>${s && isNum(s.benchmax_did_pct) ? ` ${fmtSignedPct(s.benchmax_did_pct, 1)}` : (s && isNum(s.benchmax_ratio) ? ` ${Number(s.benchmax_ratio).toFixed(2)}×` : "")}`, "benchmax", s && isNum(s.benchmax_did_pct) && isNum(s.benchmax_ratio) ? `DiD · raw ${Number(s.benchmax_ratio).toFixed(2)}×` : ""),
@@ -7179,6 +8127,9 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       else if (state.drawerTab === "compare") renderDrawerCompare(body, arm, s);
       else if (state.drawerTab === "card") renderDrawerCard(body, arm);
       else renderDrawerAppendix(body, arm, s);
+      if (arm.is_qat === true) {
+        body.insertAdjacentHTML("afterbegin", qatDrawerNoticeHtml(arm));
+      }
     }
     function renderDrawerRecipes(body, arm) {
       const repoUrl = arm.hf_repo_url || "";
@@ -7187,7 +8138,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       const hasDistinctDirect = Boolean(directUrl && repoUrl && directUrl !== repoUrl);
       const revTxt = arm.revision ? `@${arm.revision.slice(0, 12)}` : "main";
       const dlCmd = arm.hf_repo ? `hf download ${arm.hf_repo}${arm.revision ? ` --revision ${arm.revision}` : ""}` : "";
-      const recipes = Array.isArray(arm.recipes) ? arm.recipes : [];
+      const recipes = (Array.isArray(arm.recipes) ? arm.recipes : []).filter(r => !r.is_alternative);
 
       const downloadCard = repoUrl
         ? `<div class="download-card">
@@ -7206,13 +8157,11 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         ? `<div class="recipe-list">${recipes.map(r => {
             const tessCls = r.is_tessera ? " is-tessera" : "";
             const badgeCls = r.is_tessera ? " tessera" : "";
-            const altBadge = r.is_alternative ? '<span class="recipe-badge alt">EXLR8 Alternative</span>' : "";
             return `
               <div class="recipe-card${tessCls}">
                 <div class="recipe-head">
                   <div class="recipe-title-row">
                     <span class="recipe-badge${badgeCls}">${esc(r.engine || "Recipe")}</span>
-                    ${altBadge}
                     <span class="recipe-title">${esc(r.title || "")}</span>
                   </div>
                   ${r.hardware ? `<span class="recipe-hw">${esc(r.hardware)}</span>` : ""}
@@ -7267,8 +8216,17 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       const worst = wf && wf.label
         ? `<p class="note">Weakest domain: <strong>${esc(wf.label)}</strong> at ${fmtFid(wf.fidelity_pct)} (KL ${fmtNum(wf.mean_kl, 5)}${isNum(wf.floor_ratio) ? `, ${Number(wf.floor_ratio).toFixed(2)}× the macro KL` : ""}).</p>`
         : "";
+      const eKl = exclRmKl(s);
+      const eFid = exclRmFid(s);
+      const qStripBits = [
+        `<span data-tip="macro_kl">Macro KL (10): <strong>${fmtNum(s.macro_all_kl, 5)}</strong> (${fmtFid(s.fidelity_pct)})</span>`,
+        ...(eKl !== null ? [`<span data-tip="excl_realmark">Excl. RealMark (9): <strong>${fmtNum(eKl, 5)}</strong> (${fmtFid(eFid)})</span>`] : []),
+        ...(isNum(s.nkl) ? [`<span data-tip="nkl_control">NKL: <strong>${(Number(s.nkl) * 100).toFixed(2)}%</strong></span>`] : []),
+        ...(isNum(s.realmark_share_pct) ? [`<span>RealMark share: <strong>${Number(s.realmark_share_pct).toFixed(1)}%</strong></span>`] : []),
+      ];
       body.innerHTML = `
         ${drawerTipBanner()}
+        <div class="quality-strip">${qStripBits.join(" · ")}</div>
         <div class="sub-h" data-tip="core_domains" tabindex="0">Core Domains (${core.length}) · Macro KL ${fmtNum(s.macro_core_kl, 5)}</div>
         ${head}${domRowsHtml(s.by_domain, core, gapCol)}
         ${canary.length ? `
@@ -7286,11 +8244,16 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         return;
       }
       const legacyCvar = s.cvar5_method && s.cvar5_method !== "global_token_tail_fp64";
+      const nulledLegacyCvar = isNulledLegacyCvar(s);
+      const cvarValTxt = isNum(s.cvar5_kl) ? fmtNum(s.cvar5_kl, 4) : (nulledLegacyCvar ? "Excluded" : "-");
+      const cvarSubTxt = nulledLegacyCvar
+        ? "excluded (legacy row-avg, awaiting global re-emit)"
+        : (legacyCvar ? "legacy row-tail, no raw arrays" : "mean KL of the worst 5% of tokens");
       const tail = `
         ${drawerTipBanner()}
         <div class="sub-h" data-tip="cvar5" tabindex="0">Tail Risk</div>
         <div class="kv-grid kv-3">
-          ${kv("CVaR-5% tail KL", isNum(s.cvar5_kl) ? fmtNum(s.cvar5_kl, 4) : "-", legacyCvar ? "legacy row-tail, no raw arrays" : "mean KL of the worst 5% of tokens", "cvar5")}
+          ${kv("CVaR-5% tail KL", cvarValTxt, cvarSubTxt, "cvar5")}
           ${kv("Cliff@1 rate", isNum(s.cliff_rate_1) ? fmtPct3(s.cliff_rate_1) : "-", "tokens above 1 nat", "cliff1")}
           ${kv("Cliff@2 rate", isNum(s.cliff_rate_2) ? fmtPct3(s.cliff_rate_2) : "-", "tokens above 2 nats", "cliff2")}
           ${kv("Clean run (1-nat)", isNum(s.expected_clean_run) ? Number(s.expected_clean_run).toLocaleString(undefined, { maximumFractionDigits: 0 }) + " tok" : "-", "expected tokens between cliffs", "clean_run")}
@@ -7364,19 +8327,23 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         </div>
         ${kv("Flagged domains", flaggedTxt, null, "priv_vs_pub")}`;
 
-      const isF = s.is_pareto_optimal === true;
-      let dTxt = "-", dSub = "No frontier reference at this KL.";
-      if (isNum(s.delta_bpw_eq) && isNum(s.ref_bpw_at_kl)) {
-        const dv = Number(s.delta_bpw_eq);
-        dTxt = `${fmtSigned(dv, 3)} bpw`;
-        dSub = `${isF ? "The rest of the frontier" : "The frontier"} needs ${Number(s.ref_bpw_at_kl).toFixed(3)} bpw at this KL; this quant uses ${isNum(arm.bpw_for_plot) ? Number(arm.bpw_for_plot).toFixed(3) : "-"} bpw.`
-          + (dv > 0 ? ` It saves ${dv.toFixed(3)} bpw at equal KL.` : (dv < 0 ? ` It uses ${Math.abs(dv).toFixed(3)} more bpw at equal KL.` : ""));
+      const isF = isParetoActive(arm, s);
+      const dvRaw = activeDeltaBpw(arm, s);
+      const refRaw = activeRefBpw(arm, s);
+      const curBpw = activeBpwVal(arm);
+      const qLbl = qualityModeLbl();
+      const parScopeLbl = `${state.sizeMode === "total" ? "Total footprint (Total GiB / Total BPW)" : "GPU VRAM (GPU VRAM / GPU BPW)"} · ${qLbl}`;
+      let dTxt = "-", dSub = `No ${state.sizeMode === "total" ? "Total" : "GPU VRAM"} frontier reference at this ${qLbl}.`;
+      if (dvRaw !== null && refRaw !== null) {
+        dTxt = `${fmtSigned(dvRaw, 3)} bpw`;
+        dSub = `${isF ? "The rest of the frontier" : "The frontier"} needs ${refRaw.toFixed(3)} ${state.sizeMode === "total" ? "total" : "GPU"} bpw at this ${qLbl}; this quant uses ${curBpw !== null ? curBpw.toFixed(3) : "-"} bpw.`
+          + (dvRaw > 0 ? ` It saves ${dvRaw.toFixed(3)} bpw at equal ${qLbl}.` : (dvRaw < 0 ? ` It uses ${Math.abs(dvRaw).toFixed(3)} more bpw at equal ${qLbl}.` : ""));
       }
       const par = `
-        <div class="sub-h" data-tip="pareto" tabindex="0">Pareto Position</div>
-        <div class="kv-grid">
-          ${kv("Frontier", isF ? `<span class="frontier-badge" data-tip="pareto">&#9670; On frontier</span>` : "Not on frontier", isF ? "No other quant of this model is both smaller and closer to the teacher." : "At least one other quant is both smaller and closer to the teacher.", "pareto")}
-          ${kv("BPW-equivalent gap", dTxt, dSub, "bpw_eq_gap")}
+        <div class="sub-h" data-tip="pareto" tabindex="0">Pareto Position · ${esc(parScopeLbl)}</div>
+        <div class="kv-grid" data-drawer-pareto-scope="${esc(state.sizeMode)}" data-drawer-pareto-qmode="${esc(state.qualityMode)}">
+          ${kv("Frontier", isF ? `<span class="frontier-badge" data-tip="pareto" data-pareto-scope="${esc(state.sizeMode)}" data-pareto-qmode="${esc(state.qualityMode)}">&#9670; On frontier</span>` : "Not on frontier", isF ? `No other quant of this model is both smaller (${state.sizeMode === "total" ? "Total" : "GPU VRAM"}) and better on ${qLbl}.` : `At least one other quant is both smaller (${state.sizeMode === "total" ? "Total" : "GPU VRAM"}) and better on ${qLbl}.`, "pareto")}
+          ${kv(`BPW-equivalent gap (${state.sizeMode === "total" ? "Total" : "VRAM"})`, dTxt, dSub, "bpw_eq_gap")}
         </div>`;
 
       body.innerHTML = tail + long + l2 + bm + par;
@@ -7424,7 +8391,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         ? ((Number(s.macro_all_kl) - Number(ps.macro_all_kl)) / Number(ps.macro_all_kl)) * 100
         : null;
       const sizeDelta = (isNum(sizeVal(arm)) && isNum(sizeVal(peer))) ? (sizeVal(arm) - sizeVal(peer)) : null;
-      const bpwDelta = (isNum(arm.bpw_for_plot) && isNum(peer.bpw_for_plot)) ? (Number(arm.bpw_for_plot) - Number(peer.bpw_for_plot)) : null;
+      const bpwDelta = (activeBpwVal(arm) !== null && activeBpwVal(peer) !== null) ? (activeBpwVal(arm) - activeBpwVal(peer)) : null;
 
       const forwardDiff = !incomparable ? (RAW.paired_diffs || []).find(d =>
         d.candidate_slug === arm.slug && d.baseline_slug === peer.slug && receiptMatchesEndpoints(d, arm, peer)
@@ -7548,7 +8515,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
             <div class="kpi-val">${sizeDelta !== null ? (sizeDelta >= 0 ? "+" : "") + sizeDelta.toFixed(1) + " GiB" : "-"}</div>
           </div>
           <div class="kpi-box">
-            <div class="kpi-lbl" data-tip="eff_bpw" tabindex="0">BPW Delta</div>
+            <div class="kpi-lbl" data-tip="${state.sizeMode === "total" ? "total_bpw" : "gpu_bpw"}" tabindex="0">${state.sizeMode === "total" ? "Total BPW Delta" : "GPU BPW Delta"}</div>
             <div class="kpi-val">${bpwDelta !== null ? fmtSigned(bpwDelta, 2) + " bpw" : "-"}</div>
           </div>
         </div>
@@ -7605,7 +8572,7 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         : "-";
       const cvar5Html = (s && s.cvar5_kl != null)
         ? `${fmtNum(s.cvar5_kl, 4)}${(s.cvar5_method && s.cvar5_method !== "global_token_tail_fp64") ? " (legacy row-tail, no raw arrays)" : ""}`
-        : "-";
+        : (isNulledLegacyCvar(s) ? "excluded (legacy row-avg, awaiting global re-emit)" : "-");
       const pleBits = [];
       if (arm.ple_container) pleBits.push(arm.ple_container);
       else if (arm.ple_mode) pleBits.push(arm.ple_mode);
@@ -7670,11 +8637,16 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
         <div class="kv-grid">
           <div class="kv-item"><div class="kv-k" data-tip="hf_pin" tabindex="0">HuggingFace Repo / Commit</div><div class="kv-v">${repoHtml}</div></div>
           <div class="kv-item"><div class="kv-k">File / Manifest</div><div class="kv-v">${manifestHtml}</div></div>
-          <div class="kv-item"><div class="kv-k" data-tip="routed_bpw" tabindex="0">Effective / Routed BPW</div><div class="kv-v">${arm.effective_bpw != null ? Number(arm.effective_bpw).toFixed(3) : "-"} eff. / ${arm.routed_bpw != null ? Number(arm.routed_bpw).toFixed(3) : "-"} routed</div></div>
+          <div class="kv-item"><div class="kv-k" data-tip="routed_bpw" tabindex="0">GPU BPW (excl. host table) / Total / Routed</div><div class="kv-v">${gpuBpwVal(arm) !== null ? gpuBpwVal(arm).toFixed(3) : "-"} GPU / ${totalBpwVal(arm) !== null ? totalBpwVal(arm).toFixed(3) : "-"} total / ${arm.routed_bpw != null ? Number(arm.routed_bpw).toFixed(3) : "-"} routed</div></div>
           <div class="kv-item"><div class="kv-k" data-tip="scoring_mode" tabindex="0">Scoring Mode</div><div class="kv-v">${esc(scoringModeLabel)}</div></div>
+          ${arm.tail_bound_method ? `<div class="kv-item"><div class="kv-k" data-tip="scoring_mode" tabindex="0">Top-K Tail Bound</div><div class="kv-v">${esc(arm.tail_bound_method)}</div></div>` : ""}
+          ${(arm.topk_coverage_rate != null || arm.topk_mass_coverage != null) ? `<div class="kv-item"><div class="kv-k" data-tip="scoring_mode" tabindex="0">Top-K Overlap Coverage</div><div class="kv-v">${arm.topk_coverage_rate != null ? (Number(arm.topk_coverage_rate) * 100).toFixed(1) + "% slots" : "-"}${arm.topk_mass_coverage != null ? " · " + (Number(arm.topk_mass_coverage) * 100).toFixed(1) + "% teacher mass" : ""}</div></div>` : ""}
           <div class="kv-item"><div class="kv-k" data-tip="corpus_sha" tabindex="0">Corpus Pack SHA256</div><div class="kv-v">${esc(arm.pack_sha256 ? arm.pack_sha256.slice(0, 16) : "-")}</div></div>
+          ${arm.corpus_tokens_sha256 ? `<div class="kv-item"><div class="kv-k" data-tip="corpus_sha" tabindex="0">Corpus Tokens SHA256</div><div class="kv-v">${esc(arm.corpus_tokens_sha256.slice(0, 16))}${arm.pack_sha_note ? ` <span style="color:var(--muted);font-weight:400" title="${esc(arm.pack_sha_note)}">(verified identical tokens)</span>` : ""}</div></div>` : ""}
           <div class="kv-item"><div class="kv-k" data-tip="l2_proc" tabindex="0">Procedural Pack SHA256</div><div class="kv-v">${esc(arm.procedural_pack_sha256 ? arm.procedural_pack_sha256.slice(0, 16) : "-")}</div></div>
           <div class="kv-item"><div class="kv-k">Hardware / Eval Backend</div><div class="kv-v">${esc(arm.hardware || "-")} · ${esc(arm.eval_backend || "-")}</div></div>
+          <div class="kv-item"><div class="kv-k" data-tip="act_quant_w4a4" tabindex="0">Activation Quant</div><div class="kv-v">${esc(arm.activation_quant || "W*A16 (BF16 acts)")}</div></div>
+          <div class="kv-item"><div class="kv-k" data-tip="qat_disclosure" tabindex="0">Weight Lineage</div><div class="kv-v">${arm.is_qat === true ? "QAT (retrained - non-comparable to PTQ KL)" : "PTQ (unmodified base weights)"}</div></div>
           <div class="kv-item"><div class="kv-k" data-tip="teacher_prec" tabindex="0">Teacher Precision</div><div class="kv-v">${esc(teacherPrecDisp)}</div></div>
           <div class="kv-item"><div class="kv-k" data-tip="corpus_sha" tabindex="0">Artifact / Manifest SHA256</div><div class="kv-v">${esc(arm.file_sha256 ? arm.file_sha256.slice(0, 16) : "-")}${arm.file_sha256 && arm.file_sha256_scope ? ` <span style="color:var(--muted);font-weight:400">(${esc(arm.file_sha256_scope)})</span>` : ""}</div></div>
           <div class="kv-item"><div class="kv-k">Shareable Card</div><div class="kv-v">${cardLink}</div></div>
@@ -7685,8 +8657,11 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
           ${bpwConsHtml}
         </div>
 
-        <div class="sub-h">1-Line Reproduction Command</div>
-        <div class="code-box">${esc(arm.repro_cmd)}<button class="copy-btn" type="button" data-copy="${esc(arm.repro_cmd)}">Copy</button></div>`;
+        ${arm.repro_cmd ? `<div class="sub-h">OpenAI-API Public Teacher-Pack Scoring Command</div>
+        <div class="code-box">${esc(arm.repro_cmd)}<button class="copy-btn" type="button" data-copy="${esc(arm.repro_cmd)}">Copy</button></div>` : ""}
+        ${arm.seal_receipt_cmd ? `<div class="sub-h">Seal Precomputed Receipt Command (Does Not Run Inference)</div>
+        <p style="margin:0 0 8px;color:var(--muted);font-size:12px;">Packages an existing local <code>scores/summary.json</code> into a signed community submission JSON without running model inference.</p>
+        <div class="code-box">${esc(arm.seal_receipt_cmd)}<button class="copy-btn" type="button" data-copy="${esc(arm.seal_receipt_cmd)}">Copy</button></div>` : ""}`;
       wireCopyButtons(body);
     }
     function wireCopyButtons(root) {
@@ -7829,11 +8804,29 @@ quantmark validate --check-hf submissions/qwen4-35b-a3b/unsloth/ud-q4-k-xl.json<
       });
       document.querySelectorAll("[data-xmetric]").forEach(btn => {
         btn.addEventListener("click", () => {
-          state.xMetric = btn.dataset.xmetric;
+          const nextX = btn.dataset.xmetric;
+          const targetMode = (nextX === "total" || nextX === "total_bpw") ? "total" : "vram";
+          if (targetMode !== state.sizeMode) {
+            setSizeMode(targetMode, nextX);
+            return;
+          }
+          state.xMetric = nextX;
           setSegActive("[data-xmetric]", "xmetric", state.xMetric);
           paretoZoom = null;
-          if (state.xMetric !== "bpw" && state.xMetric !== state.sizeMode) { setSizeMode(state.xMetric); return; }
           renderPareto();
+        });
+      });
+      document.querySelectorAll("#quality-group [data-qmode]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.qualityMode = btn.dataset.qmode;
+          setSegActive("#quality-group [data-qmode]", "qmode", state.qualityMode);
+          paretoZoom = null;
+          renderHeroKpis();
+          renderFeatureStats();
+          renderModelPicker();
+          renderTable();
+          renderPareto();
+          if (state.activeSlug) renderDrawer();
         });
       });
       document.querySelectorAll("[data-ymetric]").forEach(btn => {
@@ -8087,7 +9080,7 @@ _ABOUT_HTML_TEMPLATE = """<!doctype html>
   <title>__ABOUT_TITLE__</title>
   <meta name="description" content="Why we built QuantMark: an open and reproducible, apples-to-apples quantization benchmark with a turnkey held-out Benchmax alarm bell for the open-source community.">
   <meta name="theme-color" content="#0A0908">
-  <link rel="icon" type="image/svg+xml" href="./assets/kindling-favicon.svg">
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -8474,7 +9467,9 @@ __PRIVATE_BANNER__
         <div class="alarm-step">
           <div class="alarm-step-k">02 · FAMILY-NORMALIZED DiD</div>
           <strong>Anchor-normalized private vs. public check.</strong> Every verified quant is compared against its
-          model family's highest-fidelity clean reference anchor via slice-stratified IVW log-ratio DiD with
+          model family's clean PTQ / non-QAT reference anchor (selected by safety, then neutrality tier
+          <code>Q8_0</code>/<code>FP8</code> &gt; neutral standard &gt; vendor, then lowest Macro KL) via
+          slice-stratified IVW log-ratio DiD with
           Holm correction so intrinsic doc difficulty cancels out and only genuine overfitting flags
           <code>WATCH</code> or <code>ALARM</code>.
         </div>
@@ -8711,13 +9706,76 @@ _TIER_Q2_RE = re.compile(r"(?:^|[-_.\s])(?:ud-)?(?:i?q2|k2)(?:[-_.\s]|$)", re.I)
 _TIER_Q1_RE = re.compile(r"(?:^|[-_.\s])(?:ud-)?(?:i?q1|k1p5)(?:[-_.\s]|$)", re.I)
 
 
-def validate_leaderboard_invariants(payload: dict[str, Any]) -> list[str]:
-    """Fail-closed Footprint / VRAM-Split / Single-Denominator BPW invariant validator.
+def _is_external_community_submission(arm_obj: dict[str, Any]) -> bool:
+    """Return True for external `submissions/` PR JSON entries (as distinct from local `results_dir` receipts)."""
+    if arm_obj.get("trust_tier") != "community":
+        return False
+    blk_p = arm_obj.get("full") or arm_obj.get("fast")
+    if isinstance(blk_p, dict) and (
+        str(blk_p.get("benchmax_mode") or "").strip().lower() == "community"
+        or str(blk_p.get("benchmax_status") or "").strip().upper() == "COMMUNITY"
+    ):
+        return True
+    return "fast_scorecard_sha256" not in arm_obj and "full_scorecard_sha256" not in arm_obj
+
+
+def _is_populated_leaderboard_dir(out_dir: Path) -> bool:
+    """Return True if out_dir already contains generated leaderboard artifacts."""
+    if not out_dir.is_dir():
+        return False
+    if (out_dir / "data" / "leaderboard.json").is_file():
+        return True
+    cards_dir = out_dir / "cards"
+    if cards_dir.is_dir() and any(cards_dir.glob("*.png")):
+        return True
+    api_models = out_dir / "api" / "v1" / "models"
+    if api_models.is_dir() and any(api_models.glob("*.json")):
+        return True
+    models_dir = out_dir / "models"
+    if models_dir.is_dir() and any(
+        child.is_dir() and (child / "index.html").is_file() for child in models_dir.iterdir()
+    ):
+        return True
+    return False
+
+
+def _has_existing_local_results_artifacts(out_dir: Path) -> bool:
+    """Return True if out_dir already holds local/verified leaderboard arms or rendered PNG cards."""
+    if not out_dir.is_dir():
+        return False
+    cards_dir = out_dir / "cards"
+    if cards_dir.is_dir() and any(cards_dir.glob("*.png")):
+        return True
+    lb_json = out_dir / "data" / "leaderboard.json"
+    if lb_json.is_file():
+        try:
+            existing = json.loads(lb_json.read_text(encoding="utf-8"))
+        except Exception:
+            return True
+        if not isinstance(existing, dict):
+            return True
+        if existing.get("paired_diffs"):
+            return True
+        for a in existing.get("arms") or []:
+            if isinstance(a, dict) and not _is_external_community_submission(a):
+                return True
+    return False
+
+
+def validate_leaderboard_invariants(
+    payload: dict[str, Any],
+    *,
+    require_pinned_shas: bool = True,
+) -> list[str]:
+    """Fail-closed Footprint / VRAM-Split / Single-Denominator BPW / SHA-Pin / Dedupe invariant validator.
 
     Returns a list of violation strings (empty list = PASS).
     """
     errs: list[str] = []
     arms = payload.get("arms") or []
+    if not arms:
+        errs.append("Leaderboard payload contains 0 active arms")
+        return errs
     by_fam: dict[str, list[dict[str, Any]]] = {}
     for a in arms:
         if not isinstance(a, dict):
@@ -8728,20 +9786,28 @@ def validate_leaderboard_invariants(payload: dict[str, Any]) -> list[str]:
     gib8 = 8.0 * float(1024**3)
     for fam, fam_arms in sorted(by_fam.items()):
         spec = FAMILY_FOOTPRINT_SPECS.get(fam)
+        verified_fam_arms = [a for a in fam_arms if a.get("trust_tier") == "verified"]
+        local_fam_arms = [a for a in fam_arms if not _is_external_community_submission(a)]
+
+        # P1-9: All verified arms in a family carrying corpus_tokens_sha256 must share one identical hash
+        fam_tok_shas = {
+            str(a.get("corpus_tokens_sha256") or "")
+            for a in verified_fam_arms
+            if a.get("corpus_tokens_sha256")
+        }
+        if len(fam_tok_shas) > 1:
+            errs.append(
+                f"[{fam}] Divergent corpus_tokens_sha256 across verified arms: {sorted(s[:12] for s in fam_tok_shas)}"
+            )
+
         # Check cross-arm split agreement even for families not yet in spec
         has_pos_ram = [a.get("arm") for a in fam_arms if float(a.get("ram_offload_gib") or 0.0) > 0.01]
         has_zero_ram = [a.get("arm") for a in fam_arms if float(a.get("ram_offload_gib") or 0.0) <= 0.01]
         if has_pos_ram and has_zero_ram:
-            # Allow community decoder-only submissions only if they do not bundle host table
-            non_comm_zero = [
-                a.get("arm") for a in fam_arms
-                if float(a.get("ram_offload_gib") or 0.0) <= 0.01 and a.get("trust_tier") != "community"
-            ]
-            if non_comm_zero:
-                errs.append(
-                    f"[{fam}] Mixed host-RAM offload split across arms: "
-                    f"{len(has_pos_ram)} arm(s) split ram_offload_gib>0 while {non_comm_zero[:5]} report 0.0"
-                )
+            errs.append(
+                f"[{fam}] Mixed host-RAM offload split across arms: "
+                f"{len(has_pos_ram)} arm(s) split ram_offload_gib>0 while {has_zero_ram[:5]} report 0.0"
+            )
 
         for a in fam_arms:
             arm = str(a.get("arm") or a.get("slug") or "?")
@@ -8751,6 +9817,24 @@ def validate_leaderboard_invariants(payload: dict[str, Any]) -> list[str]:
             bpw = a.get("effective_bpw")
             split_rec = a.get("vram_split_recorded")
             is_comm = a.get("trust_tier") == "community"
+
+            # P0-8 Part A: Hard 40-char HF commit SHA pinning gate (enforced whenever provenance fields exist)
+            if require_pinned_shas and ("revision" in a or "is_pinned" in a):
+                rev = str(a.get("revision") or "")
+                if not re.fullmatch(r"[0-9a-f]{40}", rev) or a.get("is_pinned") is not True:
+                    errs.append(
+                        f"[{fam}:{arm}] Unpinned or short commit SHA blocked: "
+                        f"revision={rev!r}, is_pinned={a.get('is_pinned')!r} (40-char hex SHA required)"
+                    )
+
+            # P0-8 Part B: Community submissions superseded by an identical-repo Verified arm must be deduplicated
+            if is_comm:
+                sup = _verified_supersedes_community(a, verified_fam_arms)
+                if sup is not None:
+                    errs.append(
+                        f"[{fam}:{arm}] Superseded community submission duplicates verified arm "
+                        f"{sup.get('slug') or sup.get('arm')!r} ({a.get('hf_repo')}@{a.get('revision')})"
+                    )
 
             if vram is None or ram is None or tot is None:
                 errs.append(f"[{fam}:{arm}] Missing structured footprint fields (gpu={vram}, ram={ram}, tot={tot})")
@@ -8762,39 +9846,73 @@ def validate_leaderboard_invariants(payload: dict[str, Any]) -> list[str]:
                     f"= {vram_f + ram_f:.3f} != total({tot_f:.3f}) (>0.1 GiB)"
                 )
 
+            # P0-2: Disk size parity across all verified arms in a family
+            disk_g = a.get("disk_size_gib")
+            if not is_comm and disk_g is not None:
+                disk_f = float(disk_g)
+                mtp_excl = float(a.get("mtp_excluded_gib") or 0.0)
+                vis_excl = float(a.get("visual_excluded_gib") or 0.0)
+                ovh_excl = float(a.get("container_overhead_gib") or 0.0)
+                excl_aux = mtp_excl + vis_excl + ovh_excl
+                if mtp_excl < 0.0 or vis_excl < 0.0 or ovh_excl < 0.0 or ovh_excl > 2.0 or excl_aux > 5.0:
+                    errs.append(
+                        f"[{fam}:{arm}] Invalid excluded auxiliary weight size: "
+                        f"mtp_excluded_gib={mtp_excl:.3f}, visual_excluded_gib={vis_excl:.3f}, "
+                        f"container_overhead_gib={ovh_excl:.3f}"
+                    )
+                elif abs((tot_f + excl_aux) - disk_f) >= 1.0:
+                    errs.append(
+                        f"[{fam}:{arm}] Asymmetric disk_size_gib vs total_footprint_gib: "
+                        f"disk_size_gib={disk_f:.3f} vs total_footprint_gib={tot_f:.3f} "
+                        f"(excl_aux={excl_aux:.3f}, diff={abs((tot_f + excl_aux) - disk_f):.3f} >= 1.0 GiB; "
+                        f"footprint_scope={a.get('footprint_scope')!r})"
+                    )
+
+            # P0-3 / B2: Teacher-consistency gate on recorded per-arm max teacher entropy diff.
+            # Enforce whenever present (including fast_core-only / public_receipts local arms),
+            # and require presence on every non-submission multi-arm family entry.
+            te_diff = a.get("teacher_entropy_max_diff")
+            if te_diff is not None:
+                if isinstance(te_diff, bool) or not isinstance(te_diff, (int, float)) or not math.isfinite(float(te_diff)):
+                    errs.append(
+                        f"[{fam}:{arm}] Non-finite or invalid teacher_entropy_max_diff={te_diff!r}"
+                    )
+                elif float(te_diff) >= TEACHER_ENTROPY_TOL:
+                    errs.append(
+                        f"[{fam}:{arm}] Teacher entropy divergence gate failed: "
+                        f"teacher_entropy_max_diff={float(te_diff):.6f} >= {TEACHER_ENTROPY_TOL:g}"
+                    )
+            elif not _is_external_community_submission(a) and len(
+                [x for x in local_fam_arms if x.get("full") is not None or x.get("fast") is not None]
+            ) >= 2 and (a.get("full") is not None or a.get("fast") is not None):
+                errs.append(
+                    f"[{fam}:{arm}] Missing teacher_entropy_max_diff on verified multi-arm family"
+                )
+
             if spec is None:
                 continue
 
             if spec["has_host_offload_table"]:
+                if not is_comm and str(a.get("footprint_scope") or "").strip().lower() == "decoder_only":
+                    errs.append(
+                        f"[{fam}:{arm}] Host-offload family ({spec.get('host_table_name')}) cannot publish "
+                        f"footprint_scope='decoder_only' on verified arms; unify disk_size_gib to full footprint"
+                    )
                 lo_ram, hi_ram = spec["host_table_gib_bounds"]
-                if not is_comm:
-                    if split_rec is not True:
-                        errs.append(
-                            f"[{fam}:{arm}] Host-offload family ({spec.get('host_table_name')}) requires "
-                            f"vram_split_recorded=True (got {split_rec!r})"
-                        )
-                    if not (lo_ram <= ram_f <= hi_ram):
-                        errs.append(
-                            f"[{fam}:{arm}] Host-offload {spec.get('host_table_name')} ram_offload_gib={ram_f:.3f} "
-                            f"outside canonical bounds [{lo_ram}, {hi_ram}] GiB"
-                        )
-                else:
-                    # Community submission must not bundle the host table into gpu_vram_gib;
-                    # if host-RAM offload is declared, enforce canonical bounds fail-closed.
-                    if ram_f <= 0.01 and vram_f > (spec["decoder_params"] * 12.0 / gib8):
-                        errs.append(
-                            f"[{fam}:{arm}] Community gpu_vram_gib={vram_f:.2f} GiB appears to bundle host table"
-                        )
-                    elif ram_f > 0.01:
-                        if split_rec is not True:
-                            errs.append(
-                                f"[{fam}:{arm}] Community host-offload arm requires vram_split_recorded=True (got {split_rec!r})"
-                            )
-                        if not (lo_ram <= ram_f <= hi_ram):
-                            errs.append(
-                                f"[{fam}:{arm}] Community host-offload {spec.get('host_table_name')} "
-                                f"ram_offload_gib={ram_f:.3f} outside canonical bounds [{lo_ram}, {hi_ram}] GiB"
-                            )
+                if split_rec is not True:
+                    errs.append(
+                        f"[{fam}:{arm}] Host-offload family ({spec.get('host_table_name')}) requires "
+                        f"vram_split_recorded=True (got {split_rec!r})"
+                    )
+                if not (lo_ram <= ram_f <= hi_ram):
+                    errs.append(
+                        f"[{fam}:{arm}] Host-offload {spec.get('host_table_name')} ram_offload_gib={ram_f:.3f} "
+                        f"outside canonical bounds [{lo_ram}, {hi_ram}] GiB"
+                    )
+                if is_comm and ram_f <= 0.01 and vram_f > (spec["decoder_params"] * 12.0 / gib8):
+                    errs.append(
+                        f"[{fam}:{arm}] Community gpu_vram_gib={vram_f:.2f} GiB appears to bundle host table"
+                    )
             else:
                 if ram_f > 0.01:
                     errs.append(
@@ -8812,6 +9930,18 @@ def validate_leaderboard_invariants(payload: dict[str, Any]) -> list[str]:
                         f"[{fam}:{arm}] Single-denominator BPW mismatch: effective_bpw={bpw_f:.3f} "
                         f"vs canonical {spec['bpw_mode']} formula={exp_bpw:.3f} (diff={bpw_f - exp_bpw:+.3f} > 0.05)"
                     )
+
+            tot_bpw = a.get("total_bpw")
+            if tot_bpw is not None:
+                exp_tot_bpw = tot_f * gib8 / float(spec["total_params"])
+                if abs(float(tot_bpw) - exp_tot_bpw) > 0.05:
+                    errs.append(
+                        f"[{fam}:{arm}] Total BPW mismatch: total_bpw={float(tot_bpw):.3f} "
+                        f"vs canonical total formula={exp_tot_bpw:.3f} (diff={float(tot_bpw) - exp_tot_bpw:+.3f} > 0.05)"
+                    )
+
+            if bpw is not None:
+                bpw_f = float(bpw)
 
                 # Quant-tier physical sanity check (unless explicitly audited override)
                 if not a.get("bpw_sanity_override_reason"):
@@ -8868,6 +9998,45 @@ def validate_leaderboard_invariants(payload: dict[str, Any]) -> list[str]:
                     errs.append(
                         f"[{fam}:{arm}] Legacy v1 @kindlingai/recipe CLI alias blocked: {rcmd}"
                     )
+
+        # P0-2: Forbid mixing decoder_only and full disk scopes across verified arms in any family
+        verified_fam_arms = [a for a in fam_arms if a.get("trust_tier") != "community"]
+        dec_only_arms = [
+            str(a.get("arm") or a.get("slug"))
+            for a in verified_fam_arms
+            if str(a.get("footprint_scope") or "").strip().lower() == "decoder_only"
+        ]
+        non_dec_arms = [
+            str(a.get("arm") or a.get("slug"))
+            for a in verified_fam_arms
+            if str(a.get("footprint_scope") or "").strip().lower() != "decoder_only"
+        ]
+        if dec_only_arms and non_dec_arms:
+            errs.append(
+                f"[{fam}] Mixed footprint_scope across verified arms: "
+                f"{dec_only_arms[:5]} use 'decoder_only' while {len(non_dec_arms)} arm(s) use full scope"
+            )
+
+        # P0-4: Forbid legacy non-global CVaR-5% values and forbid mixing CVaR-5% definitions in a family
+        for sk in ("full", "fast"):
+            methods_seen: dict[str, list[str]] = {}
+            for a in verified_fam_arms:
+                arm = str(a.get("arm") or a.get("slug") or "?")
+                blk = a.get(sk)
+                if not isinstance(blk, dict) or blk.get("cvar5_kl") is None:
+                    continue
+                meth = str(blk.get("cvar5_method") or "").strip()
+                low_m = meth.lower()
+                if low_m and ("legacy" in low_m or low_m.startswith("row_")):
+                    errs.append(
+                        f"[{fam}:{arm}] Legacy non-global CVaR-5% published in {sk} "
+                        f"(cvar5_kl={blk['cvar5_kl']}, cvar5_method={meth!r}); "
+                        f"re-emit global CVaR-5% or set cvar5_kl=None"
+                    )
+                methods_seen.setdefault(meth or "unspecified", []).append(arm)
+            if len(methods_seen) > 1:
+                summary_str = ", ".join(f"{m}({len(xs)})" for m, xs in sorted(methods_seen.items()))
+                errs.append(f"[{fam}] Mixed CVaR-5% definitions in {sk}: {summary_str}")
 
     return errs
 
@@ -8986,10 +10155,35 @@ def build_leaderboard(
     submissions_dir: Path | None = None,
     allow_bpw_mismatch: bool = False,
     validate_invariants: bool = False,
+    quarantine_divergent_teachers: bool = False,
+    quarantine_slugs: set[str] | list[str] | None = None,
+    teacher_entropy_tol: float = TEACHER_ENTROPY_TOL,
+    allow_empty: bool = False,
+    require_results_dir: bool = False,
 ) -> dict[str, Any]:
     """Auto-discover arms + community submissions + diffs, compute Pareto frontier, render cards, build JSON + HTML."""
+    has_results_dir = results_dir.is_dir()
+    if submissions_dir is not None and not submissions_dir.is_dir():
+        raise FileNotFoundError(f"Submissions directory does not exist: {submissions_dir}")
+    has_explicit_subs_dir = submissions_dir is not None and submissions_dir.is_dir()
+    out_has_local_arms = _has_existing_local_results_artifacts(out_dir)
+    if require_results_dir and not has_results_dir:
+        raise FileNotFoundError(
+            f"Explicitly requested results directory does not exist: {results_dir}"
+        )
+    if not has_results_dir and out_has_local_arms:
+        raise FileNotFoundError(
+            f"Results directory does not exist: {results_dir}; refusing to overwrite populated "
+            f"output directory {out_dir} containing local/verified arms or cards with submissions alone"
+        )
+    if not has_results_dir and not has_explicit_subs_dir:
+        raise FileNotFoundError(
+            f"Results directory does not exist: {results_dir} "
+            f"(pass --results-dir pointing to an existing QuantMark results/receipts directory)"
+        )
+
     extra_excl = re.compile(exclude_pattern, re.IGNORECASE) if exclude_pattern else None
-    arm_dirs = rc.discover_arm_dirs(results_dir)
+    arm_dirs = rc.discover_arm_dirs(results_dir) if has_results_dir else []
     arm_records: list[dict[str, Any]] = []
     included_dirs: list[tuple[Path, dict[str, Any]]] = []
     seen_slugs: set[str] = set()
@@ -9045,11 +10239,17 @@ def build_leaderboard(
 
     # Optionally ingest validated community PR submissions (`submissions/<model>/<provider>/<quant>.json`)
     sub_root = submissions_dir if submissions_dir is not None else (results_dir / "submissions")
+    superseded_community = 0
     if sub_root.is_dir():
+        verified_arms = [a for a in arm_records if a.get("trust_tier") == "verified"]
         for sp in sorted(sub_root.rglob("*.json")):
             srec = load_community_submission(sp, public=public, allow_bpw_mismatch=allow_bpw_mismatch)
             if srec is None:
                 skipped_private += 1
+                continue
+            sup = _verified_supersedes_community(srec, verified_arms)
+            if sup is not None:
+                superseded_community += 1
                 continue
             if srec["slug"] in seen_slugs:
                 raise ValueError(
@@ -9057,6 +10257,51 @@ def build_leaderboard(
                 )
             arm_records.append(srec)
             seen_slugs.add(srec["slug"])
+
+    # P0-3: Hard fail-closed teacher-consistency gate across every verified arm in a model family
+    quarantined_arms, teacher_errs = check_family_teacher_consistency(
+        included_dirs,
+        arm_records,
+        max_tol=teacher_entropy_tol,
+        quarantine_divergent=quarantine_divergent_teachers,
+        quarantine_slugs=quarantine_slugs,
+    )
+    if teacher_errs:
+        raise ValueError(
+            f"TEACHER CONSISTENCY GATE FAILED ({len(teacher_errs)} violation(s); "
+            f"re-score against canonical teacher or pass --quarantine-divergent-teachers):\n"
+            + "\n".join(f"  - {e}" for e in teacher_errs[:40])
+        )
+
+    # Fail closed BEFORE any out_dir writes or stale PNG/JSON/HTML cleanup if 0 active records
+    # (or 0 local results arms against a populated target containing local/verified arms or cards).
+    out_is_populated = _is_populated_leaderboard_dir(out_dir)
+    if not arm_records:
+        if out_is_populated or not allow_empty:
+            detail = (
+                f"results_dir={results_dir}"
+                + (f", submissions_dir={submissions_dir}" if submissions_dir is not None else "")
+                + (f", skipped_private={skipped_private}" if skipped_private else "")
+                + (f", quarantined={len(quarantined_arms)}" if quarantined_arms else "")
+            )
+            if out_is_populated:
+                raise ValueError(
+                    f"Refusing to overwrite populated output directory {out_dir} with 0 active arms ({detail})"
+                )
+            raise ValueError(
+                f"Refusing to build empty leaderboard: 0 active arms discovered ({detail})"
+            )
+    elif out_has_local_arms and not included_dirs:
+        detail = (
+            f"results_dir={results_dir}"
+            + (f", submissions_dir={submissions_dir}" if submissions_dir is not None else "")
+            + (f", skipped_private={skipped_private}" if skipped_private else "")
+            + (f", quarantined={len(quarantined_arms)}" if quarantined_arms else "")
+        )
+        raise ValueError(
+            f"Refusing to overwrite populated output directory {out_dir} containing local/verified arms "
+            f"or cards when 0 local results arms were discovered ({detail})"
+        )
 
     def _sort_key(r: dict[str, Any]) -> tuple[int, float, str]:
         grp = _rank_group_for_arm(r)
@@ -9073,14 +10318,68 @@ def build_leaderboard(
 
     paired_diffs, included_compares = load_paired_diffs(results_dir, arm_records, public=public)
 
-    out_dir.mkdir(parents=True, exist_ok=True)
     data_dir = out_dir / "data"
     cards_dir = out_dir / "cards"
+
+    # Build and validate payload invariants BEFORE creating/modifying/cleaning out_dir!
+    annotate_repo_links_and_recipes(arm_records)
+    models_index = build_models_index(
+        arm_records,
+        family_anchors=family_anchors,
+        quarantined_arms=quarantined_arms,
+    )
+
+    rendered_pngs: set[str] = set()
+    if skip_cards:
+        # Inspect existing verified-clean active PNG cards read-only before validation/cleanup
+        if cards_dir.is_dir():
+            for adir, rec in included_dirs:
+                png_path = cards_dir / f"{adir.name}.png"
+                if png_path.is_file() and not rc.verify_clean_png_bytes(png_path.read_bytes()):
+                    rec["card_path"] = f"./cards/{png_path.name}"
+                    rendered_pngs.add(png_path.name)
+            for cp, drec in included_compares:
+                png_path = cards_dir / f"diff-{cp.stem}.png"
+                if png_path.is_file() and not rc.verify_clean_png_bytes(png_path.read_bytes()):
+                    drec["card_path"] = f"./cards/{png_path.name}"
+                    rendered_pngs.add(png_path.name)
+
+    payload = {
+        "schema_version": "quantmark-leaderboard-v1.0",
+        "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "public_mode": public,
+        "arms_count": len(arm_records),
+        "quarantined_arms_count": len(quarantined_arms),
+        "paired_diffs_count": len(paired_diffs),
+        "models": models_index,
+        "arms": arm_records,
+        "quarantined_arms": quarantined_arms,
+        "paired_diffs": paired_diffs,
+    }
+    if validate_invariants:
+        assert_leaderboard_invariants(payload)
+
+    has_allowed_public_fitq = any(rc.is_allowed_public_fitq_repo(a.get("hf_repo")) for a in arm_records)
+    html_text = saa.enhance_index_html(build_index_html(public=public), payload, public=public)
+    rc.assert_clean(html_text, public=public, where="index.html", allow_public_fitq=has_allowed_public_fitq)
+
+    about_text = saa.enhance_about_html(build_about_html(public=public), payload, public=public)
+    rc.assert_clean(about_text, public=public, where="about.html", allow_public_fitq=has_allowed_public_fitq)
+
+    if skip_cards:
+        json_text = json.dumps(payload, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
+        rc.assert_clean(
+            json_text,
+            public=public,
+            where="data/leaderboard.json",
+            allow_public_fitq=has_allowed_public_fitq,
+        )
+
+    out_dir.mkdir(parents=True, exist_ok=True)
     data_dir.mkdir(parents=True, exist_ok=True)
     cards_dir.mkdir(parents=True, exist_ok=True)
 
     # Prepare & render ALL cards BEFORE publishing JSON so JSON can never point at missing/stale PNGs
-    rendered_pngs: set[str] = set()
     if not skip_cards:
         jobs = []
         arm_job_targets: list[tuple[dict[str, Any], Path]] = []
@@ -9128,57 +10427,47 @@ def build_leaderboard(
                 raise ValueError(f"Rendered H2H PNG hygiene check failed for {png_path}: {'; '.join(png_errs)}")
             drec["card_path"] = f"./cards/{png_path.name}"
             rendered_pngs.add(png_path.name)
+        json_text = json.dumps(payload, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
+        rc.assert_clean(
+            json_text,
+            public=public,
+            where="data/leaderboard.json",
+            allow_public_fitq=has_allowed_public_fitq,
+        )
 
-    # Remove any stale PNGs in cards_dir that were NOT rendered in this build
+    # Remove any stale PNGs in cards_dir that were NOT rendered/preserved in this validated build
     for stale in cards_dir.glob("*.png"):
         if stale.name not in rendered_pngs:
             stale.unlink()
 
-    annotate_repo_links_and_recipes(arm_records)
-    models_index = build_models_index(arm_records, family_anchors=family_anchors)
-    payload = {
-        "schema_version": "quantmark-leaderboard-v1.0",
-        "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "public_mode": public,
-        "arms_count": len(arm_records),
-        "paired_diffs_count": len(paired_diffs),
-        "models": models_index,
-        "arms": arm_records,
-        "paired_diffs": paired_diffs,
-    }
-    if validate_invariants:
-        assert_leaderboard_invariants(payload)
-    json_text = json.dumps(payload, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
-    has_allowed_public_fitq = any(rc.is_allowed_public_fitq_repo(a.get("hf_repo")) for a in arm_records)
-    rc.assert_clean(
-        json_text,
-        public=public,
-        where="data/leaderboard.json",
-        allow_public_fitq=has_allowed_public_fitq,
-    )
     (data_dir / "leaderboard.json").write_text(json_text, encoding="utf-8")
-
-    html_text = build_index_html(public=public)
-    rc.assert_clean(html_text, public=public, where="index.html")
     (out_dir / "index.html").write_text(html_text, encoding="utf-8")
-
-    about_text = build_about_html(public=public)
-    rc.assert_clean(about_text, public=public, where="about.html")
     (out_dir / "about.html").write_text(about_text, encoding="utf-8")
 
     copy_brand_assets(out_dir, assets_src=assets_src, public=public)
+    saa.generate_seo_and_agent_artifacts(
+        payload,
+        out_dir,
+        public=public,
+        allow_public_fitq=has_allowed_public_fitq,
+    )
 
     print(
         f"QuantMark v1.0 leaderboard built ({'PUBLIC' if public else 'PRIVATE PREVIEW'}): "
         f"{len(arm_records)} arm(s), {len(paired_diffs)} paired diff(s) "
-        f"(skipped {skipped_private} private) -> {out_dir}"
+        f"(skipped {skipped_private} private, superseded {superseded_community} community) -> {out_dir}"
     )
     return payload
 
 
-def main() -> None:
+def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--results-dir", type=Path, default=DEFAULT_RESULTS_DIR, help="QuantMark results directory to scan")
+    ap.add_argument(
+        "--results-dir",
+        type=Path,
+        default=None,
+        help=f"QuantMark results directory to scan (default: {DEFAULT_RESULTS_DIR})",
+    )
     ap.add_argument("--submissions-dir", type=Path, default=None, help="Optional community PR submissions directory")
     ap.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR, help="Output leaderboard directory")
     ap.add_argument("--assets-src", type=Path, default=DEFAULT_ASSETS_SRC, help="Unused legacy flag kept for CLI compatibility")
@@ -9195,20 +10484,34 @@ def main() -> None:
         action="store_true",
         help="Disable fail-closed footprint/VRAM-split/BPW invariant validator (only for synthetic test fixtures)",
     )
-    args = ap.parse_args()
-
-    build_leaderboard(
-        results_dir=args.results_dir,
-        out_dir=args.out_dir,
-        public=args.public,
-        skip_cards=args.skip_cards,
-        assets_src=args.assets_src,
-        exclude_pattern=args.exclude_pattern,
-        submissions_dir=args.submissions_dir,
-        allow_bpw_mismatch=args.allow_bpw_mismatch,
-        validate_invariants=(args.public and not args.no_validate_invariants),
+    ap.add_argument(
+        "--quarantine-divergent-teachers",
+        action="store_true",
+        help="Quarantine verified arms with max |row_teacher_entropy - canonical| >= 1e-3 with a disclosure banner instead of aborting the build",
     )
+    args = ap.parse_args()
+    results_dir_explicit = args.results_dir is not None
+    results_dir = args.results_dir if results_dir_explicit else DEFAULT_RESULTS_DIR
+
+    try:
+        build_leaderboard(
+            results_dir=results_dir,
+            out_dir=args.out_dir,
+            public=args.public,
+            skip_cards=args.skip_cards,
+            assets_src=args.assets_src,
+            exclude_pattern=args.exclude_pattern,
+            submissions_dir=args.submissions_dir,
+            allow_bpw_mismatch=args.allow_bpw_mismatch,
+            validate_invariants=(args.public and not args.no_validate_invariants),
+            quarantine_divergent_teachers=args.quarantine_divergent_teachers,
+            require_results_dir=results_dir_explicit,
+        )
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

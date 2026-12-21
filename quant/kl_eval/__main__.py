@@ -2,7 +2,7 @@
 """Unified CLI entry point for QuantMark (`python3 -m quant.kl_eval <subcommand>`).
 
 Subcommands:
-  eval                 Convert --from-summary --slice or score --format openai-api against --teacher-pack
+  eval                 Score --format openai-api against --teacher-pack, or seal precomputed --from-summary receipts
   validate             Validate community PR submission JSONs (schema, digest, hygiene, optional HF check)
   export-teacher-pack  Export a strictly public-only teacher pack (zero private_vault rows)
   leaderboard          Build the open QuantMark leaderboard HTML + JSON + @2x cards
@@ -12,7 +12,8 @@ Subcommands:
   emit-scores          Convert single-pass per-position KL `.npy` arrays into bound QuantMark score JSONs
   compare              Run paired A/B statistical comparison + automatic Public vs. Private Benchmax Alarm
   audit                Run fail-closed corpus integrity and contamination audit
-  campfire             Run Campfire distributed evaluation sharding, verification, and quorum aggregation
+  distributed-eval     Run distributed evaluation sharding, verification, and quorum aggregation
+  best                 Recommend the best quant for a model, VRAM/total memory budget, and format
 """
 from __future__ import annotations
 
@@ -23,7 +24,7 @@ def _usage() -> str:
     return (
         "Usage: python3 -m quant.kl_eval <subcommand> [args...]\n\n"
         "Subcommands:\n"
-        "  eval                 Convert --from-summary --slice or score --format openai-api against --teacher-pack\n"
+        "  eval                 Score --format openai-api against --teacher-pack, or seal precomputed --from-summary receipts\n"
         "  validate             Validate PR submission JSON(s) (schema, digest, hygiene, --check-hf)\n"
         "  export-teacher-pack  Export strictly public-only teacher pack (excludes private_vault)\n"
         "  leaderboard          Build the QuantMark leaderboard HTML + JSON + PNG cards\n"
@@ -33,7 +34,8 @@ def _usage() -> str:
         "  emit-scores          Emit cryptographically bound score JSONs + single-quant Benchmax Alarm\n"
         "  compare              Paired A/B bootstrap comparator + Public vs. Private Benchmax Alarm\n"
         "  audit                Fail-closed corpus & contamination audit\n"
-        "  campfire             Campfire distributed evaluation mode\n"
+        "  distributed-eval     Distributed evaluation sharding and quorum aggregation\n"
+        "  best                 Recommend the best quant for a model, VRAM/total budget, and format\n"
     )
 
 
@@ -59,6 +61,9 @@ def main(argv: list[str] | None = None) -> int:
     if cmd == "emit-scores":
         from quant.kl_eval.emit_scores import main as sub_main
         return sub_main(rest)
+    if cmd == "best":
+        from quant.kl_eval.seo_and_agents import cli_best as sub_main
+        return sub_main(rest)
 
     # Modules whose main() reads sys.argv directly
     saved_argv = sys.argv
@@ -66,8 +71,7 @@ def main(argv: list[str] | None = None) -> int:
         sys.argv = [f"quantmark {cmd}", *rest]
         if cmd == "leaderboard":
             from quant.kl_eval.build_leaderboard import main as sub_main
-            sub_main()
-            return 0
+            return int(sub_main() or 0)
         if cmd == "pack":
             from quant.kl_eval.pack_corpus import main as sub_main
             return sub_main()
@@ -80,8 +84,8 @@ def main(argv: list[str] | None = None) -> int:
         if cmd == "audit":
             from quant.kl_eval.audit import main as sub_main
             return sub_main()
-        if cmd == "campfire":
-            from quant.kl_eval.campfire_eval import main as sub_main
+        if cmd == "distributed-eval":
+            from quant.kl_eval.distributed_eval import main as sub_main
             return sub_main()
     finally:
         sys.argv = saved_argv

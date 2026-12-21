@@ -369,7 +369,7 @@ def pack_content_sha256(manifest: dict[str, Any]) -> str:
 
 
 def _compute_public_binding_for_arrays(slice_name: str, arrs: dict[str, np.ndarray]) -> dict[str, Any] | None:
-    """Compute public-only cryptographic binding (5 SHA-256s) matching campfire_eval.build_public_binding."""
+    """Compute public-only cryptographic binding (5 SHA-256s) matching distributed_eval.build_public_binding."""
     pub_idx = np.flatnonzero(arrs["tier_ids"] == TIER_TO_ID["public"]).astype(np.int32)
     if pub_idx.size == 0:
         return None

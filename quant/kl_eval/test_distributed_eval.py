@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CPU-only unit, adversarial, and end-to-end tests for QuantMark Campfire Eval Mode v1.
+"""CPU-only unit, adversarial, and end-to-end tests for QuantMark Distributed Eval Mode v1.
 
 Runs cleanly under both `pytest` and `python3 -m unittest`.
 """
@@ -21,8 +21,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from quant.kl_eval.campfire_eval import (
-    CampfireEvalStore,
+from quant.kl_eval.distributed_eval import (
+    DistributedEvalStore,
     _compare_quorum_pair,
     _make_synthetic_gold_and_candidate,
     _sha256_file,
@@ -229,12 +229,12 @@ class TestPrivateVaultAirgap(unittest.TestCase):
             # 1. Forged run_manifest with tier='private_vault' MUST fail create_run.
             forged_man = json.loads(json.dumps(man))
             forged_man["tier"] = "private_vault"
-            with CampfireEvalStore(td_p / "db1.sqlite", store_dir) as st:
+            with DistributedEvalStore(td_p / "db1.sqlite", store_dir) as st:
                 with self.assertRaises(ValueError):
                     st.create_run(forged_man, gold_metas, trusted_public_pack_dir=pub_dir)
 
             # 2. Forged submission claiming tier='private_vault' MUST fail Phase-A submit_shard.
-            with CampfireEvalStore(td_p / "db2.sqlite", store_dir) as st:
+            with DistributedEvalStore(td_p / "db2.sqlite", store_dir) as st:
                 st.create_run(man, gold_metas, trusted_public_pack_dir=pub_dir)
                 lease = st.claim_shard("run-smuggle", 101, "w1", "rtx5090")
                 assert lease is not None
@@ -363,7 +363,7 @@ class TestQuorumVerificationStrikesAndTieBreaker(unittest.TestCase):
                 gold_tks[uid] = tk
                 honest_cands[uid] = (qlp, ct1)
 
-            with CampfireEvalStore(td_p / "eval.sqlite", store_dir) as st:
+            with DistributedEvalStore(td_p / "eval.sqlite", store_dir) as st:
                 st.create_run(man, gold_metas, points_per_unit=150, strike_threshold=2, trusted_public_pack_dir=pub_dir)
 
                 # --- Unit 0: Anti-self-quorum + Exact Digest Quorum PASS ---
@@ -482,10 +482,10 @@ class TestQuorumVerificationStrikesAndTieBreaker(unittest.TestCase):
                 self.assertEqual(len(kl_json["row_kl"]), 15)
                 self.assertEqual(lb_json["model_entry"]["quorum_verified_units"], 3)
                 by_user = {c["user_id"]: c for c in lb_json["contributor_leaderboard"]}
-                self.assertEqual(by_user[10]["campfire_points"], 450)  # 3 accepted units * 150
-                self.assertEqual(by_user[20]["campfire_points"], 300)  # 2 accepted units * 150
-                self.assertEqual(by_user[30]["campfire_points"], 150)  # 1 tie-breaker accepted * 150
-                self.assertEqual(by_user[99]["campfire_points"], 0)
+                self.assertEqual(by_user[10]["contributor_points"], 450)  # 3 accepted units * 150
+                self.assertEqual(by_user[20]["contributor_points"], 300)  # 2 accepted units * 150
+                self.assertEqual(by_user[30]["contributor_points"], 150)  # 1 tie-breaker accepted * 150
+                self.assertEqual(by_user[99]["contributor_points"], 0)
                 self.assertEqual(by_user[99]["strikes"], 1)
                 self.assertEqual(by_user[99]["rejected_units"], 1)
 
@@ -510,7 +510,7 @@ class TestQuorumVerificationStrikesAndTieBreaker(unittest.TestCase):
                 )
                 cands[uid] = (qlp, ct1)
 
-            with CampfireEvalStore(td_p / "solo.sqlite", store_dir) as st:
+            with DistributedEvalStore(td_p / "solo.sqlite", store_dir) as st:
                 st.create_run(man, gold_metas, strike_threshold=1, trusted_public_pack_dir=pub_dir)
                 lease = st.claim_shard("run-solo-cheat", 777, "cheater", "rtx5090")
                 assert lease is not None
@@ -548,7 +548,7 @@ class TestQuorumVerificationStrikesAndTieBreaker(unittest.TestCase):
                 topk_ids=tk, topk_logprobs=plp, tail_mass=tail,
             )
 
-            with CampfireEvalStore(td_p / "strict.sqlite", store_dir) as st:
+            with DistributedEvalStore(td_p / "strict.sqlite", store_dir) as st:
                 st.create_run(man, {0: gmeta}, strict_digest=True, trusted_public_pack_dir=pub_dir)
                 l_a = st.claim_shard("run-strict", 1, "w1", "rtx5090")
                 l_b = st.claim_shard("run-strict", 2, "w2", "dgx-spark")
@@ -577,7 +577,7 @@ class TestQuorumVerificationStrikesAndTieBreaker(unittest.TestCase):
                 self.assertIn("strict_digest_mismatch", v["pair_detail"]["reason"])
 
 
-class TestEndToEndCampfireEvalAndMultiHardware(unittest.TestCase):
+class TestEndToEndDistributedEvalEvalAndMultiHardware(unittest.TestCase):
     def test_ephemeral_procedural_end_to_end_compare_kl_pass_and_reject(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             td_p = Path(td)
@@ -588,7 +588,7 @@ class TestEndToEndCampfireEvalAndMultiHardware(unittest.TestCase):
             _write_packed_dir(packed_dir, "fast_core", arrs)
             packed_sha = _sha256_file(packed_dir / "pack_manifest.json")
 
-            # Run two Campfire evals on the exact same public procedural shards: baseline vs improved candidate,
+            # Run two DistributedEval evals on the exact same public procedural shards: baseline vs improved candidate,
             # plus a regressed candidate, and gate both directly with compare_kl.py!
             store_base = td_p / "store_template"
             man_base = shard_public_packed_dir(
@@ -626,7 +626,7 @@ class TestEndToEndCampfireEvalAndMultiHardware(unittest.TestCase):
                     c_t1 = tk[np.arange(len(tk)), np.argmax(q_lp, axis=1)].astype(np.int32)
                     ccache[uid] = (q_lp, c_t1)
 
-                with CampfireEvalStore(td_p / f"{run_tag}.sqlite", sdir) as st:
+                with DistributedEvalStore(td_p / f"{run_tag}.sqlite", sdir) as st:
                     st.create_run(man, gmetas, trusted_public_pack_dir=packed_dir)
                     while True:
                         moved = False
@@ -735,7 +735,7 @@ class TestEndToEndCampfireEvalAndMultiHardware(unittest.TestCase):
                 )
                 cands[uid] = (qlp, ct1)
 
-            with CampfireEvalStore(td_p / "hw.sqlite", sdir) as st:
+            with DistributedEvalStore(td_p / "hw.sqlite", sdir) as st:
                 st.create_run(man, gmetas, trusted_public_pack_dir=pub_dir)
                 # A metal worker cannot claim rtx5090/dgx-spark pinned units.
                 self.assertIsNone(st.claim_shard("hw-parity-01", 99, "mac", "metal"))
@@ -769,7 +769,7 @@ class TestEndToEndCampfireEvalAndMultiHardware(unittest.TestCase):
             proc = subprocess.run(
                 [
                     sys.executable,
-                    str(REPO_ROOT / "quant/kl_eval/campfire_eval.py"),
+                    str(REPO_ROOT / "quant/kl_eval/distributed_eval.py"),
                     "demo-e2e",
                     "--seed",
                     "101",
@@ -784,14 +784,14 @@ class TestEndToEndCampfireEvalAndMultiHardware(unittest.TestCase):
             self.assertEqual(summary["compare_verdict"], "INCONCLUSIVE")
             self.assertGreaterEqual(summary["quorum_units"], 1)
             self.assertTrue((demo_out / "quantmark_public_kl.json").exists())
-            self.assertTrue((demo_out / "campfire_leaderboard.json").exists())
+            self.assertTrue((demo_out / "distributed_leaderboard.json").exists())
 
             # Verify CLI `bind-public`, `shard` (with --public-pack-dir and --public-binding), and `aggregate`.
             binding_fp = td_p / "public_binding.json"
             subprocess.run(
                 [
                     sys.executable,
-                    str(REPO_ROOT / "quant/kl_eval/campfire_eval.py"),
+                    str(REPO_ROOT / "quant/kl_eval/distributed_eval.py"),
                     "bind-public",
                     "--public-pack-dir",
                     str(pub_dir),
@@ -808,7 +808,7 @@ class TestEndToEndCampfireEvalAndMultiHardware(unittest.TestCase):
             subprocess.run(
                 [
                     sys.executable,
-                    str(REPO_ROOT / "quant/kl_eval/campfire_eval.py"),
+                    str(REPO_ROOT / "quant/kl_eval/distributed_eval.py"),
                     "shard",
                     "--packed-dir",
                     str(packed),
@@ -840,7 +840,7 @@ class TestEndToEndCampfireEvalAndMultiHardware(unittest.TestCase):
             bad_cli = subprocess.run(
                 [
                     sys.executable,
-                    str(REPO_ROOT / "quant/kl_eval/campfire_eval.py"),
+                    str(REPO_ROOT / "quant/kl_eval/distributed_eval.py"),
                     "shard",
                     "--packed-dir",
                     str(packed),
@@ -861,7 +861,7 @@ class TestEndToEndCampfireEvalAndMultiHardware(unittest.TestCase):
             subprocess.run(
                 [
                     sys.executable,
-                    str(REPO_ROOT / "quant/kl_eval/campfire_eval.py"),
+                    str(REPO_ROOT / "quant/kl_eval/distributed_eval.py"),
                     "aggregate",
                     "--db",
                     str(td_p / "hw.sqlite"),
@@ -903,7 +903,7 @@ class TestEndToEndCampfireEvalAndMultiHardware(unittest.TestCase):
                 )
                 gold_tks_edge[uid] = tk
 
-            with CampfireEvalStore(td_p / "edge.sqlite", sdir) as st:
+            with DistributedEvalStore(td_p / "edge.sqlite", sdir) as st:
                 st.create_run(man, gmetas, claim_cap=1, strike_threshold=3, trusted_public_pack_dir=pub_dir)
                 t0 = 1_700_000_000_000
                 l1 = st.claim_shard("run-edge", 1, "w1", "rtx5090", lease_seconds=60, now_ms=t0)
@@ -970,12 +970,12 @@ class TestEndToEndCampfireEvalAndMultiHardware(unittest.TestCase):
             bad_man = json.loads(json.dumps(man))
             for u in bad_man["units"]:
                 u["quorum_required"] = 1
-            with CampfireEvalStore(td_p / "q0.sqlite", sdir) as st:
+            with DistributedEvalStore(td_p / "q0.sqlite", sdir) as st:
                 with self.assertRaises(ValueError):
                     st.create_run(bad_man, gmetas, trusted_public_pack_dir=pub_dir)
 
             # 2. Pinned candidate_id mismatch MUST be rejected at Phase-A submit_shard.
-            with CampfireEvalStore(td_p / "pin.sqlite", sdir) as st:
+            with DistributedEvalStore(td_p / "pin.sqlite", sdir) as st:
                 st.create_run(man, gmetas, candidate_id="model-alpha", trusted_public_pack_dir=pub_dir)
                 ls = st.claim_shard("run-q0", 1, "w1", "rtx5090")
                 assert ls is not None
@@ -988,7 +988,7 @@ class TestEndToEndCampfireEvalAndMultiHardware(unittest.TestCase):
                     st.submit_shard(ls["lease_id"], 1, wrong_pay)
 
             # 3. Unpinned run mixing two different candidate_ids across units MUST fail aggregate_run.
-            with CampfireEvalStore(td_p / "mix.sqlite", sdir) as st:
+            with DistributedEvalStore(td_p / "mix.sqlite", sdir) as st:
                 st.create_run(man, gmetas, trusted_public_pack_dir=pub_dir)
                 while True:
                     moved = False
@@ -1120,7 +1120,7 @@ class TestHardeningRegressions(unittest.TestCase):
                 )
 
             # 4. create_run MUST reject missing independent public-pack binding AND mixed trusted_pack_dir alone.
-            with CampfireEvalStore(td_p / "unbound_reg.sqlite", store_g) as st:
+            with DistributedEvalStore(td_p / "unbound_reg.sqlite", store_g) as st:
                 with self.assertRaises(ValueError):
                     st.create_run(man_g, gmetas)
                 with self.assertRaises(ValueError):
@@ -1146,12 +1146,12 @@ class TestHardeningRegressions(unittest.TestCase):
                     topk_ids=tk0, topk_logprobs=plp0, tail_mass=tail0,
                 )
             # create_run must reject tampered .npz.
-            with CampfireEvalStore(td_p / "tamp_reg.sqlite", store_tamp) as st:
+            with DistributedEvalStore(td_p / "tamp_reg.sqlite", store_tamp) as st:
                 with self.assertRaises(ValueError):
                     st.create_run(man_t, gmetas, trusted_public_pack_dir=good_pub)
 
             # Register valid run bound to independent public pack, then tamper .npz on disk BEFORE dispatch.
-            with CampfireEvalStore(td_p / "tamp_disp.sqlite", store_g) as st:
+            with DistributedEvalStore(td_p / "tamp_disp.sqlite", store_g) as st:
                 st.create_run(man_g, gmetas, trusted_pack_dir=good_dir, trusted_public_pack_dir=good_pub)
                 inp0_g = store_g / man_g["units"][0]["input_key"]
                 orig_bytes = inp0_g.read_bytes()
@@ -1166,7 +1166,7 @@ class TestHardeningRegressions(unittest.TestCase):
                     inp0_g.write_bytes(orig_bytes)
 
             # Wrong trusted_pack_manifest_sha256 MUST fail create_run.
-            with CampfireEvalStore(td_p / "bad_trust.sqlite", store_g) as st:
+            with DistributedEvalStore(td_p / "bad_trust.sqlite", store_g) as st:
                 with self.assertRaises(ValueError):
                     st.create_run(man_g, gmetas, trusted_public_pack_dir=good_pub, trusted_pack_manifest_sha256="f" * 64)
 
@@ -1192,9 +1192,9 @@ class TestHardeningRegressions(unittest.TestCase):
                 gold_tks_d1[uid] = tk
                 honest[uid] = (qlp, ct1)
 
-            with CampfireEvalStore(td_p / "d1.sqlite", sdir) as st:
+            with DistributedEvalStore(td_p / "d1.sqlite", sdir) as st:
                 st.create_run(man, gmetas, trusted_public_pack_dir=pub_dir)
-                # D1 mirror tables (eval_runs, eval_units) have NO 'tier' column; coord tables enforce tier='public'.
+                # SQLite mirror tables (eval_runs, eval_units) have NO 'tier' column; coord tables enforce tier='public'.
                 run_cols = {r["name"] for r in st.conn.execute("PRAGMA table_info(eval_runs)").fetchall()}
                 unit_cols = {r["name"] for r in st.conn.execute("PRAGMA table_info(eval_units)").fetchall()}
                 self.assertNotIn("tier", run_cols)
@@ -1202,7 +1202,7 @@ class TestHardeningRegressions(unittest.TestCase):
                 coord_unit_cols = {r["name"] for r in st.conn.execute("PRAGMA table_info(coord_units)").fetchall()}
                 self.assertIn("tier", coord_unit_cols)
 
-                # D1 CHECK constraints MUST reject 'split'/'escalated' on eval_units and 'released' on eval_leases.
+                # SQLite CHECK constraints MUST reject 'split'/'escalated' on eval_units and 'released' on eval_leases.
                 with self.assertRaises(sqlite3.IntegrityError):
                     st.conn.execute("UPDATE eval_units SET state = 'split' WHERE run_id = 'run-d1' AND unit_id = 0")
                 with self.assertRaises(sqlite3.IntegrityError):
@@ -1215,7 +1215,7 @@ class TestHardeningRegressions(unittest.TestCase):
                            VALUES ('ls_bad', 'run-d1', 0, 0, 1, 'w1', 'rtx5090', 1, 'released', 1, 2)"""
                     )
 
-                # 2-way split -> D1 eval_units stays 'open' with quorum_required=3; 2-of-3 tie-break resets
+                # 2-way split -> SQLite eval_units stays 'open' with quorum_required=3; 2-of-3 tie-break resets
                 # eval_units.quorum_required back to 2 so COUNT(accepted)==2 >= quorum_required marks 'done'.
                 l_a = st.claim_shard("run-d1", 10, "w10", "rtx5090")
                 l_b = st.claim_shard("run-d1", 20, "w20", "rtx4090")
@@ -1288,7 +1288,7 @@ class TestHardeningRegressions(unittest.TestCase):
 
             db_fp = td_p / "q3.sqlite"
             t0 = 1_700_000_000_000
-            with CampfireEvalStore(db_fp, sdir) as st:
+            with DistributedEvalStore(db_fp, sdir) as st:
                 st.create_run(man, gmetas, strike_threshold=1, claim_cap=4, trusted_public_pack_dir=pub_dir)
 
                 # 1. Expired request_id retry MUST fail (never return expired unusable lease).
@@ -1314,7 +1314,7 @@ class TestHardeningRegressions(unittest.TestCase):
 
                 # 3. Concurrent verifiers across two independent connections MUST record EXACTLY 1 strike for 1 rejected lease.
                 def _verify_worker() -> dict[str, Any]:
-                    with CampfireEvalStore(db_fp, sdir) as st_conn:
+                    with DistributedEvalStore(db_fp, sdir) as st_conn:
                         return st_conn.verify_unit("run-q3", int(l_a["unit_id"]), now_ms=t0 + 40_300)
 
                 with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
@@ -1411,7 +1411,7 @@ class TestHardeningRegressions(unittest.TestCase):
             # Verify both orders (A, B, C) and (B, A, C) escalate with 0 strikes (no order-dependent strike!).
             for order_tag, seq in (("ABC", [(1, "rtx5090", ct1_A), (2, "dgx-spark", ct1_B), (3, "rtx4090", ct1_C)]),
                                    ("BAC", [(2, "dgx-spark", ct1_B), (1, "rtx5090", ct1_A), (3, "rtx4090", ct1_C)])):
-                with CampfireEvalStore(td_p / f"ambig_{order_tag}.sqlite", sdir) as st:
+                with DistributedEvalStore(td_p / f"ambig_{order_tag}.sqlite", sdir) as st:
                     st.create_run(man, {0: gmeta}, trusted_public_pack_dir=pub_dir)
                     for idx, (uid_u, hw, arr_t1) in enumerate(seq):
                         ls = st.claim_shard("run-c4", uid_u, f"w{uid_u}", hw)
@@ -1528,7 +1528,7 @@ class TestHardeningRegressions(unittest.TestCase):
 
             # Solo gold spot-check MUST also reject swapped_sw (even though global match rate is identical!)
             # AND Phase-A MUST reject tampered top1_row_hashes on full-spot unit!
-            with CampfireEvalStore(td_p / "swap.sqlite", sdir_2r) as st:
+            with DistributedEvalStore(td_p / "swap.sqlite", sdir_2r) as st:
                 st.create_run(man_2r, {0: gmeta_sw}, strike_threshold=1, trusted_public_pack_dir=pub_2r)
                 ls = st.claim_shard("run-swap", 1, "w1", "rtx5090")
                 assert ls is not None
@@ -1567,7 +1567,7 @@ class TestHardeningRegressions(unittest.TestCase):
             # 1. Truncated units list with original total_units MUST fail create_run.
             trunc1 = json.loads(json.dumps(man))
             trunc1["units"] = trunc1["units"][:1]
-            with CampfireEvalStore(td_p / "t1.sqlite", sdir) as st:
+            with DistributedEvalStore(td_p / "t1.sqlite", sdir) as st:
                 with self.assertRaises(ValueError):
                     st.create_run(trunc1, {0: gmetas[0]}, trusted_public_pack_dir=pub_dir)
 
@@ -1576,12 +1576,12 @@ class TestHardeningRegressions(unittest.TestCase):
             trunc2["units"] = trunc2["units"][:1]
             trunc2["total_units"] = 1
             trunc2["quorum_units"] = 1
-            with CampfireEvalStore(td_p / "t2.sqlite", sdir) as st:
+            with DistributedEvalStore(td_p / "t2.sqlite", sdir) as st:
                 with self.assertRaises(ValueError):
                     st.create_run(trunc2, {0: gmetas[0]}, trusted_public_pack_dir=pub_dir)
 
             # 3. Complete run, then delete 1 unit row from SQLite -> aggregate_run MUST fail closed!
-            with CampfireEvalStore(td_p / "agg_trunc.sqlite", sdir) as st:
+            with DistributedEvalStore(td_p / "agg_trunc.sqlite", sdir) as st:
                 st.create_run(man, gmetas, trusted_public_pack_dir=pub_dir)
                 while True:
                     moved = False
@@ -1602,8 +1602,8 @@ class TestHardeningRegressions(unittest.TestCase):
 
                 # Healthy aggregation succeeds with exact expected counts.
                 kl_ok, _ = st.aggregate_run("run-c6")
-                self.assertEqual(kl_ok["campfire_eval_audit"]["expected_units"], 2)
-                self.assertEqual(kl_ok["campfire_eval_audit"]["aggregated_public_rows"], 10)
+                self.assertEqual(kl_ok["distributed_eval_audit"]["expected_units"], 2)
+                self.assertEqual(kl_ok["distributed_eval_audit"]["aggregated_public_rows"], 10)
 
                 # Delete unit 1 from DB -> aggregate_run MUST reject truncated unit set!
                 st.conn.execute("PRAGMA foreign_keys = OFF;")
@@ -1634,7 +1634,7 @@ class TestHardeningRegressions(unittest.TestCase):
             for bad_q in (0, 3):
                 bad_man = json.loads(json.dumps(man))
                 bad_man["units"][0]["quorum_required"] = bad_q
-                with CampfireEvalStore(td_p / f"badq_{bad_q}.sqlite", sdir) as st:
+                with DistributedEvalStore(td_p / f"badq_{bad_q}.sqlite", sdir) as st:
                     with self.assertRaises(ValueError):
                         st.create_run(bad_man, {0: gmeta}, trusted_public_pack_dir=pub_dir)
 
@@ -1679,7 +1679,7 @@ class TestHardeningRegressions(unittest.TestCase):
                 )
 
             # 2. 2-of-3 resolution: MUST lower quorum_required=2 BEFORE rejecting outlier (zero claim window!).
-            with CampfireEvalStore(td_p / "seq_2of3.sqlite", sdir) as st:
+            with DistributedEvalStore(td_p / "seq_2of3.sqlite", sdir) as st:
                 st.create_run(man, {0: gmeta}, trusted_public_pack_dir=pub_dir)
                 l_a = st.claim_shard("run-seq", 10, "w10", "rtx5090")
                 l_b = st.claim_shard("run-seq", 20, "w20", "rtx4090")
@@ -1729,7 +1729,7 @@ class TestHardeningRegressions(unittest.TestCase):
 
             # 3. Escalation (3-way total split AND ambiguous 2-pair tie-break): MUST disable unit BEFORE releasing leases!
             for esc_mode in ("three_way", "ambiguous"):
-                with CampfireEvalStore(td_p / f"seq_{esc_mode}.sqlite", sdir) as st:
+                with DistributedEvalStore(td_p / f"seq_{esc_mode}.sqlite", sdir) as st:
                     st.create_run(man, {0: gmeta}, trusted_public_pack_dir=pub_dir)
                     if esc_mode == "three_way":
                         _, _, _, q1, t1 = _make_synthetic_gold_and_candidate(int(u0["n_scored_tokens"]), seed=4101, kl_noise=0.05, top1_flip_prob=0.0, topk_ids=tk)
@@ -1823,7 +1823,7 @@ class TestHardeningRegressions(unittest.TestCase):
 
             # 2. Expired submission MUST persist state='expired' in SQLite before raising (never roll back to 'claimed').
             t0 = 1_700_000_000_000
-            with CampfireEvalStore(td_p / "exp_persist.sqlite", sdir) as st:
+            with DistributedEvalStore(td_p / "exp_persist.sqlite", sdir) as st:
                 st.create_run(man, {0: gmeta}, trusted_public_pack_dir=pub_dir)
                 ls = st.claim_shard("run-fp16", 42, "w42", "rtx5090", lease_seconds=30, now_ms=t0)
                 assert ls is not None
@@ -1863,7 +1863,7 @@ class TestHardeningRegressions(unittest.TestCase):
             bad_cli = subprocess.run(
                 [
                     sys.executable,
-                    str(REPO_ROOT / "quant/kl_eval/campfire_eval.py"),
+                    str(REPO_ROOT / "quant/kl_eval/distributed_eval.py"),
                     "shard",
                     "--packed-dir",
                     str(tampered_dir),
@@ -1919,7 +1919,7 @@ class TestHardeningRegressions(unittest.TestCase):
             subprocess.run(
                 [
                     sys.executable,
-                    str(REPO_ROOT / "quant/kl_eval/campfire_eval.py"),
+                    str(REPO_ROOT / "quant/kl_eval/distributed_eval.py"),
                     "shard",
                     "--packed-dir",
                     str(pub_dir),
@@ -1944,10 +1944,10 @@ class TestHardeningRegressions(unittest.TestCase):
             self.assertEqual(pub_man["public_rows"], 5)
             self.assertEqual(pub_man["public_binding_source"], "pinned_public_only_pack")
 
-            # 2. Simulate exact D1 interleaved claim race (runs.ts:1522-1529, 1569-1573, 1623):
+            # 2. Simulate exact SQLite interleaved claim race:
             # Worker 4 reads open unit with cached quorum_required=3 BEFORE coordinator starts 2-of-3 resolution.
             # Coordinator executes Step 1 (quorum_required=2, ready=0) and Step 2 (reject outlier -> active=2).
-            # Worker 4 then reads active=2 (< cached 3) and executes runs.ts:1616-1624 atomic INSERT guarded by ready=1.
+            # Worker 4 then reads active=2 (< cached 3) and executes the atomic INSERT guarded by ready=1.
             sdir_race = td_p / "store_race"
             man_r = shard_public_packed_dir(
                 packed_mix, "fast_core", "run-race", sdir_race,
@@ -1962,7 +1962,7 @@ class TestHardeningRegressions(unittest.TestCase):
                 sdir_race, u0, teacher_dtype="bf16", teacher_model_id="bf16", teacher_revision="9" * 40,
                 topk_ids=tk, topk_logprobs=plp, tail_mass=tail,
             )
-            with CampfireEvalStore(td_p / "race.sqlite", sdir_race) as st:
+            with DistributedEvalStore(td_p / "race.sqlite", sdir_race) as st:
                 st.create_run(man_r, {0: gmeta}, trusted_public_pack_dir=pub_dir)
                 l1 = st.claim_shard("run-race", 10, "w10", "rtx5090")
                 l2 = st.claim_shard("run-race", 20, "w20", "rtx4090")
@@ -2012,7 +2012,7 @@ class TestHardeningRegressions(unittest.TestCase):
                     (now_ms, l2["lease_id"]),
                 )
 
-                # Step C (Worker 4 runs runs.ts:1526-1529 -> sees 2 < cached 3, then runs runs.ts:1616-1624 atomic INSERT).
+                # Step C (Worker 4 sees 2 < cached 3, then runs atomic INSERT guarded by ready=1).
                 active_cnt = int(
                     st.conn.execute(
                         "SELECT COUNT(*) FROM eval_leases WHERE run_id = 'run-race' AND step = 0 AND unit_id = 0 "
@@ -2062,7 +2062,7 @@ def test_teacher_binding_and_store_isolation(tmp_path):
     with pytest.raises(ValueError, match="empty run store"):
         shard_public_packed_dir(packed, "fast_core", "second", store, public_pack_dir=pub)
     assert all(p.read_bytes() == raw for p, raw in before.items())
-    with CampfireEvalStore(tmp_path/"db", store) as db:
+    with DistributedEvalStore(tmp_path/"db", store) as db:
         with pytest.raises(ValueError, match="teacher"):
             db.create_run(man, metas, trusted_public_pack_dir=pub)
         metas[1] = write_gold_ref(store, u, teacher_model_id="teacher0",
@@ -2124,7 +2124,7 @@ def test_quorum_receipt(tmp_path):
 def test_r2_new_p0_1_lumped_kl_mask_and_tail_validation():
     import math
     import pytest
-    from quant.kl_eval import campfire_eval as ce
+    from quant.kl_eval import distributed_eval as ce
 
     # 1) Deep finite logprob (-1000 -> prob=0.0) against -inf or shared -inf must NOT produce NaN/false divergence
     out1 = ce._lumped_kl(
@@ -2165,7 +2165,7 @@ def test_r2_new_p0_1_lumped_kl_mask_and_tail_validation():
 def test_r3_a2_explicit_neg_inf_and_rounded_head_indeterminate_tail(tmp_path):
     """R3-A2 (P1): accept explicit -inf zero tail, keep forward divergence fatal, and require explicit tail on rounded heads."""
     import pytest
-    from quant.kl_eval import campfire_eval as ce
+    from quant.kl_eval import distributed_eval as ce
 
     def _run_case(p, q, t, qt):
         d = tmp_path / f"case_{t}_{qt}_{len(list(tmp_path.iterdir()))}"
@@ -2205,10 +2205,10 @@ def test_r3_a2_explicit_neg_inf_and_rounded_head_indeterminate_tail(tmp_path):
     assert row_ok["row_rkl"] == pytest.approx(0.0)
 
 
-def test_r4_a6_campfire_rejects_forged_pos_buckets(tmp_path):
-    """R3-A6 (P2): Campfire _load_verified_packed_slice rejects forged or out-of-range pos_buckets."""
+def test_r4_a6_distributed_eval_rejects_forged_pos_buckets(tmp_path):
+    """R3-A6 (P2): DistributedEval _load_verified_packed_slice rejects forged or out-of-range pos_buckets."""
     import pytest
-    from quant.kl_eval import campfire_eval as ce, pack_corpus as pc
+    from quant.kl_eval import distributed_eval as ce, pack_corpus as pc
 
     mix, pub = _make_mixed_and_public(tmp_path, "r4a6", n_public=10, n_private=10)
     for pd_dir in (mix, pub):
@@ -2227,11 +2227,11 @@ def test_r4_a6_campfire_rejects_forged_pos_buckets(tmp_path):
         )
 
 
-def test_r5_a3_campfire_flip_regret_and_hard_flip_match_logit_metrics_and_tail_bounds(tmp_path):
-    """R4-A3 (P2): Campfire FlipRegret/HardFlip use probability differences (>0.5) matching logit_metrics and distinguish unknown tails."""
+def test_r5_a3_distributed_eval_flip_regret_and_hard_flip_match_logit_metrics_and_tail_bounds(tmp_path):
+    """R4-A3 (P2): DistributedEval FlipRegret/HardFlip use probability differences (>0.5) matching logit_metrics and distinguish unknown tails."""
     import pytest
     import torch
-    from quant.kl_eval import campfire_eval as ce
+    from quant.kl_eval import distributed_eval as ce
     from quant.kl_eval.logit_metrics import score_logit_chunk
 
     def _score_case(p, q, p_tail, q_tail_lp, cand_top1_val):
@@ -2288,10 +2288,10 @@ def test_r5_a3_campfire_flip_regret_and_hard_flip_match_logit_metrics_and_tail_b
     assert row_unk["row_hard_flip_exact"] is False
 
 
-def test_r5_a4_campfire_rejects_impossible_cand_top1_and_allows_ties(tmp_path):
+def test_r5_a4_distributed_eval_rejects_impossible_cand_top1_and_allows_ties(tmp_path):
     """R4-A4 (P2): score_shard_against_gold rejects impossible cand_top1_ids against candidate probs & tail bound, while allowing ties."""
     import pytest
-    from quant.kl_eval import campfire_eval as ce
+    from quant.kl_eval import distributed_eval as ce
 
     def _run_argmax(p, q, p_tail, q_tail_lp, cand_top1_val):
         d = tmp_path / f"r5a4_{len(list(tmp_path.iterdir()))}"

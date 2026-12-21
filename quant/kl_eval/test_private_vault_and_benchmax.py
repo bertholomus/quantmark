@@ -919,6 +919,7 @@ def test_leaderboard_family_normalized_benchmax_did(tmp_path: Path) -> None:
             "row_tiers": tiers,
             "row_tokens": toks,
             "row_slices": slices,
+            "row_teacher_entropy": [round(0.95 + 0.01 * (i % 5), 6) for i in range(len(row_ids))],
         }
         (sdir / "full_release.json").write_text(json.dumps(detail), encoding="utf-8")
 
