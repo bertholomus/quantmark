@@ -83,6 +83,11 @@ _MODEL_ALIASES: dict[str, str] = {
     "gemma-4-26b-a4b": "gemma4-26b",
     "gemma4-31b": "gemma4-31b",
     "gemma-4-31b": "gemma4-31b",
+    "muse-glimmer-30b": "muse-glimmer-30b",
+    "muse_glimmer_30b": "muse-glimmer-30b",
+    "muse-glimmer-1.5-30b": "muse-glimmer-30b",
+    "muse-glimmer": "muse-glimmer-30b",
+    "muse_glimmer": "muse-glimmer-30b",
     "ds41": "ds41",
     "ds4.1": "ds41",
     "deepseek-v4.1-flash": "ds41",
@@ -102,6 +107,7 @@ _FORMAT_ALIASES: dict[str, str] = {
     "mlx": "mlx",
     "fp8": "fp8",
     "nvfp4": "nvfp4",
+    "int4": "int4",
     "lamq": "lamq",
 }
 
@@ -2024,10 +2030,10 @@ def cli_best(argv: list[str] | None = None) -> int:
         prog="quantmark best",
         description="Find the best QuantMark quantization for a model, VRAM/total memory budget, and format.",
     )
-    ap.add_argument("--model", "-m", default=None, help="Model family key or name (e.g. qwen4, glm53, qwen38, mistral5-nano, gemma4-26b, gemma4-31b, ds41)")
+    ap.add_argument("--model", "-m", default=None, help="Model family key or name (e.g. qwen4, glm53, qwen38, mistral5-nano, gemma4-26b, gemma4-31b, muse-glimmer-30b, ds41)")
     ap.add_argument("--vram", type=float, default=None, help="Maximum GPU VRAM budget in GiB (e.g. 24)")
     ap.add_argument("--total-gib", type=float, default=None, help="Maximum total footprint (GPU VRAM + System RAM offload) in GiB (e.g. 64)")
-    ap.add_argument("--format", dest="fmt", default="any", help="Quant format filter: any, gguf, exlr8, fitq, fitq2, exl3, fp8, nvfp4, lamq, mlx")
+    ap.add_argument("--format", dest="fmt", default="any", help="Quant format filter: any, gguf, exlr8, fitq, fitq2, exl3, fp8, nvfp4, int4, lamq, mlx")
     ap.add_argument("--top", type=int, default=1, help="Number of top matching picks to return (default: 1)")
     ap.add_argument("--json", dest="as_json", action="store_true", help="Emit machine-readable JSON")
     ap.add_argument("--list-models", action="store_true", help="List available active model families and exit")

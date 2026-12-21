@@ -488,9 +488,13 @@ def test_real_leaderboard_seo_agent_invariants(tmp_path: Path) -> None:
         allow_public_fitq=has_pub_fitq,
     )
 
-    # All 7 active model families present
-    assert best_doc["models_count"] == 7
-    expected_fams = {"qwen4", "glm53", "qwen38", "mistral5-nano", "gemma4-26b", "ds41", "gemma4-31b"}
+    # All active model families present (at least the 7 baseline families)
+    baseline_fams = {"qwen4", "glm53", "qwen38", "mistral5-nano", "gemma4-26b", "ds41", "gemma4-31b"}
+    expected_fams = {
+        a["family_key"] for a in payload.get("arms") or [] if not saa.is_quarantined_arm(a)
+    }
+    assert baseline_fams.issubset(expected_fams)
+    assert best_doc["models_count"] == len(expected_fams)
     assert set(best_doc["models"].keys()) == expected_fams
 
     # llms.txt crisp size & structure (~8-16 KB)
@@ -667,7 +671,7 @@ def test_build_leaderboard_auto_generates_seo_and_agent_files(tmp_path: Path) ->
     assert (out_dir / "llms.txt").is_file()
     assert (out_dir / "api" / "v1" / "best.json").is_file()
     best_doc = json.loads((out_dir / "api" / "v1" / "best.json").read_text(encoding="utf-8"))
-    assert best_doc["models_count"] == 7
+    assert best_doc["models_count"] >= 7
     for fk in best_doc["models"]:
         assert (out_dir / "api" / "v1" / "models" / f"{fk}.json").is_file()
         assert (out_dir / "models" / fk / "index.html").is_file()
@@ -1268,3 +1272,13 @@ def test_r4_m2_rank_group_parity_between_leaderboard_and_seo_agents() -> None:
         assert saa._pick_rank_key(arm)[0] == exp_g
     ordered = sorted(reversed(arms), key=saa._pick_rank_key)
     assert [a["slug"] for a in ordered] == ["exact-full", "exact-fast", "exact-partial", "topk-lb"]
+
+
+def test_muse_glimmer_30b_aliases_and_int4_format() -> None:
+    """Muse-Glimmer-1.5-30B aliases and INT4 format normalize cleanly in SEO + agent CLI."""
+    for alias in ("muse-glimmer-30b", "muse_glimmer_30b", "muse-glimmer-1.5-30b", "muse-glimmer", "muse_glimmer"):
+        assert saa._MODEL_ALIASES[alias] == "muse-glimmer-30b"
+    assert "muse" not in saa._MODEL_ALIASES
+    assert saa._normalize_format_query("int4") == "int4"
+    assert saa._normalize_format_query("INT4") == "int4"
+    assert saa._canonical_format({"format": "int4", "format_label": "INT4"}) == "int4"

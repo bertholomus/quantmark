@@ -106,6 +106,11 @@ FAMILY_DISPLAY = {
     "mistral-5-nano": "Mistral-5-Nano-95B",
     "mistral-5-nano-95b": "Mistral-5-Nano-95B",
     "nemochonk-nano": "Mistral-5-Nano-95B",
+    "muse-glimmer-30b": "Muse-Glimmer-1.5-30B",
+    "muse_glimmer_30b": "Muse-Glimmer-1.5-30B",
+    "muse-glimmer-1.5-30b": "Muse-Glimmer-1.5-30B",
+    "muse-glimmer": "Muse-Glimmer-1.5-30B",
+    "muse_glimmer": "Muse-Glimmer-1.5-30B",
 }
 
 SUPERSCRIPTS = str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")

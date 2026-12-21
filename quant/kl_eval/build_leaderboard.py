@@ -83,6 +83,11 @@ FAMILY_BUCKET_MAP = {
     "gemma-4-31b": ("gemma4-31b", "Gemma-4-31B", "Gemma-4-31B"),
     "gemma-4-31b-it": ("gemma4-31b", "Gemma-4-31B", "Gemma-4-31B"),
     "gemma-4-31b-dense": ("gemma4-31b", "Gemma-4-31B", "Gemma-4-31B"),
+    "muse-glimmer-30b": ("muse-glimmer-30b", "Muse-Glimmer-1.5-30B", "Muse-Glimmer-1.5-30B"),
+    "muse_glimmer_30b": ("muse-glimmer-30b", "Muse-Glimmer-1.5-30B", "Muse-Glimmer-1.5-30B"),
+    "muse-glimmer-1.5-30b": ("muse-glimmer-30b", "Muse-Glimmer-1.5-30B", "Muse-Glimmer-1.5-30B"),
+    "muse-glimmer": ("muse-glimmer-30b", "Muse-Glimmer-1.5-30B", "Muse-Glimmer-1.5-30B"),
+    "muse_glimmer": ("muse-glimmer-30b", "Muse-Glimmer-1.5-30B", "Muse-Glimmer-1.5-30B"),
     "llama4": ("llama4", "Llama-4-Scout", "Llama-4-Scout"),
     "qwen3.5": ("qwen35", "Qwen3.5-72B", "Qwen3.5-72B"),
     "minimax": ("minimax", "MiniMax-M2.5", "MiniMax-M2.5"),
@@ -206,9 +211,20 @@ MODEL_TEACHER_INFO: dict[str, dict[str, str]] = {
             "the frozen QuantMark v1.0 multi-domain corpus and fast_core 10-domain prefix of full_standard."
         ),
     },
+    "muse-glimmer-30b": {
+        "display_name": "Muse-Glimmer-1.5-30B",
+        "short_name": "Muse-Glimmer-1.5-30B",
+        "teacher_repo": "meta-models/Muse-Glimmer-1.5-30B",
+        "teacher_precision": "Native BF16",
+        "arch_summary": "27.9B dense transformer (52L, 3:1 SWA-2048 + full attention)",
+        "explainer": (
+            "Scored token-for-token against native BF16 meta-models/Muse-Glimmer-1.5-30B teacher logits across "
+            "the frozen QuantMark v1.0 multi-domain corpus and fast_core 10-domain prefix of full_standard."
+        ),
+    },
 }
 
-DEFAULT_MODEL_TABS = ("qwen4", "qwen38", "ds41", "glm53", "gemma4-26b", "gemma4-31b", "kimi", "glm53-full", "mistral5-nano", "mistral5-flash")
+DEFAULT_MODEL_TABS = ("qwen4", "qwen38", "ds41", "glm53", "gemma4-26b", "gemma4-31b", "muse-glimmer-30b", "kimi", "glm53-full", "mistral5-nano", "mistral5-flash")
 
 # Kindling AI brand SVGs (embedded fallbacks keep standalone public exports 100% self-contained)
 KINDLING_FAVICON_SVG = (
@@ -314,6 +330,11 @@ def infer_provider(arm_name: str, fmt: str = "", explicit: str = "", hf_repo: st
         return "Google"
     if "redhat" in low:
         return "RedHatAI"
+    repo_low = (hf_repo or "").strip().lower()
+    if repo_low.startswith(("meta-models/", "meta-llama/")) or (
+        not repo_low and re.search(r"(?:^|[-_\s])meta(?:[-_\s]|$)", (arm_name or "").lower())
+    ):
+        return "Meta"
     if "nvidia" in low or "nvfp4" in low:
         return "NVIDIA"
     if "official-fp8" in low or "official_fp8" in low:
@@ -390,6 +411,8 @@ def clean_format_label(raw_fmt: str) -> str:
         return "FITQ"
     if s == "ftq" or "ftq" in s:
         return "FTQ"
+    if s in ("int4", "fractional_q4"):
+        return "INT4"
     return raw_fmt.upper() if raw_fmt else "QUANT"
 
 
@@ -756,6 +779,11 @@ def normalize_family(raw_family: str, arm_name: str = "", teacher_id: str = "") 
             if "26b" in k or allow_generic_gemma:
                 return FAMILY_BUCKET_MAP["gemma4-26b"]
             return None
+        if "muse-glimmer" in k or "muse_glimmer" in k:
+            m_sz = re.search(r"(\d+)b\b", k)
+            if m_sz is None or m_sz.group(1) == "30":
+                return FAMILY_BUCKET_MAP["muse-glimmer-30b"]
+            return None
         if "inkling" in k:
             return FAMILY_BUCKET_MAP["inkling2"]
         return None
@@ -1055,6 +1083,8 @@ _VENDOR_ANCHOR_PROVIDERS = {"exlr8", "kindling", "kindling ai"}
 
 def _is_ptq_anchor_candidate(rec: dict[str, Any]) -> bool:
     """Return True if an arm looks like a standard PTQ / non-QAT quant eligible as a family Benchmax anchor."""
+    if rec.get("is_qat") is True:
+        return False
     blob = " ".join(
         str(rec.get(k) or "") for k in ("slug", "arm", "display_label", "format", "eval_backend")
     ).lower()
@@ -1899,6 +1929,7 @@ _KINDLING_RECIPE_MODELS_V2: dict[str, str] = {
     "glm53": "glm-5.3-flash",
     "qwen38": "qwen3.8-27b",
     "ds41": "deepseek-v4.1-flash-1214",
+    "muse-glimmer-30b": "muse-glimmer-1.5-30b",
 }
 
 _KINDLING_RECIPE_URL_PREFIX = "https://github.com/kindlingai/recipes/tree/main/"
@@ -2161,6 +2192,43 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
             ),
         ]
 
+    # 2d. Muse-Glimmer-1.5-30B EXLR8 -> Tessera recipes FIRST
+    if fam == "muse-glimmer-30b" and "exlr8" in fmt:
+        exlr8_repo = repo or "kindlingai/muse-glimmer-1.5-30b-exlr8"
+        exlr8_url = repo_url or "https://huggingface.co/kindlingai/muse-glimmer-1.5-30b-exlr8"
+        return [
+            _recipe(
+                rid="muse-glimmer-30b-exlr8-tessera-cuda",
+                title="Tessera on NVIDIA CUDA (RTX 5090 / Spark)",
+                engine="Tessera",
+                hardware="NVIDIA CUDA (16-128 GB)",
+                summary="Serve Muse-Glimmer-1.5-30B EXLR8 directly with Kindling Tessera and automatic Blackwell/CUDA kernel selection.",
+                url=exlr8_url,
+                cmd=f"tesserax --model hf:{exlr8_repo} serve",
+                is_tessera=True,
+            ),
+            _recipe(
+                rid="muse-glimmer-30b-exlr8-tessera-metal",
+                title="Tessera on Apple Silicon Mac (24 GB+)",
+                engine="Tessera",
+                hardware="Apple Silicon Unified Memory",
+                summary="Native Metal Tessera EXLR8 serving for Muse-Glimmer-1.5-30B.",
+                url="https://github.com/kindlingai/tessera",
+                cmd=f"tesserax --backend metal --model hf:{exlr8_repo} serve",
+                is_tessera=True,
+            ),
+            _recipe(
+                rid="kindling-tessera-muse-glimmer-30b",
+                title="Kindling Tessera Engine",
+                engine="Tessera",
+                hardware="CUDA / Metal / ROCm / Intel",
+                summary="Unified Kindling runtime with native EXLR8 codec support and automatic hardware tuning.",
+                url="https://github.com/kindlingai/tessera",
+                cmd=f"tesserax --model hf:{exlr8_repo} serve",
+                is_tessera=True,
+            ),
+        ]
+
     # 3. DeepSeek-V4.1-Flash EXLR8 -> Kindling gr8 + Tessera FIRST
     if fam == "ds41" and "exlr8" in fmt:
         ds41_url = _kindling_recipe_url("deepseek-v4.1-flash-1214")
@@ -2280,19 +2348,37 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
             )
         return recipes[:5]
 
-    # 5. NVFP4 (Qwen4 NVFP4) -> Tessera FIRST, then vLLM, SGLang, TensorRT-LLM
+    # 5. NVFP4 (Qwen4 NVFP4, Muse-Glimmer-1.5-30B NVFP4) -> Tessera FIRST, then vLLM, SGLang, TensorRT-LLM
     if fmt == "nvfp4":
-        return [
-            _recipe(
+        repo_arg = repo or "<owner>/<repo>"
+        is_official_muse_nvfp4 = (
+            fam == "muse-glimmer-30b"
+            and (repo.lower() == "meta-models/muse-glimmer-1.5-30b-nvfp4" or prov_low == "meta")
+        )
+        if is_official_muse_nvfp4:
+            first_recipe = _recipe(
+                rid="muse-glimmer-30b-nvfp4-tessera",
+                title="Tessera Official NVFP4 + DFlash-2 (1x DGX Spark)",
+                engine="Tessera",
+                hardware="NVIDIA Blackwell (DGX Spark / sm_121)",
+                summary="Pinned Kindling Tessera recipe for official Meta Muse-Glimmer-1.5-30B NVFP4 with DFlash-2 speculative decoding.",
+                url=_kindling_recipe_url("muse-glimmer-1.5-30b"),
+                cmd="tesserax --recipe kindling:muse-glimmer-1.5-30b serve",
+                is_tessera=True,
+            )
+        else:
+            first_recipe = _recipe(
                 rid=f"{fam}-nvfp4-tessera",
                 title="Kindling Tessera (Native NVFP4)",
                 engine="Tessera",
                 hardware="NVIDIA Blackwell (RTX 50 / PRO 6000 / Spark)",
                 summary="Native Blackwell NVFP4 loader and OpenAI-compatible server in Kindling Tessera.",
                 url="https://github.com/kindlingai/tessera",
-                cmd=f"tesserax --model hf:{repo} serve",
+                cmd=f"tesserax --model hf:{repo_arg} serve",
                 is_tessera=True,
-            ),
+            )
+        return [
+            first_recipe,
             _recipe(
                 rid=f"{fam}-nvfp4-vllm",
                 title="vLLM Server (ModelOpt NVFP4)",
@@ -2300,7 +2386,7 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
                 hardware="NVIDIA Blackwell (sm_100 / sm_120)",
                 summary="Serve ModelOpt NVFP4 checkpoints with Blackwell hardware FP4 tensor cores in vLLM.",
                 url="https://docs.vllm.ai/en/latest/features/quantization/",
-                cmd=f"vllm serve {repo} --port 8000",
+                cmd=f"vllm serve {repo_arg} --port 8000",
             ),
             _recipe(
                 rid=f"{fam}-nvfp4-sglang",
@@ -2309,7 +2395,7 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
                 hardware="NVIDIA Blackwell",
                 summary="Launch NVFP4 checkpoints with RadixAttention prefix reuse via SGLang.",
                 url="https://docs.sglang.io/advanced_features/quantization.html",
-                cmd=f"python3 -m sglang.launch_server --model-path {repo} --port 8000",
+                cmd=f"python3 -m sglang.launch_server --model-path {repo_arg} --port 8000",
             ),
             _recipe(
                 rid=f"{fam}-nvfp4-trtllm",
@@ -2318,9 +2404,71 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
                 hardware="NVIDIA Blackwell",
                 summary="Official NVIDIA Model Optimizer / TensorRT-LLM FP4 runtime for maximum Blackwell throughput.",
                 url="https://github.com/NVIDIA/TensorRT-LLM",
-                cmd=f"trtllm-serve {repo} --port 8000",
+                cmd=f"trtllm-serve {repo_arg} --port 8000",
             ),
         ]
+
+    # 5b. INT4 safetensors (Meta Muse-Glimmer packed fractional_q4 or generic W4A16 INT4)
+    if fmt in ("int4", "fractional_q4"):
+        repo_arg = repo or "<owner>/<repo>"
+        if fam == "muse-glimmer-30b" and (repo.lower().startswith("meta-models/") or prov_low == "meta"):
+            recipes = [
+                _recipe(
+                    rid="muse-glimmer-30b-int4-muse-inference",
+                    title="Meta muse-inference (Packed QAT INT4)",
+                    engine="muse-inference",
+                    hardware="NVIDIA CUDA / Consumer GPUs",
+                    summary="Official Meta reference runtime for Muse-Glimmer-1.5-30B packed fractional_q4 (group_size=256) QAT INT4 weights.",
+                    url="https://github.com/meta-models/muse-inference",
+                    cmd=f"git clone https://github.com/meta-models/muse-inference && hf download {repo_arg}",
+                ),
+            ]
+            if repo_url and repo:
+                recipes.append(
+                    _recipe(
+                        rid="muse-glimmer-30b-int4-hf-card",
+                        title="Official Model Card & Getting Started Guide",
+                        engine="HuggingFace Card",
+                        hardware="NVIDIA CUDA",
+                        summary="Packed INT4 quantization layout (packed_quant_config.json), chat template, and Meta setup instructions.",
+                        url=repo_url,
+                        cmd=f"hf download {repo_arg}",
+                    )
+                )
+            return recipes[:4]
+        recipes = [
+            _recipe(
+                rid=f"{fam}-int4-vllm",
+                title="vLLM OpenAI Server (W4A16 INT4)",
+                engine="vLLM",
+                hardware="NVIDIA CUDA (Ampere / Ada / Hopper / Blackwell)",
+                summary="Serve W4A16 INT4 safetensors checkpoints with Marlin/Cutlass kernels in vLLM.",
+                url="https://docs.vllm.ai/en/latest/features/quantization/",
+                cmd=f"vllm serve {repo_arg} --port 8000",
+            ),
+            _recipe(
+                rid=f"{fam}-int4-sglang",
+                title="SGLang Server (W4A16 INT4)",
+                engine="SGLang",
+                hardware="NVIDIA CUDA",
+                summary="Launch W4A16 INT4 safetensors checkpoints with RadixAttention prefix caching in SGLang.",
+                url="https://docs.sglang.io/advanced_features/quantization.html",
+                cmd=f"python3 -m sglang.launch_server --model-path {repo_arg} --port 8000",
+            ),
+        ]
+        if repo_url and repo:
+            recipes.append(
+                _recipe(
+                    rid=f"{fam}-int4-hf-card",
+                    title="Quant Model Card & Deployment Notes",
+                    engine="HuggingFace Card",
+                    hardware="NVIDIA CUDA",
+                    summary="Checkpoint quantization config, chat template, and recommended inference flags on Hugging Face.",
+                    url=repo_url,
+                    cmd=f"hf download {repo_arg}",
+                )
+            )
+        return recipes[:4]
 
     # 6. EXL3 / REXL3 (Qwen4 EXL3, DS4.1 EXL3) -> ExLlamaV3, TabbyAPI, Author Guide, Kindling Alternative
     if fmt == "exl3":
@@ -2845,8 +2993,8 @@ def load_arm_record(
         "family_display": fam_disp,
         "format": fmt,
         "format_label": fmt_label,
-        "activation_quant": _activation_quant_label(fmt),
-        "is_qat": _is_qat_arm(slug, arm_name, display_label),
+        "activation_quant": str(meta.get("activation_quant") or "").strip() or _activation_quant_label(fmt),
+        "is_qat": bool(meta.get("is_qat")) or _is_qat_arm(slug, arm_name, display_label),
         "ple_mode": ple_mode,
         "ple_container": ple_container,
         "ple_precision": ple_precision,
@@ -5411,7 +5559,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         <div class="step-title">3. Validate &amp; open a Pull Request</div>
         <div class="code-box">quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json<button class="copy-btn" type="button" data-copy="quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json">Copy</button></div>
         <div style="margin-top:6px;font-size:12px;color:var(--muted);">
-          CI verifies the schema, HuggingFace repo/commit provenance, corpus SHA256, and metric bounds automatically. See <a href="https://huggingface.co/datasets/kindlingai/quantmark-teacher-packs" target="_blank" rel="noopener">public teacher packs</a> and <code>CONTRIBUTING.md</code> for format notes (GGUF, EXL3, NVFP4, FP8, AWQ, EXLR8).
+          CI verifies the schema, HuggingFace repo/commit provenance, corpus SHA256, and metric bounds automatically. See <a href="https://huggingface.co/datasets/kindlingai/quantmark-teacher-packs" target="_blank" rel="noopener">public teacher packs</a> and <code>CONTRIBUTING.md</code> for format notes (GGUF, EXL3, NVFP4, INT4, FP8, AWQ, EXLR8).
         </div>
       </div>
     </div>
@@ -5758,6 +5906,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       fmt_gguf: { t: "GGUF Format (llama.cpp)", b: "Single-file quantization container for llama.cpp supporting K-quants, I-quants, and dynamic mixed-precision recipes (such as UD-Q4_K_XL).", h: "Widely supported across CPU, NVIDIA, Apple Silicon, and hybrid offload setups." },
       fmt_exl3: { t: "EXL3 Format (ExLlamaV3)", b: "ExLlamaV3's trellis/QTIP quantization format built for high accuracy at 2-6 bits per weight on GPUs.", h: "Strong GPU fidelity-per-bit across 2-5 bpw." },
       fmt_nvfp4: { t: "NVFP4 Format (Blackwell FP4)", b: "NVIDIA Blackwell native 4-bit floating-point format (E2M1 with FP8 micro-block scaling) for hardware FP4 tensor cores.", h: "Fast hardware execution with near-4-bit footprint." },
+      fmt_int4: { t: "INT4 Format (Packed 4-bit Integer)", b: "4-bit integer safetensors quantization (group-scaled INT4 weights, such as packed fractional_q4 or W4A16 INT4 checkpoints).", h: "Compact ~4-bit footprint; check whether the checkpoint uses PTQ or QAT retraining." },
       fmt_mxfp4: { t: "MXFP4 Format (Microscaling FP4)", b: "OCP Microscaling 4-bit floating-point format sharing a power-of-two scale exponent across 32-weight blocks.", h: "Hardware-friendly 4-bit format used in several native MoE checkpoints." },
       fmt_fp8: { t: "FP8 Format (8-bit Floating Point)", b: "8-bit floating-point weights (typically E4M3), halving BF16 weight memory while staying near-lossless.", h: "Common high-fidelity baseline (~99%+ fidelity)." },
       fmt_awq: { t: "AWQ Format (Activation-Aware)", b: "Activation-Aware Weight Quantization (typically W4A16) that protects salient weight channels using activation statistics.", h: "Fast standard 4-bit GPU format supported by vLLM, SGLang, and TensorRT-LLM." },
@@ -5769,7 +5918,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       },
       act_quant_w4a4: {
         t: "Activation Quantization (W4A4 vs W*A16)",
-        b: "NVFP4 quantizes both weights and activations to 4-bit FP4 (W4A4), whereas weight-only formats (GGUF, EXL3, EXLR8, AWQ) keep activations in BF16/FP16 (W*A16).",
+        b: "NVFP4 quantizes both weights and activations to 4-bit FP4 (W4A4), whereas weight-only formats (GGUF, EXL3, EXLR8, INT4, AWQ) keep activations in BF16/FP16 (W*A16).",
         h: "Activation quantization adds extra distribution shift beyond weight quantization alone."
       },
       qat_disclosure: {
@@ -5784,6 +5933,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       if (u === "GGUF") return "fmt_gguf";
       if (u === "EXL3") return "fmt_exl3";
       if (u === "NVFP4") return "fmt_nvfp4";
+      if (u === "INT4") return "fmt_int4";
       if (u === "MXFP4") return "fmt_mxfp4";
       if (u === "FP8") return "fmt_fp8";
       if (u === "AWQ") return "fmt_awq";
@@ -9816,9 +9966,16 @@ FAMILY_FOOTPRINT_SPECS: dict[str, dict[str, Any]] = {
         "host_table_gib_bounds": (0.0, 0.0),
         "bpw_mode": "total",
     },
+    "muse-glimmer-30b": {
+        "has_host_offload_table": False,
+        "decoder_params": 27_854_794_240,
+        "total_params": 27_854_794_240,
+        "host_table_gib_bounds": (0.0, 0.0),
+        "bpw_mode": "total",
+    },
 }
 
-_TIER_Q4_RE = re.compile(r"(?:^|[-_.\s])(?:ud-)?(?:i?q4|mxfp4|nvfp4|k4)(?:[-_.\s]|$)", re.I)
+_TIER_Q4_RE = re.compile(r"(?:^|[-_.\s])(?:ud-)?(?:i?q4|mxfp4|nvfp4|int4|k4)(?:[-_.\s]|$)", re.I)
 _TIER_Q3_RE = re.compile(r"(?:^|[-_.\s])(?:ud-)?(?:i?q3|k3)(?:[-_.\s]|$)", re.I)
 _TIER_Q2_RE = re.compile(r"(?:^|[-_.\s])(?:ud-)?(?:i?q2|k2)(?:[-_.\s]|$)", re.I)
 _TIER_Q1_RE = re.compile(r"(?:^|[-_.\s])(?:ud-)?(?:i?q1|k1p5)(?:[-_.\s]|$)", re.I)

@@ -2092,6 +2092,7 @@ def test_kindling_recipe_urls_are_schema_v2_only() -> None:
         "glm-5.3-flash",
         "qwen3.8-27b",
         "deepseek-v4.1-flash-1214",
+        "muse-glimmer-1.5-30b",
     }
     prefix = "https://github.com/kindlingai/recipes/tree/main/"
     cases = [
@@ -2116,6 +2117,10 @@ def test_kindling_recipe_urls_are_schema_v2_only() -> None:
         ("ds41", "gguf", "unsloth/DeepSeek-V4.1-Flash-1214-GGUF", 250.0, 188.8),
         ("gemma4-26b", "gguf", "unsloth/gemma-4-26B-A4B-it-GGUF", 15.0, 0.0),
         ("gemma4-31b", "gguf", "unsloth/gemma-4-31B-it-GGUF", 18.0, 0.0),
+        ("muse-glimmer-30b", "exlr8", "kindlingai/muse-glimmer-1.5-30b-exlr8", 16.7, 0.0),
+        ("muse-glimmer-30b", "nvfp4", "meta-models/Muse-Glimmer-1.5-30B-NVFP4", 14.6, 0.0),
+        ("muse-glimmer-30b", "int4", "meta-models/Muse-Glimmer-1.5-30B-INT4", 13.4, 0.0),
+        ("muse-glimmer-30b", "gguf", "bartowski/Muse-Glimmer-1.5-30B-GGUF", 16.1, 0.0),
     ]
     seen_recipe_models: set[str] = set()
     for fam, fmt, repo, vram, ram in cases:
@@ -2284,3 +2289,148 @@ def test_ws1_recipes_disclosures_favicon_and_provider_normalization(tmp_path: Pa
         about_txt = live_about.read_text(encoding="utf-8")
         assert "./assets/favicon.svg" in about_txt
         assert "kindling-favicon.svg" not in about_txt
+
+
+def test_muse_glimmer_30b_family_provider_int4_and_recipes(tmp_path: Path) -> None:
+    """Muse-Glimmer-1.5-30B family routing, Meta provider precedence over NVFP4, INT4 format/recipes, QAT & footprint invariants."""
+    from quant.kl_eval import validate_submission as vs
+
+    assert bl.normalize_family("muse-glimmer-30b") == ("muse-glimmer-30b", "Muse-Glimmer-1.5-30B", "Muse-Glimmer-1.5-30B")
+    assert bl.normalize_family("muse-glimmer-1.5-30b")[0] == "muse-glimmer-30b"
+    assert bl.normalize_family("", teacher_id="meta-models/Muse-Glimmer-1.5-30B")[0] == "muse-glimmer-30b"
+    assert bl.normalize_family("muse-glimmer-70b")[0] != "muse-glimmer-30b"
+    assert rc.clean_family_display("muse-glimmer-30b") == "Muse-Glimmer-1.5-30B"
+    assert rc.clean_family_display("muse_glimmer") == "Muse-Glimmer-1.5-30B"
+
+    # Explicit Meta and meta-models/* owner must NOT fall through to NVIDIA on NVFP4; third-party repos must NOT match Meta
+    assert bl.infer_provider("muse-glimmer-30b-official-nvfp4", "nvfp4", explicit="Meta", hf_repo="meta-models/Muse-Glimmer-1.5-30B-NVFP4") == "Meta"
+    assert bl.infer_provider("muse-glimmer-30b-official-nvfp4", "nvfp4", explicit="", hf_repo="meta-models/Muse-Glimmer-1.5-30B-NVFP4") == "Meta"
+    assert bl.infer_provider("muse-glimmer-30b-official-int4", "int4", explicit="", hf_repo="meta-models/Muse-Glimmer-1.5-30B-INT4") == "Meta"
+    assert bl.infer_provider("muse-glimmer-30b-meta-nvfp4", "nvfp4", explicit="", hf_repo="") == "Meta"
+    assert bl.infer_provider("muse-glimmer-30b-nvfp4", "nvfp4", explicit="", hf_repo="nvidia/Muse-Glimmer-1.5-30B-NVFP4") == "NVIDIA"
+    assert bl.infer_provider("muse-glimmer-30b-nvfp4", "nvfp4", explicit="", hf_repo="johndoe/meta-models-muse-nvfp4") != "Meta"
+    assert bl.infer_provider("muse-glimmer-30b-exlr8-k4", "exlr8", explicit="Kindling AI") == "EXLR8"
+
+    # Format label precedence: compound formats keep their primary format; exact int4/fractional_q4 -> INT4
+    assert bl.clean_format_label("int4") == "INT4"
+    assert bl.clean_format_label("fractional_q4") == "INT4"
+    assert bl.clean_format_label("awq-int4") == "AWQ"
+    assert bl.clean_format_label("mlx-int4") == "MLX"
+    assert bl.clean_format_label("fp8-int4") == "FP8"
+    assert bl.clean_format_label("fitq-int4") == "FITQ"
+    assert bl._activation_quant_label("int4") == "W*A16 (BF16 acts)"
+    assert bl._activation_quant_label("nvfp4") == "W4A4 (FP4 acts)"
+
+    # Validate submission registry includes muse-glimmer-30b and int4
+    assert "int4" in vs.VALID_FORMATS
+    assert vs.TEACHERS["muse-glimmer-30b"] == (
+        "meta-models/Muse-Glimmer-1.5-30B",
+        "4bc2b4050e6e7ea0d989131dbe55d7eb5b1a72aa",
+        "bf16",
+    )
+
+    # Meta INT4 uses muse-inference (packed fractional_q4), NEVER GGUF llama-server or fake compressed-tensors
+    meta_int4_recs = bl._build_serving_recipes({
+        "family_key": "muse-glimmer-30b",
+        "format": "int4",
+        "hf_repo": "meta-models/Muse-Glimmer-1.5-30B-INT4",
+        "hf_repo_url": "https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-INT4",
+        "arm": "muse-glimmer-30b-official-int4",
+        "provider": "Meta",
+    })
+    assert meta_int4_recs and all("llama-server" not in r["cmd"] for r in meta_int4_recs)
+    assert all(not r.get("is_alternative") for r in meta_int4_recs)
+    assert any("muse-inference" in r["url"] for r in meta_int4_recs)
+
+    # Generic non-Meta INT4 uses vLLM/SGLang and handles empty hf_repo safely (no broken empty CLI args)
+    empty_int4_recs = bl._build_serving_recipes({
+        "family_key": "qwen38",
+        "format": "int4",
+        "hf_repo": "",
+        "hf_repo_url": "https://huggingface.co/example/repo",
+        "arm": "qwen38-int4",
+        "provider": "Community",
+    })
+    assert empty_int4_recs and all("<owner>/<repo>" in r["cmd"] for r in empty_int4_recs)
+    assert all(not r["cmd"].strip().endswith("hf download") for r in empty_int4_recs)
+
+    # Official Meta NVFP4 exposes the verified Kindling v2 recipe; third-party NVFP4 gets generic hf:<repo>
+    nvfp4_recs = bl._build_serving_recipes({
+        "family_key": "muse-glimmer-30b",
+        "format": "nvfp4",
+        "hf_repo": "meta-models/Muse-Glimmer-1.5-30B-NVFP4",
+        "arm": "muse-glimmer-30b-official-nvfp4",
+        "provider": "Meta",
+    })
+    assert nvfp4_recs[0]["is_tessera"] is True
+    assert nvfp4_recs[0]["cmd"] == "tesserax --recipe kindling:muse-glimmer-1.5-30b serve"
+    assert all(not r.get("is_alternative") for r in nvfp4_recs)
+
+    third_party_nvfp4 = bl._build_serving_recipes({
+        "family_key": "muse-glimmer-30b",
+        "format": "nvfp4",
+        "hf_repo": "nvidia/Muse-Glimmer-1.5-30B-NVFP4",
+        "arm": "muse-glimmer-30b-nvidia-nvfp4",
+        "provider": "NVIDIA",
+    })
+    assert third_party_nvfp4[0]["cmd"] == "tesserax --model hf:nvidia/Muse-Glimmer-1.5-30B-NVFP4 serve"
+
+    # EXLR8 recipes have distinct CUDA/Metal commands and zero is_alternative upsells
+    exlr8_recs = bl._build_serving_recipes({
+        "family_key": "muse-glimmer-30b",
+        "format": "exlr8",
+        "hf_repo": "kindlingai/muse-glimmer-1.5-30b-exlr8",
+        "arm": "muse-glimmer-30b-exlr8-k4",
+        "provider": "EXLR8",
+    })
+    assert exlr8_recs and all(not r.get("is_alternative") for r in exlr8_recs)
+    assert any("--backend metal" in r["cmd"] for r in exlr8_recs)
+
+    # Footprint spec, explicit is_qat override, Benchmax PTQ anchor exclusion, and invariant check
+    spec = bl.FAMILY_FOOTPRINT_SPECS["muse-glimmer-30b"]
+    assert spec["decoder_params"] == 27_854_794_240
+    assert spec["total_params"] == 27_854_794_240
+    assert spec["has_host_offload_table"] is False
+
+    res = tmp_path / "muse_res"
+    for slug, fmt, prov, vram, bpw, repo, is_qat in (
+        ("muse-glimmer-30b-exlr8-k4", "exlr8", "Kindling AI", 16.7429, 5.163, "kindlingai/muse-glimmer-1.5-30b-exlr8", False),
+        ("muse-glimmer-30b-official-int4", "int4", "Meta", 13.3783, 4.126, "meta-models/Muse-Glimmer-1.5-30B-INT4", True),
+        ("muse-glimmer-30b-official-nvfp4", "nvfp4", "Meta", 14.5943, 4.501, "meta-models/Muse-Glimmer-1.5-30B-NVFP4", True),
+    ):
+        adir = _write_arm(res, slug, family="muse-glimmer-30b", fmt=fmt, effective_bpw=bpw, disk_size_gib=vram, v1_fields=True, hf_repo=repo)
+        mp = adir / "run_meta.json"
+        rm = json.loads(mp.read_text(encoding="utf-8"))
+        rm.update({
+            "provider": prov,
+            "is_qat": is_qat,
+            "gpu_vram_gib": vram,
+            "ram_offload_gib": 0.0,
+            "total_footprint_gib": vram,
+            "commit_sha": "a" * 40,
+            "teacher_repo": "meta-models/Muse-Glimmer-1.5-30B",
+            "teacher_revision": "4bc2b4050e6e7ea0d989131dbe55d7eb5b1a72aa",
+        })
+        mp.write_text(json.dumps(rm), encoding="utf-8")
+
+    payload = bl.build_leaderboard(
+        results_dir=res,
+        out_dir=tmp_path / "muse_out",
+        public=True,
+        skip_cards=True,
+        assets_src=tmp_path / "none",
+        validate_invariants=True,
+    )
+    by_slug = {a["slug"]: a for a in payload["arms"]}
+    assert by_slug["muse-glimmer-30b-official-nvfp4"]["provider"] == "Meta"
+    assert by_slug["muse-glimmer-30b-official-nvfp4"]["is_qat"] is True
+    assert by_slug["muse-glimmer-30b-official-nvfp4"]["activation_quant"] == "W4A4 (FP4 acts)"
+    assert bl._is_ptq_anchor_candidate(by_slug["muse-glimmer-30b-official-nvfp4"]) is False
+    assert by_slug["muse-glimmer-30b-official-int4"]["provider"] == "Meta"
+    assert by_slug["muse-glimmer-30b-official-int4"]["format_label"] == "INT4"
+    assert by_slug["muse-glimmer-30b-official-int4"]["is_qat"] is True
+    assert by_slug["muse-glimmer-30b-official-int4"]["activation_quant"] == "W*A16 (BF16 acts)"
+    assert bl._is_ptq_anchor_candidate(by_slug["muse-glimmer-30b-official-int4"]) is False
+    assert by_slug["muse-glimmer-30b-exlr8-k4"]["provider"] == "EXLR8"
+    assert by_slug["muse-glimmer-30b-exlr8-k4"]["is_qat"] is False
+    assert bl.validate_leaderboard_invariants(payload, require_pinned_shas=True) == []

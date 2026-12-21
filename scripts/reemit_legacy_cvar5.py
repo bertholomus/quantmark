@@ -55,6 +55,7 @@ DEFAULT_FAMILY_PACKED_MAP: dict[str, str] = {
     "glm53": "glm-5.3-flash",
     "qwen38": "qwen3.8-27b",
     "mistral5-nano": "mistral-5-nano-95b",
+    "muse-glimmer-30b": "muse-glimmer-1.5-30b",
 }
 
 
@@ -100,6 +101,8 @@ def _infer_family_from_arm(arm_dir: Path, summary: dict[str, Any], run_meta: dic
         return "qwen38"
     if "mistral-5-nano" in blob or "mistral5-nano" in blob:
         return "mistral5-nano"
+    if "muse-glimmer" in blob or "muse_glimmer" in blob:
+        return "muse-glimmer-30b"
     raise ValueError(f"Cannot map arm {arm_dir.name!r} to a packed corpus family (blob={blob!r})")
 
 
