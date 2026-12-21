@@ -4636,7 +4636,7 @@ ac('trackPageview');
     /* Pareto dwell tooltip: opens after a 250ms hover on one dot (see P_TIP_DWELL_MS) */
     .p-tip {
       position: fixed; left: 0; top: 0; z-index: 50; box-sizing: border-box;
-      width: max-content; max-width: min(300px, calc(100vw - 16px));
+      width: max-content; min-width: 240px; max-width: min(368px, calc(100vw - 16px));
       background: var(--surface-2); border: 1px solid var(--line-ignited); border-radius: var(--radius-sm);
       box-shadow: 0 14px 36px rgba(0, 0, 0, 0.6); padding: 10px 12px 9px;
       color: var(--paper); font-size: 12.5px; line-height: 1.35; cursor: pointer;
@@ -4647,9 +4647,9 @@ ac('trackPageview');
     .p-tip-name { font-weight: 700; color: var(--white-hot); font-size: 13.5px; overflow-wrap: anywhere; }
     .p-tip-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
     .p-tip-prov { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; }
-    .p-tip-grid { display: grid; grid-template-columns: auto auto; gap: 3px 16px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+    .p-tip-grid { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); gap: 4px 14px; align-items: baseline; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
     .p-tip-k { color: var(--muted); font-size: 12px; white-space: nowrap; }
-    .p-tip-v { color: var(--white-hot); font-family: var(--font-mono); font-size: 12px; text-align: right; white-space: nowrap; }
+    .p-tip-v { color: var(--white-hot); font-family: var(--font-mono); font-size: 12px; text-align: right; overflow-wrap: anywhere; }
     .p-tip-hint { margin-top: 8px; color: var(--ember); font-size: 11.5px; font-weight: 600; }
     .p-tip-note { margin-top: 6px; color: var(--gold); font-size: 11.5px; }
     /* Educational glossary hover tooltip (works on page + inside slide-over drawer) */
