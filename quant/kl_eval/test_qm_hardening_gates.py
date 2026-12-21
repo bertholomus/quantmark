@@ -977,7 +977,8 @@ def test_ui_playwright_dual_pareto_dynamic_switching_quarantine_and_quality_togg
                 page.locator("#dtab-reliability").click()
                 page.locator("#drawer-close").click()
 
-                # 3. Switch to Total (VRAM + RAM): hi-ram arm MUST lose Frontier badge, counts decrement!
+                # 3. Open Advanced Filters drawer and switch to Total (VRAM + RAM): hi-ram arm MUST lose Frontier badge, counts decrement!
+                page.locator("#mobile-filters-btn").click()
                 page.locator('#size-group [data-size="total"]').click()
                 assert hi_row.locator(".frontier-badge").count() == 0
                 assert page.locator('[data-ms-frontier]').inner_text().strip() == "3"

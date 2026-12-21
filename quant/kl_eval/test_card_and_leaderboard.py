@@ -612,12 +612,15 @@ def test_leaderboard_html_open_minimal_ui_and_hygiene(tmp_path: Path) -> None:
         'data-dtab="compare"',
         'data-dtab="card"',
         'data-dtab="appendix"',
-        "1× 16 GiB",
-        "1× 32 GiB",
-        "1× Spark (128 GiB)",
-        "2× PRO 6000 (192 GiB)",
-        "2× Sparks (256 GiB)",
-        "4× Sparks (512 GiB)",
+        "8 GB GPU",
+        "16 GB GPU",
+        "32 GB GPU",
+        "128 GB (1x Spark)",
+        "192 GB 2x PRO 6000",
+        "256 GB (2x Spark)",
+        "512 GB (4x Spark)",
+        "768 GB (6x Spark)",
+        "1024 GB (8x Spark)",
         "prefix of <code>full_standard</code>",
     ):
         assert tok in html_text, f"Missing expected UI element: {tok}"
@@ -2557,6 +2560,181 @@ def test_sweet_spot_default_view_and_official_reference_lines(tmp_path: Path) ->
                 assert page2.locator('#table-body tr[data-slug="qwen4-official-fp8"]').count() == 1
                 page2.close()
                 page.close()
+            finally:
+                browser.close()
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_by_hardware_split_chooser_multi_model_and_filters_drawer(tmp_path: Path) -> None:
+    """Verify split-in-half Choose a Model OR Choose Your Hardware UI, 8x Spark ladder, multi-model 32 GB GPU fit, Filters drawer, URL state, and mobile layout."""
+    import functools
+    import http.server
+    import socketserver
+    import threading
+
+    results_dir = tmp_path / "results"
+    site_dir = tmp_path / "hw_site"
+
+    def _add(slug: str, fam: str, fmt: str, prov: str, kl: float, vram: float, bpw: float, ram: float = 0.0) -> None:
+        adir = _write_arm(
+            results_dir, slug, family=fam, fmt=fmt, macro_kl=kl, effective_bpw=bpw,
+            disk_size_gib=vram + ram, v1_fields=True, hf_repo=f"org/{slug}",
+        )
+        mp = adir / "run_meta.json"
+        rm = json.loads(mp.read_text(encoding="utf-8"))
+        rm.update({
+            "provider": prov,
+            "gpu_vram_gib": vram,
+            "ram_offload_gib": ram,
+            "total_footprint_gib": vram + ram,
+            "commit_sha": "c" * 40,
+        })
+        mp.write_text(json.dumps(rm), encoding="utf-8")
+
+    # Qwen4: 2 arms fit 32 GB GPU (<= 28 GiB VRAM, with RAM offload), 1 arm too large (36.9 GiB)
+    _add("qwen4-k3", "qwen4", "exlr8", "EXLR8", kl=0.032, vram=15.3, bpw=3.5, ram=10.8)
+    _add("qwen4-q4", "qwen4", "gguf", "Unsloth", kl=0.025, vram=23.0, bpw=4.8, ram=10.8)
+    _add("qwen4-fp8", "qwen4", "fp8", "Qwen", kl=0.008, vram=36.9, bpw=8.42, ram=19.1)
+    # Qwen3.8-27B: fits 32 GB GPU in pure VRAM (16.5 GiB, 0 RAM offload)
+    _add("qwen38-k4", "qwen38", "exlr8", "EXLR8", kl=0.021, vram=16.5, bpw=4.1, ram=0.0)
+    # Mistral-5-Nano-95B: one 26.8 GiB arm fits 32 GB GPU (<= 28 GiB), one 34.0 GiB arm fits 48 GB+
+    _add("mistral5-iq2", "mistral5-nano", "gguf", "Unsloth", kl=0.088, vram=26.8, bpw=2.3, ram=0.0)
+    _add("mistral5-k3", "mistral5-nano", "exlr8", "EXLR8", kl=0.041, vram=34.0, bpw=2.95, ram=0.0)
+    # DS4.1: huge 310 GiB total arm -> only fits 4x/6x/8x Sparks (512+ GB)
+    _add("ds41-k3", "ds41", "exlr8", "EXLR8", kl=0.045, vram=180.0, bpw=3.05, ram=130.0)
+
+    bl.build_leaderboard(
+        results_dir=results_dir,
+        out_dir=site_dir,
+        public=True,
+        skip_cards=True,
+        assets_src=tmp_path / "none",
+    )
+    html_out = (site_dir / "index.html").read_text(encoding="utf-8")
+    assert "\u2014" not in html_out and "\u2013" not in html_out and "&mdash;" not in html_out
+    rc.assert_clean(html_out, public=True, where="hw_site/index.html")
+    for token in (
+        'id="primary-chooser"',
+        'id="chooser-model"',
+        'id="chooser-hardware"',
+        "Choose a Model",
+        "Choose Your Hardware",
+        "768 GB (6x Spark)",
+        "1024 GB (8x Spark)",
+    ):
+        assert token in html_out, f"Missing {token!r} in rendered index.html"
+
+    sync_api = pytest.importorskip("playwright.sync_api")
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(site_dir))
+
+    class _SilentServer(socketserver.TCPServer):
+        allow_reuse_address = True
+
+    srv = _SilentServer(("127.0.0.1", 0), handler)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    port = srv.server_address[1]
+    try:
+        with sync_api.sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True)
+            try:
+                # 1. Desktop query-param ?hardware=32gb boots directly in By Hardware mode with ALL 3 fitting models together!
+                page = browser.new_page(viewport={"width": 1440, "height": 900})
+                console_errs: list[str] = []
+                page.on("pageerror", lambda e: console_errs.append(f"pageerror: {e}"))
+                page.on("console", lambda m: console_errs.append(m.text) if m.type == "error" and "ERR_FAILED" not in m.text else None)
+                page.route("**/analytics.adaptdigitalsolutions.com/**", lambda r: r.abort())
+                page.goto(f"http://127.0.0.1:{port}/index.html?hardware=32gb", wait_until="networkidle", timeout=20000)
+
+                assert page.locator("#chooser-hardware.is-active").count() == 1
+                assert page.locator("#mode-btn-hardware").get_attribute("aria-pressed") == "true"
+                assert "32 GB GPU" in page.locator("#chooser-active-pill").inner_text()
+                assert "reserves 4 GiB KV headroom" in page.locator("#hw-summary-strip").inner_text()
+
+                # All 3 fitting models (Qwen4, Qwen3.8, Mistral-5-Nano) appear TOGETHER in table + chart
+                slugs = set(page.eval_on_selector_all("#table-body tr[data-slug]", "els => els.map(e => e.dataset.slug)"))
+                assert slugs == {"qwen4-k3", "qwen4-q4", "qwen38-k4", "mistral5-iq2"}, f"Unexpected 32GB slugs: {slugs}"
+                assert page.locator("#table-body .model-fam-badge").count() == 4
+                assert "KV left" in page.locator('#table-body tr[data-slug="qwen38-k4"] .fit-pill').inner_text()
+
+                # Cross-model scatter chart plots all 4 dots + Hardware Cap vertical line + Top Teacher line
+                assert page.locator("#pareto-svg .p-dot").count() == 4
+                assert page.locator('#pareto-svg line[data-ref="hw-cap"]').count() == 1
+                assert page.locator('#pareto-svg line[data-ref="top"]').count() == 1
+                assert page.locator("#hw-model-strip [data-hw-fam]").count() == 4  # All + 3 fitting families
+
+                # Verify 8x Spark ladder buttons exist up to 1024 GB
+                for slug_tier in ("8gb", "12gb", "16gb", "24gb", "32gb", "48gb", "64gb", "96gb", "128gb", "256gb", "512gb", "768gb", "1024gb"):
+                    assert page.locator(f'#hw-browse-presets [data-hw-slug="{slug_tier}"]').count() == 1
+
+                # Click a single model chip to filter, then All fitting to restore
+                page.locator('#hw-model-strip [data-hw-fam="qwen38"]').click()
+                assert page.locator("#table-body tr[data-slug]").count() == 1
+                page.locator('#hw-model-strip [data-hw-fam=""]').click()
+                assert page.locator("#table-body tr[data-slug]").count() == 4
+
+                # Click a row -> opens detail drawer cleanly WITHOUT leaving By Hardware mode!
+                page.locator('#table-body tr[data-slug="qwen4-k3"]').click()
+                assert page.locator("#detail-drawer.open").count() == 1
+                page.locator("#dtab-compare").click()
+                # Compare peers are Qwen4 peers, not other models
+                cmp_vals = page.eval_on_selector_all("#cmp-select option", "els => els.map(e => e.value)")
+                assert "qwen4-q4" in cmp_vals
+                assert "mistral5-iq2" not in cmp_vals
+                page.locator("#drawer-close").click()
+                assert page.locator("#chooser-hardware.is-active").count() == 1
+                assert "#hardware=32gb" in page.url
+
+                # Click 1024 GB (8x Spark) -> DS4.1 + Mistral-5 K3 + Qwen4 FP8 (under All) all fit!
+                page.locator('#hw-browse-presets [data-hw-slug="1024gb"]').click()
+                assert page.locator("#table-body tr[data-slug='ds41-k3']").count() == 1
+                assert page.locator("#table-body tr[data-slug='mistral5-k3']").count() == 1
+                page.locator("#scope-all-btn").click()
+                assert page.locator("#table-body tr[data-slug='qwen4-fp8']").count() == 1
+
+                # Advanced Filters drawer is collapsed by default, opens on click, supports Custom GB (40 GB GPU -> <= 35.2 GiB weights)
+                assert page.locator("#mobile-filters-btn").get_attribute("aria-expanded") == "false"
+                page.locator("#mobile-filters-btn").click()
+                assert page.locator("#mobile-filters-btn").get_attribute("aria-expanded") == "true"
+                page.locator("#rig-vram-input").fill("40")
+                assert page.locator("#rig-unified").is_checked()
+                page.locator("#rig-unified").uncheck()
+                assert "40 GB GPU" in page.locator("#chooser-active-pill").inner_text()
+                # Mistral-5 K3 (34.0 GiB) fits <= 35.2 GiB, while Qwen4 FP8 (36.9 GiB) does not
+                assert page.locator('#table-body tr[data-slug="mistral5-k3"]').count() == 1
+                assert page.locator('#table-body tr[data-slug="qwen4-fp8"]').count() == 0
+                assert page.locator("#mobile-filters-badge").inner_text().strip() == "1"
+
+                # Switch cleanly back to By Model
+                page.locator('#model-picker [data-model="qwen38"]').click()
+                assert page.locator("#chooser-model.is-active").count() == 1
+                assert page.locator("#teacher-explainer").is_visible()
+                assert page.locator("#hw-context-box").is_hidden()
+
+                # Hash deep link #hardware=40gb works too
+                page2 = browser.new_page(viewport={"width": 1440, "height": 900})
+                page2.route("**/analytics.adaptdigitalsolutions.com/**", lambda r: r.abort())
+                page2.goto(f"http://127.0.0.1:{port}/index.html#hardware=40gb", wait_until="networkidle", timeout=20000)
+                assert "40 GB GPU" in page2.locator("#chooser-active-pill").inner_text()
+                assert page2.locator('#table-body tr[data-slug="mistral5-k3"]').count() == 1
+                page2.close()
+
+                # Mobile 375x667 in By Hardware mode: zero horizontal overflow + mobile cards render model badges
+                mctx = browser.new_context(viewport={"width": 375, "height": 667}, is_mobile=True, has_touch=True)
+                mpage = mctx.new_page()
+                mpage.on("pageerror", lambda e: console_errs.append(f"mobile pageerror: {e}"))
+                mpage.on("console", lambda m: console_errs.append(m.text) if m.type == "error" and "ERR_FAILED" not in m.text else None)
+                mpage.route("**/analytics.adaptdigitalsolutions.com/**", lambda r: r.abort())
+                mpage.goto(f"http://127.0.0.1:{port}/index.html?hardware=32gb", wait_until="networkidle", timeout=20000)
+                ov = mpage.evaluate("() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth })")
+                assert ov["sw"] <= ov["iw"], f"Mobile 375px overflow in By Hardware mode: {ov}"
+                assert mpage.locator("#mobile-cards article.m-card").count() == 4
+                assert mpage.locator("#mobile-cards .model-fam-badge").count() == 4
+                mctx.close()
+                page.close()
+                assert console_errs == [], f"Console errors during By Hardware test: {console_errs}"
             finally:
                 browser.close()
     finally:
