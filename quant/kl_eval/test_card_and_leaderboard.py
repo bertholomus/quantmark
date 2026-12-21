@@ -2059,6 +2059,9 @@ def test_mobile_dropdown_open_state_overflow_and_input_font(tmp_path: Path) -> N
                 for vw, vh in ((375, 667), (390, 844), (430, 932)):
                     ctx = browser.new_context(viewport={"width": vw, "height": vh}, is_mobile=True, has_touch=True)
                     page = ctx.new_page()
+                    page.route("**/analytics.adaptdigitalsolutions.com/**", lambda r: r.abort())
+                    page.route("**/fonts.googleapis.com/**", lambda r: r.abort())
+                    page.route("**/fonts.gstatic.com/**", lambda r: r.abort())
                     for name in ("index.html", "about.html"):
                         page.goto(f"http://127.0.0.1:{port}/{name}", wait_until="networkidle", timeout=20000)
                         r = page.evaluate(probe)
@@ -2265,7 +2268,8 @@ def test_ws1_recipes_disclosures_favicon_and_provider_normalization(tmp_path: Pa
     assert ds_mod["teacher_precision"] == "Native FP8/FP4 (BF16 compute)"
 
     index_html = (out / "index.html").read_text(encoding="utf-8")
-    assert "Eval: dequant_ref_only (weight quant isolated)" in index_html
+    assert "dequant_ref_only" in index_html
+    assert "Eval: dequant_ref_only (weight quant isolated)" not in index_html
     assert "W4A4 (FP4 acts)" in index_html
     assert "QAT (retrained)" in index_html
     assert "QAT (retrained - non-comparable to PTQ KL)" in index_html
@@ -2649,9 +2653,14 @@ def test_by_hardware_split_chooser_multi_model_and_filters_drawer(tmp_path: Path
                 page.goto(f"http://127.0.0.1:{port}/index.html?hardware=32gb", wait_until="networkidle", timeout=20000)
 
                 assert page.locator("#chooser-hardware.is-active").count() == 1
-                assert page.locator("#mode-btn-hardware").get_attribute("aria-pressed") == "true"
-                assert "32 GB GPU" in page.locator("#chooser-active-pill").inner_text()
+                assert "32 GB GPU" in page.locator("#hw-summary-strip").inner_text()
                 assert "reserves 4 GiB KV headroom" in page.locator("#hw-summary-strip").inner_text()
+                # Decluttered UI checks: no redundant prompt bar, hero kicker, feature pills, tier key, or repeated Verified pills
+                assert page.locator(".kicker").count() == 0
+                assert page.locator(".feat-chips").count() == 0
+                assert page.locator(".chooser-prompt-bar").count() == 0
+                assert page.locator(".tier-key").count() == 0
+                assert page.locator("#table-body .tier-verified").count() == 0
 
                 # All 3 fitting models (Qwen4, Qwen3.8, Mistral-5-Nano) appear TOGETHER in table + chart
                 slugs = set(page.eval_on_selector_all("#table-body tr[data-slug]", "els => els.map(e => e.dataset.slug)"))
@@ -2701,7 +2710,7 @@ def test_by_hardware_split_chooser_multi_model_and_filters_drawer(tmp_path: Path
                 page.locator("#rig-vram-input").fill("40")
                 assert page.locator("#rig-unified").is_checked()
                 page.locator("#rig-unified").uncheck()
-                assert "40 GB GPU" in page.locator("#chooser-active-pill").inner_text()
+                assert "40 GB GPU" in page.locator("#hw-summary-strip").inner_text()
                 # Mistral-5 K3 (34.0 GiB) fits <= 35.2 GiB, while Qwen4 FP8 (36.9 GiB) does not
                 assert page.locator('#table-body tr[data-slug="mistral5-k3"]').count() == 1
                 assert page.locator('#table-body tr[data-slug="qwen4-fp8"]').count() == 0
@@ -2717,7 +2726,7 @@ def test_by_hardware_split_chooser_multi_model_and_filters_drawer(tmp_path: Path
                 page2 = browser.new_page(viewport={"width": 1440, "height": 900})
                 page2.route("**/analytics.adaptdigitalsolutions.com/**", lambda r: r.abort())
                 page2.goto(f"http://127.0.0.1:{port}/index.html#hardware=40gb", wait_until="networkidle", timeout=20000)
-                assert "40 GB GPU" in page2.locator("#chooser-active-pill").inner_text()
+                assert "40 GB GPU" in page2.locator("#hw-summary-strip").inner_text()
                 assert page2.locator('#table-body tr[data-slug="mistral5-k3"]').count() == 1
                 page2.close()
 

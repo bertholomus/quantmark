@@ -4166,43 +4166,25 @@ ac('trackPageview');
     }
     .nav .nav-cta:hover { background: var(--ember); color: var(--ink); border-color: var(--ember); }
 
-    /* Hero + Chamfered Open-Aperture KPI Panel */
-    .hero { padding: 36px 0 22px; }
-    .kicker {
-      display: inline-flex; align-items: center; gap: 8px;
-      padding: 4px 12px; border-radius: 999px;
-      background: rgba(234, 181, 49, 0.10); border: 1px solid rgba(234, 181, 49, 0.30);
-      color: var(--gold); font-family: var(--font-mono); font-size: 12px; font-weight: 600;
-      margin-bottom: 14px; max-width: 100%;
-    }
-    .kicker-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; background: var(--ember); box-shadow: 0 0 8px var(--ember); }
-    .hero-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 28px; align-items: end; }
-    @media (max-width: 960px) { .hero-grid { grid-template-columns: minmax(0, 1fr); } }
+    /* Hero + Compact KPI Strip */
+    .hero { padding: 18px 0 12px; }
+    .hero-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 20px; align-items: center; }
+    @media (max-width: 960px) { .hero-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; } }
     .hero-grid > * { min-width: 0; }
     h1 {
-      font-size: clamp(30px, 4.2vw, 50px); line-height: 1.06;
-      letter-spacing: -0.03em; margin: 0 0 12px; font-weight: 700; color: var(--white-hot);
+      font-size: clamp(24px, 3.2vw, 38px); line-height: 1.08;
+      letter-spacing: -0.03em; margin: 0 0 6px; font-weight: 700; color: var(--white-hot);
     }
     .ember { color: var(--ember); }
-    .lede { color: var(--muted); font-size: 15.5px; max-width: 62ch; margin: 0; }
-    .feat-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
-    .feat-chip {
-      display: inline-flex; align-items: center; gap: 6px;
-      font-size: 12.5px; font-weight: 500; color: var(--paper); text-decoration: none;
-      padding: 4px 10px; border-radius: 999px;
-      background: var(--surface-1); border: 1px solid var(--line-strong);
-      transition: border-color 0.14s, color 0.14s, background 0.14s;
-    }
-    .feat-chip::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--ember); flex-shrink: 0; }
-    .feat-chip:hover { border-color: var(--line-ignited); color: var(--white-hot); background: var(--surface-2); }
+    .lede { color: var(--muted); font-size: 14px; max-width: 66ch; margin: 0; line-height: 1.45; }
 
     .aperture { position: relative; min-width: 0; }
     .chamfer {
-      --c: 12px; position: relative;
+      --c: 10px; position: relative;
       background: linear-gradient(160deg, var(--surface-2), var(--surface-1));
       clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)),
         calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c));
-      padding: 18px 20px;
+      padding: 10px 14px;
     }
     .chamfer::before {
       content: ""; position: absolute; inset: 0; pointer-events: none;
@@ -4215,20 +4197,19 @@ ac('trackPageview');
         linear-gradient(to top left, var(--cut)) bottom right;
       background-size: var(--c) var(--c); background-repeat: no-repeat; background-origin: border-box;
     }
-    .kpi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; }
-    .kpi { padding: 6px 8px; min-width: 0; border-radius: 8px; display: block; color: inherit; text-decoration: none; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 10px; }
+    .kpi { padding: 4px 6px; min-width: 0; border-radius: 7px; display: block; color: inherit; text-decoration: none; }
     .kpi-link { transition: background 0.14s; }
-    .kpi-link:hover { background: rgba(255, 107, 26, 0.07); color: inherit; }
-    .kpi-link .kpi-label::after { content: " \2192"; color: var(--ember); }
-    .kpi-label { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+    .kpi-link:hover { background: rgba(255, 107, 26, 0.08); color: inherit; }
+    .kpi-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); white-space: nowrap; }
     .kpi-val {
-      font-family: var(--font-mono); font-size: 21px; font-weight: 700;
+      font-family: var(--font-mono); font-size: 16px; font-weight: 700;
       color: var(--white-hot); font-variant-numeric: tabular-nums; margin-top: 2px;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
-    .kpi-val .accent { color: var(--amber); }
-    .kpi-val .kpi-of { color: var(--muted); font-size: 15px; }
-    .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .kpi-val .accent { color: var(--amber); font-size: 12px; font-weight: 600; }
+    .kpi-val .kpi-of { color: var(--muted); font-size: 13px; }
+    .kpi-sub { font-size: 11px; color: var(--muted); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     /* Model Selector: searchable combobox + quick-switch pills + model summary */
     .model-section { margin: 4px 0 14px; }
@@ -4328,90 +4309,48 @@ ac('trackPageview');
     .model-more:hover { background: rgba(255, 107, 26, 0.1); }
 
     .teacher-strip {
-      margin-top: 12px; padding: 12px 16px;
+      margin: 0 0 10px; padding: 9px 14px;
       background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius);
-      display: flex; align-items: center; justify-content: space-between; gap: 14px 20px; flex-wrap: wrap;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap;
       font-size: 13px; color: var(--muted);
     }
-    .ms-id { min-width: 0; display: flex; flex-direction: column; gap: 6px; flex: 1 1 360px; }
-    .ms-name { color: var(--white-hot); font-size: 15px; font-weight: 700; }
-    .ms-arch { color: var(--muted); font-size: 12.5px; font-weight: 400; margin-left: 6px; }
-    .ms-chips { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .teacher-chip {
-      font-family: var(--font-mono); font-size: 12px; font-weight: 500;
-      background: var(--surface-0); border: 1px solid var(--line-strong);
-      padding: 3px 9px; border-radius: 6px; color: var(--amber);
-      max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    }
+    .ms-line { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; min-width: 0; flex: 1 1 320px; }
+    .ms-name { color: var(--white-hot); font-size: 14.5px; font-weight: 700; white-space: nowrap; }
+    .ms-sep { color: var(--dim); }
+    .ms-meta-item { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+    .ms-meta-item strong { color: var(--paper); font-family: var(--font-mono); font-weight: 600; }
+    .ms-meta-item.ms-cap { color: var(--amber); font-family: var(--font-mono); font-size: 12px; font-weight: 600; }
     .teacher-hint { font-size: 12.5px; color: var(--muted); }
-    .ms-stats { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; }
-    .ms-stats > div { min-width: 0; }
-    .ms-stats dt { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
-    .ms-stats dd { margin: 1px 0 0; font-family: var(--font-mono); font-size: 13.5px; font-weight: 600; color: var(--white-hot); white-space: nowrap; }
 
     /* Primary Split-in-Half Chooser: Choose a Model OR Choose Your Hardware */
     .primary-chooser {
-      margin: 2px 0 12px; padding: 14px 16px;
-      background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius);
-      display: flex; flex-direction: column; gap: 12px;
-    }
-    .chooser-prompt-bar {
-      display: flex; align-items: center; justify-content: space-between; gap: 8px 14px; flex-wrap: wrap;
-    }
-    .chooser-prompt-text {
-      display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap;
-      font-size: 13px; color: var(--muted); font-weight: 500;
-    }
-    .chooser-prompt-text strong { color: var(--white-hot); font-weight: 700; }
-    .chooser-prompt-dot {
-      width: 7px; height: 7px; border-radius: 50%; background: var(--ember);
-      box-shadow: 0 0 8px rgba(255, 107, 26, 0.7); flex-shrink: 0;
-    }
-    .chooser-active-pill {
-      font-family: var(--font-mono); font-size: 11.5px; font-weight: 600;
-      padding: 3px 10px; border-radius: 999px;
-      background: rgba(255, 107, 26, 0.14); color: var(--amber);
-      border: 1px solid rgba(255, 107, 26, 0.42); white-space: nowrap;
+      margin: 0 0 10px;
+      display: flex; flex-direction: column;
     }
     .chooser-grid {
       display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-      gap: 14px; align-items: stretch;
+      gap: 10px; align-items: stretch;
     }
     .chooser-half {
-      display: flex; flex-direction: column; gap: 10px; min-width: 0;
-      padding: 13px 14px; border-radius: var(--radius-sm);
-      background: var(--surface-0); border: 1.5px solid var(--line-strong);
+      display: flex; flex-direction: column; gap: 8px; min-width: 0;
+      padding: 11px 13px; border-radius: var(--radius);
+      background: var(--surface-1); border: 1.5px solid var(--line-strong);
       transition: border-color 0.16s, box-shadow 0.16s, background 0.16s, opacity 0.16s;
     }
-    .chooser-half:not(.is-active) { opacity: 0.86; }
+    .chooser-half:not(.is-active) { opacity: 0.82; cursor: pointer; }
     .chooser-half:not(.is-active):hover { opacity: 1; border-color: var(--muted); }
     .chooser-half.is-active {
       border-color: var(--ember);
-      background: linear-gradient(180deg, rgba(255, 107, 26, 0.07) 0%, var(--surface-0) 64px);
-      box-shadow: 0 0 0 1px rgba(255, 107, 26, 0.25), 0 12px 28px -18px rgba(255, 107, 26, 0.45);
+      background: linear-gradient(180deg, rgba(255, 107, 26, 0.06) 0%, var(--surface-1) 56px);
+      box-shadow: 0 0 0 1px rgba(255, 107, 26, 0.22);
     }
-    .chooser-half-head {
-      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
-    }
-    .chooser-half-title-grp { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
     .chooser-half-title {
-      font-size: 15px; font-weight: 700; color: var(--white-hot); margin: 0;
-      display: inline-flex; align-items: center; gap: 7px;
-    }
-    .chooser-half-sub { font-size: 12px; color: var(--muted); margin: 0; }
-    .chooser-mode-btn {
-      border: 1px solid var(--line-strong); background: var(--surface-2); color: var(--muted);
-      padding: 5px 11px; border-radius: 999px; font-family: var(--font-display);
-      font-size: 11.5px; font-weight: 700; cursor: pointer; white-space: nowrap; transition: all 0.14s;
-    }
-    .chooser-mode-btn:hover { color: var(--paper); border-color: var(--muted); }
-    .chooser-mode-btn.active {
-      background: var(--ember); border-color: var(--ember); color: var(--ink);
-      box-shadow: 0 2px 10px -2px rgba(255, 107, 26, 0.6);
+      font-size: 13.5px; font-weight: 700; color: var(--white-hot); margin: 0;
+      letter-spacing: -0.01em;
     }
     .chooser-or {
       display: flex; flex-direction: column; align-items: center; justify-content: center;
-      position: relative; width: 34px; flex-shrink: 0;
+      position: relative; width: 28px; flex-shrink: 0;
     }
     .chooser-or::before {
       content: ""; position: absolute; top: 8px; bottom: 8px; left: 50%; width: 1px;
@@ -4419,63 +4358,53 @@ ac('trackPageview');
     }
     .chooser-or span {
       position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center;
-      width: 30px; height: 30px; border-radius: 999px;
+      width: 26px; height: 26px; border-radius: 999px;
       background: var(--surface-2); border: 1px solid var(--line-ignited);
-      font-family: var(--font-mono); font-size: 10.5px; font-weight: 800; letter-spacing: 0.06em;
+      font-family: var(--font-mono); font-size: 10px; font-weight: 800; letter-spacing: 0.06em;
       color: var(--amber);
     }
     .chooser-half .combo { flex: 0 0 auto; width: 100%; }
+    .chooser-half .combo-btn { padding: 7px 11px; }
+    .chooser-half .combo-name { font-size: 15px; }
+    .chooser-half .combo-sub { font-size: 11.5px; }
     .chooser-half .quick-wrap { flex: 0 0 auto; width: 100%; }
-    .chooser-half .model-bar { flex-wrap: wrap; overflow-x: visible; padding: 0; gap: 6px; }
-    .chooser-half .model-pill { padding: 6px 10px; font-size: 12.5px; border-radius: 8px; gap: 6px; }
-    .chooser-half .model-more { padding: 6px 10px; font-size: 12px; border-radius: 8px; }
-    .hw-preset-groups { display: flex; flex-direction: column; gap: 8px; }
+    .chooser-half .model-bar { flex-wrap: wrap; overflow-x: visible; padding: 0; gap: 5px; }
+    .chooser-half .model-pill { padding: 5px 9px; font-size: 12px; border-radius: 7px; gap: 5px; }
+    .chooser-half .model-more { padding: 5px 9px; font-size: 11.5px; border-radius: 7px; }
+    .hw-preset-groups { display: flex; flex-direction: column; gap: 6px; }
     .hw-preset-line { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
     .hw-tier-tag {
-      font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em;
-      color: var(--dim); min-width: 58px; white-space: nowrap;
+      font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+      color: var(--dim); min-width: 54px; white-space: nowrap;
     }
     .hw-tier-pill {
-      display: inline-flex; flex-direction: column; align-items: flex-start; gap: 0;
-      padding: 5px 9px; border-radius: 8px;
-      border: 1px solid var(--line-strong); background: var(--surface-1); color: var(--paper);
-      font-family: var(--font-display); cursor: pointer; transition: all 0.14s; white-space: nowrap; flex-shrink: 0;
+      display: inline-flex; align-items: center; justify-content: center;
+      padding: 5px 9px; border-radius: 7px;
+      border: 1px solid var(--line-strong); background: var(--surface-0); color: var(--paper);
+      font-family: var(--font-display); font-size: 12px; font-weight: 600; line-height: 1.2;
+      cursor: pointer; transition: all 0.14s; white-space: nowrap; flex-shrink: 0;
     }
     .hw-tier-pill:hover { border-color: var(--muted); background: var(--surface-2); }
     .hw-tier-pill.active {
-      background: var(--ember); border-color: var(--ember); color: var(--ink);
-      box-shadow: 0 4px 14px -4px rgba(255, 107, 26, 0.65);
+      background: var(--ember); border-color: var(--ember); color: var(--ink); font-weight: 700;
+      box-shadow: 0 3px 12px -4px rgba(255, 107, 26, 0.65);
     }
-    .hw-tier-pill-name { font-size: 12px; font-weight: 700; line-height: 1.25; }
-    .hw-tier-pill-cap { font-family: var(--font-mono); font-size: 9.5px; color: var(--muted); line-height: 1.2; }
-    .hw-tier-pill.active .hw-tier-pill-cap { color: rgba(16, 13, 10, 0.8); font-weight: 600; }
-    .hw-headroom-note { font-size: 11.5px; color: var(--dim); margin-top: auto; padding-top: 2px; }
 
     /* Context Strip below Primary Chooser (Model Summary OR Hardware Summary + Fitting Models) */
     .hw-context-box[hidden], .teacher-strip[hidden] { display: none !important; }
     .hw-context-box {
-      margin: 0 0 12px; padding: 12px 15px;
+      margin: 0 0 10px; padding: 9px 14px;
       background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius);
-      display: flex; flex-direction: column; gap: 10px;
+      display: flex; flex-direction: column; gap: 8px;
     }
     .hw-summary-strip {
-      display: flex; align-items: center; justify-content: space-between; gap: 12px 18px; flex-wrap: wrap;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap;
     }
-    .hw-rule-chip {
-      font-family: var(--font-mono); font-size: 11.5px; font-weight: 600;
-      padding: 3px 9px; border-radius: 6px;
-      background: rgba(255, 194, 74, 0.12); color: var(--amber); border: 1px solid rgba(255, 194, 74, 0.36);
-      white-space: nowrap;
-    }
-    .hw-model-strip-wrap { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
-    .hw-model-strip-head {
-      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
-      font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted);
-    }
-    .hw-model-strip { display: flex; align-items: stretch; gap: 7px; flex-wrap: wrap; }
+    .hw-model-strip-wrap { display: flex; flex-direction: column; gap: 4px; padding-top: 7px; border-top: 1px solid var(--line); }
+    .hw-model-strip { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .hw-model-chip {
-      display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px;
-      padding: 6px 10px; border-radius: 8px;
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 9px; border-radius: 7px;
       border: 1px solid var(--line-strong); background: var(--surface-0); color: var(--paper);
       cursor: pointer; transition: all 0.14s; text-align: left; min-width: 0;
     }
@@ -4485,17 +4414,16 @@ ac('trackPageview');
       background: rgba(255, 107, 26, 0.12);
       box-shadow: inset 3px 0 0 var(--mf-col, var(--ember));
     }
-    .hw-model-chip.dimmed { opacity: 0.45; }
-    .hw-model-chip-top { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--white-hot); white-space: nowrap; }
+    .hw-model-chip.dimmed { opacity: 0.42; }
+    .hw-model-chip-top { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: var(--white-hot); white-space: nowrap; }
     .hw-model-chip-cnt {
       font-family: var(--font-mono); font-size: 10px; font-weight: 600;
-      padding: 0 5px; border-radius: 999px; background: rgba(242, 237, 228, 0.09); color: var(--muted);
+      padding: 0 5px; border-radius: 999px; background: rgba(242, 237, 228, 0.08); color: var(--muted);
     }
-    .hw-model-chip-sub { font-family: var(--font-mono); font-size: 10px; color: var(--muted); white-space: nowrap; }
     .hw-model-all-btn {
-      display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px;
+      display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 7px;
       border: 1px solid var(--line-strong); background: var(--surface-0); color: var(--muted);
-      font-family: var(--font-display); font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap;
+      font-family: var(--font-display); font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;
     }
     .hw-model-all-btn:hover { color: var(--paper); border-color: var(--muted); }
     .hw-model-all-btn.active { background: var(--paper); color: var(--ink); border-color: var(--paper); }
@@ -4796,9 +4724,8 @@ ac('trackPageview');
     .m-stat-sub { font-family: var(--font-mono); font-size: 10px; color: var(--gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     .scope-badge {
-      display: inline-block; font-family: var(--font-mono); font-size: 10px; font-weight: 600;
-      padding: 1px 6px; border-radius: 5px; margin-top: 2px;
-      background: rgba(255, 194, 74, 0.14); color: var(--amber); border: 1px solid rgba(255, 194, 74, 0.34); white-space: nowrap;
+      display: inline-block; font-family: var(--font-mono); font-size: 10px; font-weight: 500;
+      color: var(--muted); margin-top: 2px; white-space: nowrap;
     }
     .mode-badge {
       display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: middle;
@@ -4825,6 +4752,10 @@ ac('trackPageview');
       display: inline-flex; align-items: center; gap: 3px; font-family: var(--font-mono); font-size: 10px; font-weight: 700;
       padding: 0 6px; border-radius: 5px; color: var(--ember); background: rgba(255, 107, 26, 0.12);
       border: 1px solid rgba(255, 107, 26, 0.4); white-space: nowrap;
+    }
+    .frontier-badge.frontier-inline {
+      display: inline-block; padding: 0; margin-left: 5px; border: 0; background: transparent;
+      color: var(--ember); font-size: 11px; line-height: 1; vertical-align: baseline;
     }
     .quarantine-banner {
       flex: 1 1 100%; margin-top: 8px; padding: 10px 12px; border-radius: 9px;
@@ -5049,24 +4980,20 @@ ac('trackPageview');
     .bm-pill.bm-watch { background: var(--warn-bg); border-color: rgba(255, 194, 74, 0.4); }
     .bm-pill.bm-flag { background: var(--bad-bg); border-color: rgba(239, 106, 80, 0.45); }
 
-    .row-actions { display: inline-flex; gap: 5px; align-items: center; }
-    .card-btn, .act-btn, .get-btn {
-      font-family: var(--font-mono); font-size: 11.5px; font-weight: 600; border-radius: 6px;
-      padding: 4px 8px; cursor: pointer; transition: all 0.14s; white-space: nowrap;
+    .row-actions { display: inline-flex; gap: 8px; align-items: center; }
+    .act-link {
+      font-family: var(--font-mono); font-size: 11.5px; font-weight: 500;
+      color: var(--muted); background: transparent; border: 0; padding: 3px 4px; border-radius: 5px;
+      cursor: pointer; text-decoration: none; white-space: nowrap; transition: color 0.14s, background 0.14s;
     }
-    .card-btn { color: var(--gold); background: rgba(234, 181, 49, 0.10); border: 1px solid rgba(234, 181, 49, 0.32); }
-    .card-btn:hover { background: var(--gold); color: var(--ink); border-color: var(--gold); }
-    .act-btn { color: var(--paper); background: var(--surface-3); border: 1px solid var(--line-strong); }
-    .act-btn:hover { border-color: var(--ember); color: var(--amber); }
-    .get-btn { color: var(--amber); background: rgba(255, 107, 26, 0.12); border: 1px solid rgba(255, 107, 26, 0.38); }
-    .get-btn:hover { background: var(--ember); color: var(--ink); border-color: var(--ember); }
+    .act-link:hover, .act-link:focus-visible { color: var(--amber); background: rgba(255, 107, 26, 0.08); text-decoration: none; outline: none; }
     .repo-pill {
-      display: inline-flex; align-items: center; gap: 3px; font-family: var(--font-mono); font-size: 10.5px; font-weight: 600;
-      padding: 1px 6px; border-radius: 5px; text-decoration: none; white-space: nowrap;
-      color: var(--amber); background: rgba(255, 107, 26, 0.10); border: 1px solid rgba(255, 107, 26, 0.30);
-      transition: all 0.14s;
+      display: inline-flex; align-items: center; gap: 3px; font-family: var(--font-mono); font-size: 11px; font-weight: 500;
+      padding: 3px 4px; border-radius: 5px; text-decoration: none; white-space: nowrap;
+      color: var(--muted); background: transparent; border: 0;
+      transition: color 0.14s, background 0.14s;
     }
-    .repo-pill:hover { background: var(--ember); color: var(--ink); border-color: var(--ember); text-decoration: none; }
+    .repo-pill:hover { color: var(--amber); background: rgba(255, 107, 26, 0.08); text-decoration: none; }
     .drawer-hf-link {
       display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 10px; border-radius: 7px;
       border: 1px solid rgba(255, 107, 26, 0.42); background: rgba(255, 107, 26, 0.12); color: var(--amber);
@@ -5410,7 +5337,7 @@ ac('trackPageview');
     @media (max-width: 1180px) { .nav .nav-ext { display: none; } }
     @media (max-width: 960px) { .nav a:not(.nav-cta) { display: none; } }
     @media (max-width: 900px) {
-      .chooser-grid { grid-template-columns: 1fr; gap: 10px; }
+      .chooser-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
       .chooser-or { width: 100%; height: 26px; flex-direction: row; }
       .chooser-or::before { top: 50%; bottom: auto; left: 8px; right: 8px; width: auto; height: 1px; transform: translateY(-50%); }
       .table-scroll { display: none; }
@@ -5453,50 +5380,45 @@ ac('trackPageview');
     }
     @media (max-width: 720px) {
 
-      .hero { padding: 20px 0 14px; }
-      .kicker { font-size: 11px; padding: 4px 10px; margin-bottom: 10px; }
-      h1 { font-size: clamp(25px, 7.2vw, 34px); margin-bottom: 10px; }
-      .lede { font-size: 14px; line-height: 1.48; }
-      .hero-grid { gap: 16px; }
-      .feat-chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
-      .feat-chip { flex-shrink: 0; }
+      .hero { padding: 12px 0 8px; }
+      h1 { font-size: clamp(22px, 6.4vw, 30px); margin-bottom: 5px; }
+      .lede { font-size: 13px; line-height: 1.42; }
+      .hero-grid { gap: 10px; }
 
-      .chamfer { padding: 12px 12px; --c: 10px; }
-      .kpi-grid { gap: 8px 10px; }
-      .kpi { padding: 4px 4px; }
-      .kpi-label { font-size: 10px; }
-      .kpi-val { font-size: clamp(16px, 4.6vw, 20px); }
-      .kpi-sub { font-size: 11px; white-space: normal; overflow: visible; }
+      .chamfer { padding: 9px 10px; --c: 8px; }
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 8px; }
+      .kpi { padding: 3px 4px; }
+      .kpi-label { font-size: 9.5px; }
+      .kpi-val { font-size: 15px; }
 
       .combo { flex: 1 1 100%; }
       .quick-wrap { flex: 1 1 100%; }
-      .model-section { margin: 2px 0 10px; }
-      .primary-chooser { padding: 10px 11px; gap: 9px; margin: 2px 0 10px; }
-      .chooser-half { padding: 10px 11px; gap: 8px; }
-      .chooser-half-title { font-size: 14px; }
+      .model-section { margin: 2px 0 8px; }
+      .primary-chooser { margin: 0 0 8px; }
+      .chooser-half { padding: 9px 10px; gap: 7px; }
+      .chooser-half-title { font-size: 13px; }
       .chooser-half .model-bar { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
       .hw-preset-line { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
       .hw-tier-tag { min-width: auto; font-size: 9.5px; }
-      .hw-tier-pill { padding: 5px 8px; }
-      .hw-tier-pill-name { font-size: 11.5px; }
-      .hw-tier-pill-cap { font-size: 9px; }
-      .hw-context-box { padding: 10px 11px; gap: 8px; margin-bottom: 10px; }
-      .hw-summary-strip { gap: 8px 12px; }
+      .hw-tier-pill { padding: 5px 8px; font-size: 11.5px; }
+      .hw-context-box { padding: 8px 10px; gap: 6px; margin-bottom: 8px; }
+      .hw-summary-strip { gap: 6px 10px; }
       .hw-model-strip { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-      .hw-model-chip { flex-shrink: 0; padding: 6px 9px; }
+      .hw-model-chip { flex-shrink: 0; padding: 4px 8px; }
       .model-row { gap: 8px; }
-      .combo-kicker, .quick-label { font-size: 10px; margin-bottom: 4px; }
-      .combo-btn { padding: 8px 11px; }
-      .combo-name { font-size: 15.5px; }
-      .combo-sub { font-size: 11.5px; }
-      .model-pill { padding: 5px 10px; font-size: 12.5px; gap: 6px; border-radius: 8px; }
-      .model-more { padding: 5px 10px; font-size: 12px; border-radius: 8px; }
-      .teacher-strip { margin-top: 8px; padding: 9px 11px; font-size: 12px; gap: 8px 12px; }
-      .ms-stats { gap: 6px 14px; }
+      .combo-btn { padding: 7px 10px; }
+      .combo-name { font-size: 14.5px; }
+      .combo-sub { font-size: 11px; }
+      .model-pill { padding: 5px 9px; font-size: 12px; gap: 5px; border-radius: 7px; }
+      .model-more { padding: 5px 9px; font-size: 11.5px; border-radius: 7px; }
+      .teacher-strip { margin: 0 0 8px; padding: 8px 10px; font-size: 12px; gap: 6px 10px; }
+      .ms-line { flex: 1 1 100%; gap: 4px 7px; }
+      .ms-name, .ms-meta-item { white-space: normal; overflow-wrap: anywhere; }
       .controls-shell { padding: 8px 10px; gap: 6px; margin-bottom: 10px; }
       .toolbar { gap: 6px; }
       .toolbar-top { display: flex; align-items: center; gap: 6px; width: 100%; flex-wrap: wrap; }
-      .toolbar-top #view-group { order: 3; flex: 1 1 100%; }
+      .toolbar-top #scope-group { order: 3; flex: 1 1 100%; }
+      .toolbar-top #view-group { order: 4; flex: 1 1 100%; }
       .search-input { flex: 1 1 140px; min-width: 0; height: 36px; padding: 5px 10px; line-height: 1.2; }
       .mobile-filters-btn { padding: 0 10px; font-size: 12.5px; gap: 5px; }
       .controls-shell.filters-open .toolbar-extra { gap: 6px; padding-top: 6px; }
@@ -5629,32 +5551,18 @@ __PRIVATE_BANNER__
 
   <main class="wrap">
     <section class="hero">
-      <div class="kicker"><span class="kicker-dot"></span> QuantMark v1.0 · Exact Full-Vocab KL Quantization Benchmark</div>
       <div class="hero-grid">
         <div>
           <h1>Quantization fidelity, <span class="ember">token-for-token</span> measured.</h1>
-          <p class="lede">
-            Exact FP64 full-vocabulary KL divergence against unmodified native-precision teachers (BF16 or native FP8
-            where released as FP8) across 10 domains (6 core + 4 held-out canary), 32K long-context, and deterministic
-            procedural splits. <span class="mouse-only">Click</span><span class="touch-only">Tap</span> any quant to inspect all 10 domains, compare side-by-side, or download its QuantMark PNG card.
-          </p>
-          <nav class="feat-chips" aria-label="What every quant is scored on">
-            <a class="feat-chip" href="#m-domains">10 domains · 4 held-out</a>
-            <a class="feat-chip" href="#m-frontier">Pareto frontier</a>
-            <a class="feat-chip" href="#m-tail">CVaR-5% tail risk</a>
-            <a class="feat-chip" href="#m-long">32K long-context</a>
-            <a class="feat-chip" href="#m-benchmax">Benchmax overfit check</a>
-            <a class="feat-chip" href="#m-proc">Layer-2 procedural</a>
-            <a class="feat-chip" href="#m-compare">Paired bootstrap compare</a>
-          </nav>
+          <p class="lede">Exact FP64 full-vocabulary KL divergence against native-precision teachers across 10 domains, 32K context, and procedural splits.</p>
         </div>
         <div class="aperture">
           <div class="chamfer">
             <div class="kpi-grid" id="kpi-grid">
-              <div class="kpi"><div class="kpi-label">Pareto Frontier</div><div class="kpi-val">...</div><div class="kpi-sub">Loading data</div></div>
-              <div class="kpi"><div class="kpi-label">Benchmax Integrity</div><div class="kpi-val">...</div><div class="kpi-sub">Loading data</div></div>
-              <div class="kpi"><div class="kpi-label">Quants Ranked</div><div class="kpi-val">...</div><div class="kpi-sub">Across open models</div></div>
-              <div class="kpi"><div class="kpi-label">Tokens Scored</div><div class="kpi-val">...</div><div class="kpi-sub">10 domains · 32K + Proc</div></div>
+              <div class="kpi"><div class="kpi-label">Frontier</div><div class="kpi-val">...</div></div>
+              <div class="kpi"><div class="kpi-label">Quants</div><div class="kpi-val">...</div></div>
+              <div class="kpi"><div class="kpi-label">Tokens</div><div class="kpi-val">...</div></div>
+              <div class="kpi"><div class="kpi-label">Benchmax</div><div class="kpi-val">...</div></div>
             </div>
           </div>
         </div>
@@ -5666,29 +5574,15 @@ __PRIVATE_BANNER__
 
       <!-- 1. Split-in-Half Primary Chooser: Choose a Model OR Choose Your Hardware -->
       <div class="primary-chooser" id="primary-chooser" role="region" aria-label="Choose a model or choose your hardware">
-        <div class="chooser-prompt-bar">
-          <div class="chooser-prompt-text">
-            <span class="chooser-prompt-dot" aria-hidden="true"></span>
-            <span><strong>Start here:</strong> choose a model <strong>OR</strong> choose your hardware to filter the leaderboard. More advanced filters sit behind the Filters button below.</span>
-          </div>
-          <span class="chooser-active-pill" id="chooser-active-pill" aria-live="polite">Active: By Model</span>
-        </div>
         <div class="chooser-grid">
           <!-- Left Half: Choose a Model -->
           <div class="chooser-half is-active" id="chooser-model" data-chooser="model" aria-label="Choose a Model">
-            <div class="chooser-half-head">
-              <div class="chooser-half-title-grp">
-                <h3 class="chooser-half-title">Choose a Model</h3>
-                <p class="chooser-half-sub">Compare every quant and frontier for one base model.</p>
-              </div>
-              <button class="chooser-mode-btn active" type="button" id="mode-btn-model" data-browse-mode="model" aria-pressed="true">By Model</button>
-            </div>
+            <h3 class="chooser-half-title">Choose a Model</h3>
             <div class="combo" id="model-combo">
-              <span class="combo-kicker" id="model-combo-label">Base model</span>
-              <button type="button" class="combo-btn" id="model-combo-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="model-pop" aria-labelledby="model-combo-label model-combo-name">
+              <button type="button" class="combo-btn" id="model-combo-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="model-pop" aria-label="Choose a base model">
                 <span class="combo-main">
                   <span class="combo-name" id="model-combo-name">Loading models...</span>
-                  <span class="combo-sub" id="model-combo-sub">Search all benchmarked and queued models</span>
+                  <span class="combo-sub" id="model-combo-sub">Search all models</span>
                 </span>
                 <span class="combo-caret" aria-hidden="true">&#9662;</span>
               </button>
@@ -5706,8 +5600,7 @@ __PRIVATE_BANNER__
               </div>
             </div>
             <div class="quick-wrap">
-              <span class="quick-label" id="quick-label">Quick switch · most-benchmarked</span>
-              <div class="model-bar" id="model-picker" role="group" aria-labelledby="quick-label"></div>
+              <div class="model-bar" id="model-picker" role="group" aria-label="Quick switch models"></div>
             </div>
           </div>
 
@@ -5716,15 +5609,8 @@ __PRIVATE_BANNER__
 
           <!-- Right Half: Choose Your Hardware -->
           <div class="chooser-half" id="chooser-hardware" data-chooser="hardware" aria-label="Choose Your Hardware">
-            <div class="chooser-half-head">
-              <div class="chooser-half-title-grp">
-                <h3 class="chooser-half-title">Choose Your Hardware</h3>
-                <p class="chooser-half-sub">See ALL models that fit your GPU or Spark rig together.</p>
-              </div>
-              <button class="chooser-mode-btn" type="button" id="mode-btn-hardware" data-browse-mode="hardware" aria-pressed="false">By Hardware</button>
-            </div>
+            <h3 class="chooser-half-title">Choose Your Hardware</h3>
             <div class="hw-preset-groups" id="hw-browse-presets" role="group" aria-label="Hardware tier presets"></div>
-            <div class="hw-headroom-note">Caps reserve ~10-13% for KV cache &amp; activations. Need custom GB or System RAM offload limits? Open Filters below.</div>
           </div>
         </div>
       </div>
@@ -5734,19 +5620,19 @@ __PRIVATE_BANNER__
       <div class="hw-context-box" id="hw-context-box" aria-label="Hardware Fit Summary" hidden>
         <div class="hw-summary-strip" id="hw-summary-strip" aria-live="polite"></div>
         <div class="hw-model-strip-wrap" id="hw-model-strip-wrap" hidden>
-          <div class="hw-model-strip-head">
-            <span id="hw-model-strip-label">Models that fit (all shown together · click any to filter)</span>
-            <span id="hw-model-strip-note"></span>
-          </div>
           <div class="hw-model-strip" id="hw-model-strip" role="group" aria-label="Filter fitting models"></div>
         </div>
       </div>
 
-      <!-- 2. Compact Search & View Bar + Collapsible Advanced Filters Drawer -->
-      <div class="controls-shell" id="controls-shell" aria-label="Search and advanced filter controls">
+      <!-- 2. Single-Row Search, Sweet Spot, View & Collapsible Filters Drawer -->
+      <div class="controls-shell" id="controls-shell" aria-label="Search and filter controls">
         <div class="toolbar" aria-label="Filters">
           <div class="toolbar-top">
             <input class="search-input" id="search-input" type="search" placeholder="Search quants, models, providers, repos..." autocomplete="off" aria-label="Search quants">
+            <div class="seg-group" id="scope-group" role="group" aria-label="Quant scope" data-tip="sweet_spot">
+              <button class="seg-btn active" type="button" data-scope="sweet" id="scope-sweet-btn" aria-pressed="true">Sweet Spot</button>
+              <button class="seg-btn" type="button" data-scope="all" id="scope-all-btn" aria-pressed="false">All</button>
+            </div>
             <div class="seg-group" id="view-group" role="group" aria-label="View mode">
               <button class="seg-btn active" type="button" data-view="split" aria-pressed="true">Chart + Table</button>
               <button class="seg-btn" type="button" data-view="table" aria-pressed="false">Table</button>
@@ -5758,7 +5644,7 @@ __PRIVATE_BANNER__
               <span class="mf-badge" id="mobile-filters-badge" hidden>0</span>
               <span class="mf-caret" aria-hidden="true">&#9662;</span>
             </button>
-            <button class="mf-reset" id="mobile-filters-reset" type="button" hidden>Reset filters</button>
+            <button class="mf-reset" id="mobile-filters-reset" type="button" hidden>Reset</button>
           </div>
           <div class="toolbar-extra" id="mobile-filters-extra">
             <span class="adv-filters-label">Advanced Filters</span>
@@ -5814,24 +5700,11 @@ __PRIVATE_BANNER__
         </div>
       </div>
 
-      <!-- 2b. Sweet Spot vs All Scope Toggle (syncs Pareto chart + visible table) -->
-      <div class="scope-bar" id="scope-bar" role="region" aria-label="Leaderboard scope">
-        <div class="scope-bar-l">
-          <div class="seg-group" id="scope-group" role="group" aria-label="Quant scope">
-            <button class="seg-btn active" type="button" data-scope="sweet" id="scope-sweet-btn" aria-pressed="true">Sweet Spot</button>
-            <button class="seg-btn" type="button" data-scope="all" id="scope-all-btn" aria-pressed="false">All</button>
-          </div>
-          <span class="scope-rule" id="scope-rule" data-tip="sweet_spot" tabindex="0"></span>
-        </div>
-        <span class="scope-bar-r" id="scope-note"></span>
-      </div>
-
       <!-- 3. Pareto Frontier (shown by default; Chart / Table / Chart + Table views) -->
       <section class="pareto-card open" id="pareto-panel" aria-labelledby="pareto-title">
         <div class="pareto-head">
           <div class="pareto-head-l">
             <h3 class="pareto-title" id="pareto-title">Pareto Frontier · Size vs Quality</h3>
-            <p class="pareto-sub" id="pareto-sub">Frontier quants: no other quant of this model is both smaller and closer to the teacher. <span class="mouse-only">Hover a dot for 0.25s to preview its numbers; click it to open the full teardown.</span><span class="touch-only">Tap a dot to open the full teardown.</span></p>
           </div>
           <div class="pareto-controls">
             <div class="pareto-pin-bar" id="pareto-pin-bar" hidden>
@@ -5863,14 +5736,6 @@ __PRIVATE_BANNER__
 
       <!-- 4. Desktop Table + Mobile Score Cards -->
       <section class="table-shell" id="table-shell" aria-label="Quantization leaderboard">
-        <div class="tier-key" aria-label="Fidelity tier legend">
-          <span class="tier-key-title" data-tip="tier">Fidelity Tiers</span>
-          <span class="tier-key-item" data-tip="tier_s"><span class="tier-key-dot" style="background:#6EE7A0"></span><strong style="color:#6EE7A0">S</strong> Near-Lossless &ge;97%</span>
-          <span class="tier-key-item" data-tip="tier_a"><span class="tier-key-dot" style="background:#FFC24A"></span><strong style="color:#FFC24A">A</strong> High 95-97%</span>
-          <span class="tier-key-item" data-tip="tier_b"><span class="tier-key-dot" style="background:#FF8542"></span><strong style="color:#FF8542">B</strong> Balanced 92-95%</span>
-          <span class="tier-key-item" data-tip="tier_c"><span class="tier-key-dot" style="background:#8FB3C9"></span><strong style="color:#8FB3C9">C</strong> Compact 88-92%</span>
-          <span class="tier-key-item" data-tip="tier_d"><span class="tier-key-dot" style="background:#F87171"></span><strong style="color:#F87171">D</strong> Extreme &lt;88%</span>
-        </div>
         <div class="table-scroll">
           <table id="lb-table">
             <caption class="sr-only">Quants for the selected base model. Activate a row to open its 10-domain breakdown, reliability diagnostics, side-by-side compare, and PNG card.</caption>
@@ -6566,41 +6431,22 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       return { sweet, all: arms.length };
     }
     function renderScopeBar() {
-      const bar = document.getElementById("scope-bar");
+      const grp = document.getElementById("scope-group");
       const sweetBtn = document.getElementById("scope-sweet-btn");
       const allBtn = document.getElementById("scope-all-btn");
-      const ruleEl = document.getElementById("scope-rule");
-      const noteEl = document.getElementById("scope-note");
-      if (!bar || !sweetBtn || !allBtn) return;
+      if (!grp || !sweetBtn || !allBtn) return;
       const { sweet, all } = modelScopeCounts();
-      bar.hidden = all === 0;
+      grp.hidden = all === 0;
       sweetBtn.textContent = `Sweet Spot (${sweet})`;
       allBtn.textContent = `All (${all})`;
       sweetBtn.disabled = sweet === 0;
       setSegActive("#scope-group [data-scope]", "scope", state.scopeMode);
-      if (isHardwareMode()) {
-        const rig = rigSpec();
-        const rigTxt = rig ? rig.label : "selected hardware";
-        if (ruleEl) {
-          ruleEl.innerHTML = state.scopeMode === "sweet"
-            ? `<strong>Sweet Spot:</strong> practical quants (>= 80% fidelity, meaningfully compressed) that fit ${esc(rigTxt)}`
-            : `<strong>Showing all ${all} fitting quants</strong> on ${esc(rigTxt)} (including Q6/Q8/FP8 and extreme low-bit)`;
-        }
-      } else {
-        const meta = currentModelMeta();
-        const spec = modelSweetSpotSpec(meta);
-        if (ruleEl) {
-          ruleEl.innerHTML = state.scopeMode === "sweet"
-            ? `<strong>Sweet Spot:</strong> ${esc(spec.rule_text || "")}`
-            : `<strong>Showing all ${all} quants</strong> · Sweet Spot bounds: ${esc(spec.rule_text || "")}`;
-        }
-      }
-      if (noteEl) {
-        const hiddenN = Math.max(0, all - sweet);
-        noteEl.textContent = state.scopeMode === "sweet" && hiddenN > 0
-          ? `${hiddenN} outside Sweet Spot`
-          : "";
-      }
+      const hiddenN = Math.max(0, all - sweet);
+      const tipExtra = isHardwareMode()
+        ? `Practical quants (>= 80% fidelity, meaningfully compressed) fitting selected hardware.${hiddenN > 0 ? ` ${hiddenN} outside Sweet Spot.` : ""}`
+        : `${modelSweetSpotSpec(currentModelMeta()).rule_text || ""}${hiddenN > 0 ? ` (${hiddenN} outside Sweet Spot)` : ""}`;
+      grp.setAttribute("data-tip-extra", tipExtra);
+      grp.title = tipExtra;
     }
     function setScopeMode(mode) {
       const next = mode === "all" ? "all" : "sweet";
@@ -7043,16 +6889,20 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       const range = fids.length ? ` (${Math.min(...fids).toFixed(1)}-${Math.max(...fids).toFixed(1)}% fidelity)` : "";
       return `${cur.display_name} on QuantMark: ${arms.length} quants scored token-for-token against ${cur.teacher_precision} teacher${range}.`;
     }
-    function tierHtml(a) {
-      return a.trust_tier === "verified"
-        ? `<span class="badge-tier tier-verified" data-tip="trust_verified">Verified</span>`
-        : `<span class="badge-tier tier-community" data-tip="trust_community">Community</span>`;
+    function tierHtml(a, showVerified = false) {
+      if (a.trust_tier === "verified") {
+        return showVerified ? `<span class="badge-tier tier-verified" data-tip="trust_verified">Verified</span>` : "";
+      }
+      return `<span class="badge-tier tier-community" data-tip="trust_community">Community</span>`;
     }
-    function frontierBadgeHtml(a) {
+    function frontierBadgeHtml(a, fullPill = false) {
       const s = primarySlice(a);
       if (!isParetoActive(a, s)) return "";
       const scopeTxt = `${state.sizeMode === "total" ? "Total GiB / Total BPW" : "GPU VRAM / GPU BPW"} Pareto frontier (${qualityModeLbl()})`;
-      return `<span class="frontier-badge" data-tip="pareto" data-tip-extra="${esc(scopeTxt)}" data-pareto-scope="${esc(state.sizeMode)}" data-pareto-qmode="${esc(state.qualityMode)}">&#9670; Frontier</span>`;
+      if (fullPill) {
+        return `<span class="frontier-badge" data-tip="pareto" data-tip-extra="${esc(scopeTxt)}" data-pareto-scope="${esc(state.sizeMode)}" data-pareto-qmode="${esc(state.qualityMode)}">&#9670; Frontier</span>`;
+      }
+      return `<span class="frontier-badge frontier-inline" data-tip="pareto" data-tip-extra="${esc(scopeTxt)}" data-pareto-scope="${esc(state.sizeMode)}" data-pareto-qmode="${esc(state.qualityMode)}" title="${esc(scopeTxt)}" aria-label="Pareto frontier">&#9670;</span>`;
     }
     function pinBadgeHtml(arm) {
       return arm.is_pinned === false
@@ -7423,28 +7273,23 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       if (!RAW || !grid) return;
       const b = benchStats();
       const checked = b.bmOk + b.bmWatch + b.bmAlarm;
-      const frontierScopeLbl = state.sizeMode === "total" ? "Total GiB/BPW" : "GPU VRAM/BPW";
       grid.innerHTML = `
         <a class="kpi kpi-link" href="#pareto-panel" data-goto="frontier" data-tip="pareto">
-          <div class="kpi-label">Pareto Frontier</div>
+          <div class="kpi-label">Frontier</div>
           <div class="kpi-val">${b.frontier} <span class="accent">quants</span></div>
-          <div class="kpi-sub">${frontierScopeLbl} · ${qualityModeLbl()} picks across ${b.frontierModels.size} models</div>
-        </a>
-        <a class="kpi kpi-link" href="#m-benchmax" data-tip="benchmax">
-          <div class="kpi-label">Benchmax Integrity</div>
-          <div class="kpi-val">${b.bmOk}<span class="kpi-of">/${checked}</span> <span class="accent">OK</span></div>
-          <div class="kpi-sub">${b.bmWatch} watch · ${b.bmAlarm} alarm${b.bmNa ? ` · ${b.bmNa} unchecked` : ""} · private vault</div>
         </a>
         <div class="kpi">
-          <div class="kpi-label">Quants Ranked</div>
+          <div class="kpi-label">${b.active} Models</div>
           <div class="kpi-val">${b.arms} <span class="accent">quants</span></div>
-          <div class="kpi-sub">${b.active} models · ${b.providers} providers${b.queued ? ` · ${b.queued} queued` : ""}</div>
         </div>
         <div class="kpi" data-tip="macro_kl">
-          <div class="kpi-label">Tokens Scored</div>
-          <div class="kpi-val">${fmtTokensCompact(b.tok)} <span class="accent">tok</span></div>
-          <div class="kpi-sub">exact FP64 KL${b.procTok ? ` · +${fmtTokensCompact(b.procTok)} L2 procedural` : ""}</div>
-        </div>`;
+          <div class="kpi-label">Tokens</div>
+          <div class="kpi-val">${fmtTokensCompact(b.tok)}</div>
+        </div>
+        <a class="kpi kpi-link" href="#m-benchmax" data-tip="benchmax">
+          <div class="kpi-label">Benchmax</div>
+          <div class="kpi-val">${b.bmOk}<span class="kpi-of">/${checked}</span> <span class="accent">OK</span></div>
+        </a>`;
     }
     function renderFeatureStats() {
       if (!RAW) return;
@@ -7549,28 +7394,14 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       const hwOn = isHardwareMode();
       const mHalf = document.getElementById("chooser-model");
       const hHalf = document.getElementById("chooser-hardware");
-      const mBtn = document.getElementById("mode-btn-model");
-      const hBtn = document.getElementById("mode-btn-hardware");
-      const pill = document.getElementById("chooser-active-pill");
       const tEl = document.getElementById("teacher-explainer");
       const hwBox = document.getElementById("hw-context-box");
       const hwPresetBar = document.getElementById("hw-preset-bar");
       if (mHalf) mHalf.classList.toggle("is-active", !hwOn);
       if (hHalf) hHalf.classList.toggle("is-active", hwOn);
-      if (mBtn) { mBtn.classList.toggle("active", !hwOn); mBtn.setAttribute("aria-pressed", String(!hwOn)); }
-      if (hBtn) { hBtn.classList.toggle("active", hwOn); hBtn.setAttribute("aria-pressed", String(hwOn)); }
       if (tEl) tEl.hidden = hwOn;
       if (hwBox) hwBox.hidden = !hwOn;
       if (hwPresetBar) hwPresetBar.hidden = hwOn;
-      if (pill) {
-        if (hwOn) {
-          const rig = rigSpec();
-          pill.textContent = `Active: By Hardware · ${rig ? rig.label : "32 GB GPU"}`;
-        } else {
-          const cur = currentModelMeta();
-          pill.textContent = `Active: By Model · ${cur ? cur.display_name : "Select a model"}`;
-        }
-      }
       renderHwBrowsePresets();
       if (hwOn) renderHwContext();
     }
@@ -7581,32 +7412,30 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       const activeId = (hwOn && state.customVram === null) ? state.hwBrowsePreset : null;
       const pillHtml = p => {
         const on = p.id === activeId;
-        const capTxt = p.kind === "unified" ? `<=${p.maxGib} GiB` : `<=${p.maxGib} GiB`;
-        return `<button class="hw-tier-pill${on ? " active" : ""}" type="button" data-hw-tier="${esc(p.id)}" data-hw-slug="${esc(p.slug)}" title="${esc(p.tip)}" aria-pressed="${on}">
-          <span class="hw-tier-pill-name">${esc(p.shortLabel)}</span>
-          <span class="hw-tier-pill-cap">${esc(capTxt)}</span>
-        </button>`;
+        return `<button class="hw-tier-pill${on ? " active" : ""}" type="button" data-hw-tier="${esc(p.id)}" data-hw-slug="${esc(p.slug)}" title="${esc(p.tip)}" aria-pressed="${on}">${esc(p.shortLabel)}</button>`;
       };
       const gpuPresets = HW_PRESETS.filter(p => p.kind === "gpu");
       const uniPresets = HW_PRESETS.filter(p => p.kind === "unified");
       box.innerHTML = `
         <div class="hw-preset-line">
-          <span class="hw-tier-tag">GPU VRAM</span>
+          <span class="hw-tier-tag">GPU</span>
           ${gpuPresets.map(pillHtml).join("")}
         </div>
         <div class="hw-preset-line">
-          <span class="hw-tier-tag">Spark / Uni</span>
+          <span class="hw-tier-tag">Spark</span>
           ${uniPresets.map(pillHtml).join("")}
         </div>`;
       box.querySelectorAll("[data-hw-tier]").forEach(btn => {
-        btn.addEventListener("click", () => selectHardwarePreset(btn.dataset.hwTier));
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          selectHardwarePreset(btn.dataset.hwTier);
+        });
       });
     }
     function renderHwContext() {
       const sumEl = document.getElementById("hw-summary-strip");
       const stripWrap = document.getElementById("hw-model-strip-wrap");
       const stripEl = document.getElementById("hw-model-strip");
-      const noteEl = document.getElementById("hw-model-strip-note");
       if (!sumEl || !RAW) return;
       const rig = rigSpec();
       if (!rig) { sumEl.innerHTML = ""; if (stripWrap) stripWrap.hidden = true; return; }
@@ -7625,38 +7454,28 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         if (!byModelScoped.has(a.family_key)) byModelScoped.set(a.family_key, []);
         byModelScoped.get(a.family_key).push(a);
       });
-      const fits = scopedFit.map(a => rigFit(a, rig));
-      const nV = fits.filter(f => f === "vram").length;
-      const nO = fits.filter(f => f === "off").length;
-      const nU = fits.filter(f => f === "uni").length;
       const fids = scopedFit.map(a => primarySlice(a)).filter(Boolean).map(s => Number(s.fidelity_pct)).filter(Number.isFinite);
-      const bestFid = fids.length ? `${Math.max(...fids).toFixed(2)}%` : "-";
+      const bestFid = fids.length ? `${Math.max(...fids).toFixed(1)}%` : "-";
       const ruleTxt = rig.unified
-        ? `<= ${rig.cap} GiB total weights · reserves ${rig.kvGib} GiB KV headroom`
-        : `<= ${rig.cap} GiB GPU VRAM weights · reserves ${rig.kvGib} GiB KV headroom${rig.ram !== null ? ` · <= ${rig.ram} GiB RAM offload` : ""}`;
+        ? `<= ${rig.cap} GiB weights (reserves ${rig.kvGib} GiB KV headroom)`
+        : `<= ${rig.cap} GiB VRAM (reserves ${rig.kvGib} GiB KV headroom${rig.ram !== null ? `, <= ${rig.ram} GiB RAM` : ""})`;
       const hwShareHref = xIntentUrl(
         `QuantMark on ${rig.label}: ${scopedFit.length} quants across ${byModelScoped.size} models fit (${ruleTxt}).`,
         `${shareBaseUrl()}#hardware=${encodeURIComponent(rig.slug || "32gb")}`
       );
       sumEl.innerHTML = `
-        <div class="ms-id">
-          <div class="ms-head-row">
-            <div class="ms-name">${esc(rig.label)}<span class="ms-arch">${rig.unified ? "Unified shared memory pool" : "Dedicated GPU VRAM"}</span></div>
-            <a class="x-share x-quiet" href="${esc(hwShareHref)}" target="_blank" rel="noopener noreferrer" title="Share ${esc(rig.label)} fit list on X" aria-label="Share ${esc(rig.label)} fit list on X">${xBtnInner("Share")}</a>
-          </div>
-          <div class="ms-chips">
-            <span class="hw-rule-chip">${esc(ruleTxt)}</span>
-            ${(!rig.unified && nO > 0 && rig.ram === null) ? `<span class="mode-badge" title="Some fitting quants offload PLE or Engram tables to host System RAM. Open Filters to set a System RAM limit.">Includes ${nO} VRAM + RAM offload quant${nO === 1 ? "" : "s"}</span>` : ""}
-          </div>
+        <div class="ms-line">
+          <span class="ms-name">${esc(rig.label)}</span>
+          <span class="ms-sep">&middot;</span>
+          <span class="ms-meta-item ms-cap">${esc(ruleTxt)}</span>
+          <span class="ms-sep">&middot;</span>
+          <span class="ms-meta-item"><strong data-hw-models-fit="${byModelScoped.size}">${byModelScoped.size}/${activeModelsTotal}</strong> models</span>
+          <span class="ms-sep">&middot;</span>
+          <span class="ms-meta-item"><strong data-hw-quants-fit="${scopedFit.length}">${scopedFit.length}</strong> quants</span>
+          <span class="ms-sep">&middot;</span>
+          <span class="ms-meta-item">Best <strong>${esc(bestFid)}</strong></span>
         </div>
-        <dl class="ms-stats">
-          <div><dt>Models that fit</dt><dd data-hw-models-fit="${byModelScoped.size}">${byModelScoped.size} / ${activeModelsTotal}</dd></div>
-          <div><dt>Quants shown</dt><dd data-hw-quants-fit="${scopedFit.length}">${scopedFit.length}${allFit.length > scopedFit.length ? ` (${allFit.length} all)` : ""}</dd></div>
-          ${rig.unified
-            ? `<div><dt>Unified fits</dt><dd>${nU}</dd></div>`
-            : `<div><dt>Pure VRAM</dt><dd>${nV}</dd></div><div><dt>VRAM + RAM</dt><dd>${nO}</dd></div>`}
-          <div><dt>Best fidelity</dt><dd>${esc(bestFid)}</dd></div>
-        </dl>`;
+        <a class="x-share x-quiet" href="${esc(hwShareHref)}" target="_blank" rel="noopener noreferrer" title="Share ${esc(rig.label)} fit list on X" aria-label="Share ${esc(rig.label)} fit list on X">${xBtnInner("Share")}</a>`;
 
       if (!stripWrap || !stripEl) return;
       const fittingFamilies = Array.from(byModelAll.keys())
@@ -7664,34 +7483,19 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
           const meta = modelMetaByKey(k);
           const list = byModelScoped.get(k) || [];
           const allList = byModelAll.get(k) || [];
-          const best = [...(list.length ? list : allList)].sort(compareRank)[0] || null;
-          return { key: k, meta, count: list.length, allCount: allList.length, best };
+          return { key: k, meta, count: list.length, allCount: allList.length };
         })
         .sort((a, b) => (b.count - a.count) || (b.allCount - a.allCount));
       stripWrap.hidden = fittingFamilies.length === 0;
       const hasSel = state.hwModelsSelected.size > 0;
-      if (noteEl) {
-        noteEl.textContent = hasSel
-          ? `Filtering ${state.hwModelsSelected.size} of ${fittingFamilies.length} fitting model${fittingFamilies.length === 1 ? "" : "s"}`
-          : `Showing all ${fittingFamilies.length} fitting model${fittingFamilies.length === 1 ? "" : "s"} together`;
-      }
-      const allBtn = `<button class="hw-model-all-btn${!hasSel ? " active" : ""}" type="button" data-hw-fam="" aria-pressed="${!hasSel}">All fitting (${fittingFamilies.length})</button>`;
+      const allBtn = `<button class="hw-model-all-btn${!hasSel ? " active" : ""}" type="button" data-hw-fam="" aria-pressed="${!hasSel}">All (${fittingFamilies.length})</button>`;
       stripEl.innerHTML = allBtn + fittingFamilies.map(f => {
         const col = modelColor(f.key);
         const name = (f.meta && (f.meta.short_name || f.meta.display_name)) || f.key;
         const on = hasSel && state.hwModelsSelected.has(f.key);
         const dim = hasSel && !on;
-        let bestTxt = "none in Sweet Spot";
-        if (f.best) {
-          const bs = primarySlice(f.best);
-          const bm = memOf(f.best);
-          const bSz = rig.unified ? bm.total : bm.vram;
-          const bFid = bs && isNum(bs.fidelity_pct) ? `${Number(bs.fidelity_pct).toFixed(1)}%` : "-";
-          bestTxt = `best ${bFid} · ${bSz !== null ? bSz.toFixed(1) + " GiB" : "-"}`;
-        }
         return `<button class="hw-model-chip${on ? " active" : ""}${dim ? " dimmed" : ""}" type="button" data-hw-fam="${esc(f.key)}" style="--mf-col:${col}" aria-pressed="${on}" title="${esc(`${(f.meta && f.meta.display_name) || f.key}: ${f.count} quant(s) in current scope (${f.allCount} total fit)`)}">
           <span class="hw-model-chip-top"><span class="model-fam-dot"></span>${esc(name)}<span class="hw-model-chip-cnt">${f.count}</span></span>
-          <span class="hw-model-chip-sub">${esc(bestTxt)}</span>
         </button>`;
       }).join("");
       stripEl.querySelectorAll("[data-hw-fam]").forEach(btn => {
@@ -7711,13 +7515,13 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
           <span class="model-count">${m.arms_count > 0 ? m.arms_count : "Queued"}</span>
         </button>`).join("")
         + (hidden > 0 ? `<button class="model-more" type="button" id="model-more-btn">+${hidden} more</button>` : "");
-      el.querySelectorAll(".model-pill").forEach(btn => btn.addEventListener("click", () => selectModel(btn.dataset.model)));
+      el.querySelectorAll(".model-pill").forEach(btn => btn.addEventListener("click", (e) => { e.stopPropagation(); selectModel(btn.dataset.model); }));
       const more = document.getElementById("model-more-btn");
-      if (more) more.addEventListener("click", () => openCombo());
+      if (more) more.addEventListener("click", (e) => { e.stopPropagation(); openCombo(); });
 
       document.getElementById("model-combo-name").textContent = cur ? cur.display_name : "Select a model";
       document.getElementById("model-combo-sub").textContent = cur
-        ? `${cur.arms_count > 0 ? cur.arms_count + " quants" : "Queued"} · ${active.length} benchmarked${queued.length ? ` · ${queued.length} queued` : ""} · ${IS_TOUCH ? "tap to switch" : "click to search"}`
+        ? `${cur.arms_count > 0 ? cur.arms_count + " quants" : "Queued"} · ${IS_TOUCH ? "tap to switch" : "click to search"}`
         : "Search all models";
       renderModelSummary(cur);
     }
@@ -7728,23 +7532,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       const pool = arms.filter(a => primarySlice(a) && a.is_primary_ranked !== false && rankGroup(a) <= 1);
       const rp = pool.length ? pool : arms.filter(a => primarySlice(a));
       const fids = rp.map(a => primarySlice(a).fidelity_pct).filter(isNum).map(Number);
-      const sizes = rp.map(a => sizeVal(a)).filter(isNum).map(Number);
-      const offArms = arms.filter(a => memOf(a).ram > 0);
-      const offNotes = Array.from(new Set(offArms.map(a => offloadShort(memOf(a).note))));
-      const offRams = offArms.map(a => memOf(a).ram);
-      const offChip = offArms.length
-        ? `<span class="mode-badge" title="${esc(`${offArms.length} of ${arms.length} quants keep ${offNotes.join(" / ")} tables in System RAM (${Math.min(...offRams).toFixed(1)}-${Math.max(...offRams).toFixed(1)} GiB)`)}">System RAM offload: ${esc(offNotes.join(" / "))}</span>`
-        : "";
       const frontier = arms.filter(a => isParetoActive(a, primarySlice(a), true)).length;
-      const provs = new Set(arms.map(a => a.provider)).size;
-      const covChip = cur.coverage_note
-        ? `<span class="mode-badge" title="${esc(cur.coverage_note)}">Coverage: ${cur.fast_core_rows && cur.fast_core_expected_rows ? `${cur.fast_core_rows}/${cur.fast_core_expected_rows} fast_core rows` : "partial pack"}</span>`
-        : "";
-      const hasDequant = arms.some(a => String(a.eval_backend || "") === "dequant_ref_only");
-      const dequantChip = hasDequant
-        ? `<span class="mode-badge" data-tip="eval_backend_dequant" tabindex="0">Eval: dequant_ref_only (weight quant isolated)</span>`
-        : "";
-      const tok = cur.full_scored_tokens ? `${fmtTokensCompact(cur.full_scored_tokens)} full` : (cur.fast_scored_tokens ? `${fmtTokensCompact(cur.fast_scored_tokens)} fast` : "-");
       const qList = Array.isArray(cur.quarantined_arms) ? cur.quarantined_arms : [];
       const quarantineBannerHtml = qList.length ? `
         <div class="quarantine-banner" role="status" data-quarantine-count="${qList.length}">
@@ -7761,31 +7549,19 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
             }).join("")}
           </ul>
         </div>` : "";
-      const statsHtml = arms.length ? `
-        <dl class="ms-stats">
-          <div><dt>Quants</dt><dd>${arms.length}</dd></div>
-          <div><dt>Providers</dt><dd>${provs}</dd></div>
-          <div><dt>${state.sizeMode === "total" ? "Frontier (Total)" : "Frontier (VRAM)"}</dt><dd data-ms-frontier="${frontier}">${frontier}</dd></div>
-          <div><dt>Fidelity range</dt><dd>${fids.length ? `${Math.min(...fids).toFixed(1)}-${Math.max(...fids).toFixed(1)}%` : "-"}</dd></div>
-          <div><dt>${state.sizeMode === "total" ? "Total range" : "VRAM range"}</dt><dd>${sizes.length ? `${Math.min(...sizes).toFixed(1)}-${Math.max(...sizes).toFixed(1)} GiB` : "-"}</dd></div>
-          <div><dt>Tokens / quant</dt><dd title="${esc(cur.fast_scored_tokens ? "fast_core prefix: " + Number(cur.fast_scored_tokens).toLocaleString() + " tok" : "")}">${esc(tok)}</dd></div>
-        </dl>`
-        : `<span class="teacher-hint">Evaluations for this model are queued and will appear automatically as they complete.</span>`;
       const famShareHref = xIntentUrl(familyShareText(cur, arms, fids), `${shareBaseUrl()}#model=${encodeURIComponent(cur.key)}`);
+      const teacherTitle = `${cur.teacher_repo} (${cur.teacher_precision})${cur.explainer ? " - " + cur.explainer : ""}`;
       tEl.innerHTML = `
-        <div class="ms-id">
-          <div class="ms-head-row">
-            <div class="ms-name">${esc(cur.display_name)}${cur.arch_summary ? `<span class="ms-arch">${esc(cur.arch_summary)}</span>` : ""}</div>
-            ${arms.length ? `<a class="x-share x-quiet" href="${esc(famShareHref)}" target="_blank" rel="noopener noreferrer" title="Share ${esc(cur.display_name)} leaderboard on X" aria-label="Share ${esc(cur.display_name)} leaderboard on X">${xBtnInner("Share")}</a>` : ""}
-          </div>
-          <div class="ms-chips">
-            <span class="teacher-chip" title="${esc(cur.explainer || "")}">Teacher: ${esc(cur.teacher_repo)} (${esc(cur.teacher_precision)})</span>
-            ${dequantChip}
-            ${covChip}
-            ${offChip}
-          </div>
+        <div class="ms-line">
+          <span class="ms-name">${esc(cur.display_name)}</span>
+          ${cur.arch_summary ? `<span class="ms-sep">&middot;</span><span class="ms-meta-item">${esc(cur.arch_summary)}</span>` : ""}
+          <span class="ms-sep">&middot;</span>
+          <span class="ms-meta-item" title="${esc(teacherTitle)}">Teacher: <strong>${esc(cur.teacher_precision)}</strong></span>
+          ${arms.length
+            ? `<span class="ms-sep">&middot;</span><span class="ms-meta-item"><strong>${arms.length}</strong> quants</span><span class="ms-sep">&middot;</span><span class="ms-meta-item"><strong data-ms-frontier="${frontier}">${frontier}</strong> frontier</span>`
+            : `<span class="ms-sep">&middot;</span><span class="teacher-hint">Queued</span>`}
         </div>
-        ${statsHtml}
+        ${arms.length ? `<a class="x-share x-quiet" href="${esc(famShareHref)}" target="_blank" rel="noopener noreferrer" title="Share ${esc(cur.display_name)} leaderboard on X" aria-label="Share ${esc(cur.display_name)} leaderboard on X">${xBtnInner("Share")}</a>` : ""}
         ${quarantineBannerHtml}`;
     }
     function comboOpen() { return !document.getElementById("model-pop").hidden; }
@@ -8236,11 +8012,8 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
             ? '<span class="cell-na" title="Excluded: legacy row-avg CVaR-5% awaiting global token-tail re-emit">Excluded</span>'
             : '<span class="cell-na">-</span>')
           : `<div class="cell-main">${fmtKl(cvar)}</div><div class="rel-bar" aria-hidden="true"><span style="width:${maxCvar > 0 ? Math.max(4, (cvar / maxCvar) * 100).toFixed(1) : 0}%"></span></div>`;
-        const cardBtn = a.card_path
-          ? `<button class="card-btn" type="button" data-card-slug="${esc(a.slug)}" aria-label="PNG card for ${esc(a.display_label || a.arm)}">Card</button>`
-          : "";
         const hfHref = a.hf_direct_url || a.hf_repo_url || "";
-        const hfPill = hfHref
+        const hfLink = hfHref
           ? `<a class="repo-pill" href="${esc(hfHref)}" target="_blank" rel="noopener noreferrer" title="Open ${esc(a.hf_repo || "quant")} on Hugging Face" aria-label="Hugging Face repo for ${esc(a.display_label || a.arm)}">HF &#8599;</a>`
           : "";
         let railCell = "";
@@ -8268,12 +8041,12 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
               <div class="q-cell">
                 <span class="rank-num">${idx + 1}</span>
                 <div class="q-text">
-                  <div class="q-name">${esc(a.display_label || a.arm)}${scoringModeBadgeHtml(a)}</div>
+                  <div class="q-name">${esc(a.display_label || a.arm)}${frontierBadgeHtml(a)}${scoringModeBadgeHtml(a)}</div>
                   <div class="q-meta">
                     ${modelBadgeHtml(a)}
                     <span>${esc(a.provider)}</span>
                     <span class="${fmtBadgeClass(a.format_label)}" data-tip="${fmtTipKey(a.format_label)}">${esc(a.format_label)}</span>
-                    ${actQuantBadgeHtml(a)}${qatBadgeHtml(a)}${hfPill}${tierHtml(a)}${frontierBadgeHtml(a)}${pinBadgeHtml(a)}
+                    ${actQuantBadgeHtml(a)}${qatBadgeHtml(a)}${tierHtml(a)}${pinBadgeHtml(a)}
                   </div>
                 </div>
               </div>
@@ -8296,9 +8069,8 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
             <td class="center">${bmCellHtml(s)}</td>
             <td class="center">
               <div class="row-actions">
-                <button class="get-btn" type="button" data-recipes-slug="${esc(a.slug)}" aria-label="Get repo and serving recipes for ${esc(a.display_label || a.arm)}">Get</button>
-                <button class="act-btn" type="button" data-compare-slug="${esc(a.slug)}" aria-label="Compare ${esc(a.display_label || a.arm)} side by side">Compare</button>
-                ${cardBtn}
+                <button class="act-link" type="button" data-compare-slug="${esc(a.slug)}" aria-label="Compare ${esc(a.display_label || a.arm)} side by side">Compare</button>
+                ${hfLink}
               </div>
             </td>
           </tr>`;
@@ -8321,7 +8093,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         const isPinned = state.pinnedSlugs.has(a.slug);
         const pinLabel = `Pin ${a.display_label || a.arm} onto the Pareto chart`;
         const mHfHref = a.hf_direct_url || a.hf_repo_url || "";
-        const mHfPill = mHfHref
+        const mHfLink = mHfHref
           ? `<a class="repo-pill" href="${esc(mHfHref)}" target="_blank" rel="noopener noreferrer" title="Open ${esc(a.hf_repo || "quant")} on Hugging Face">HF &#8599;</a>`
           : "";
         const mScoreMain = (() => {
@@ -8348,12 +8120,12 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
                 </label>
                 <span class="m-rank">${idx + 1}</span>
                 <div class="m-title-wrap">
-                  <div class="m-title">${esc(a.display_label || a.arm)}${scoringModeBadgeHtml(a)}</div>
+                  <div class="m-title">${esc(a.display_label || a.arm)}${frontierBadgeHtml(a)}${scoringModeBadgeHtml(a)}</div>
                   <div class="m-meta">
                     ${modelBadgeHtml(a)}
                     <span>${esc(a.provider)}</span>
                     <span class="${fmtBadgeClass(a.format_label)}" data-tip="${fmtTipKey(a.format_label)}">${esc(a.format_label)}</span>
-                    ${actQuantBadgeHtml(a)}${qatBadgeHtml(a)}${mHfPill}${tierHtml(a)}${frontierBadgeHtml(a)}${pinBadgeHtml(a)}
+                    ${actQuantBadgeHtml(a)}${qatBadgeHtml(a)}${tierHtml(a)}${pinBadgeHtml(a)}
                     ${footprintScopeBadgeHtml(a)}${fitPillHtml(a)}
                   </div>
                 </div>
@@ -8374,9 +8146,8 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
             <div class="m-card-foot">
               ${domainMiniVisual(s)}
               <div class="row-actions">
-                <button class="get-btn" type="button" data-recipes-slug="${esc(a.slug)}">Get</button>
-                <button class="act-btn" type="button" data-compare-slug="${esc(a.slug)}">Compare</button>
-                ${a.card_path ? `<button class="card-btn" type="button" data-card-slug="${esc(a.slug)}">PNG Card</button>` : ""}
+                <button class="act-link" type="button" data-compare-slug="${esc(a.slug)}">Compare</button>
+                ${mHfLink}
               </div>
             </div>
           </article>`;
@@ -8653,7 +8424,6 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       }
       const svg = document.getElementById("pareto-svg");
       const leg = document.getElementById("pareto-legend");
-      const sub = document.getElementById("pareto-sub");
       const wrap = document.getElementById("pareto-wrap");
       const cw = wrap.clientWidth || 960;
       const W = Math.round(Math.max(280, Math.min(960, cw)));
@@ -9102,19 +8872,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         });
       });
 
-      const nFront = hull.length;
-      const axisName = state.xMetric === "vram"
-        ? "GPU VRAM"
-        : (state.xMetric === "total" ? "total GiB" : (state.xMetric === "total_bpw" ? "Total BPW" : "GPU BPW (excl. host table)"));
-      const viewTag = state.scopeMode === "sweet" ? " in Sweet Spot" : "";
       const hwFamsPlotted = hwOn ? Array.from(new Set(rows.map(a => a.family_key))) : [];
-      sub.textContent = zoomed
-        ? `Zoomed ${paretoZoomFactor().toFixed(1)}x (${placedPts.filter(p => p.inStrict).length} of ${pts.length} quants in view on ${axisName}). Drag to pan, ${IS_TOUCH ? "pinch" : "hold Cmd+scroll"} or use +/- to zoom, ${IS_TOUCH ? "tap" : "double-click or"} Reset to fit.`
-        : (hasPins
-          ? `Highlighting ${pinnedRaw.length} pinned quant${pinnedRaw.length === 1 ? "" : "s"} of ${pts.length} plotted on ${axisName}${viewTag}. ${IS_TOUCH ? "Pinch" : "Hold Cmd+scroll"} or use +/- to zoom; ${IS_TOUCH ? "tap" : "click"} Clear to reset pins.`
-          : (hwOn
-            ? `Showing ${pts.length} fitting quants across ${hwFamsPlotted.length} model${hwFamsPlotted.length === 1 ? "" : "s"} on ${rigNow ? rigNow.label : "selected hardware"} (${axisName}${viewTag}). Colors identify model families; lines trace each model's Pareto frontier. ${IS_TOUCH ? "Tap" : "Click"} any dot for full teardown.`
-            : `${nFront} frontier quant${nFront === 1 ? "" : "s"} of ${pts.length} plotted on ${axisName}${viewTag}: no other quant in this view is both smaller and closer to the teacher. ${IS_TOUCH ? "Pinch" : "Hold Cmd+scroll"} or use +/- to zoom, check rows below to pin, or ${IS_TOUCH ? "tap" : "click"} a dot to inspect.`));
       const topLeg = `<span class="leg-item"><span class="leg-ref-top"></span>${esc(topRef.label)} (${state.yMetric === "kl" ? "KL=0" : "100%"})</span>`;
       if (hwOn) {
         const hwCapLeg = hwCapX !== null
@@ -9138,15 +8896,13 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
           });
         });
       } else {
-        const provs = Array.from(new Set(rows.map(a => a.provider))).sort();
         const vertLeg = (vertRef && vertRefX !== null)
           ? `<span class="leg-item"><span class="leg-ref-vert"></span>${esc(vertRef.label)} (${esc(vertRefValFmt)})</span>`
           : "";
-        leg.innerHTML = `<span class="leg-item"><span class="leg-line"></span>Frontier line</span>`
+        leg.innerHTML = `<span class="leg-item"><span class="leg-line"></span>Frontier</span>`
           + topLeg
           + vertLeg
-          + (hasPins ? `<span class="leg-item"><span class="leg-pin-line"></span>Pinned (${pinnedRaw.length})</span>` : "")
-          + provs.map(p => `<span class="leg-item"><span class="leg-dot" style="background:${providerColor(p)}"></span>${esc(p)}</span>`).join("");
+          + (hasPins ? `<span class="leg-item"><span class="leg-pin-line"></span>Pinned (${pinnedRaw.length})</span>` : "");
       }
       syncPinUi();
       syncParetoZoomUi();
@@ -9505,8 +9261,8 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         <span class="${fmtBadgeClass(arm.format_label)}" data-tip="${fmtTipKey(arm.format_label)}">${esc(arm.format_label)}</span>
         ${actQuantBadgeHtml(arm)}
         ${qatBadgeHtml(arm)}
-        ${tierHtml(arm)}
-        ${frontierBadgeHtml(arm)}
+        ${tierHtml(arm, true)}
+        ${frontierBadgeHtml(arm, true)}
         ${scoringModeBadgeHtml(arm)}
         ${pinBadgeHtml(arm)}
         ${footprintScopeBadgeHtml(arm)}`;
@@ -10214,9 +9970,10 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
     }
     function wireStaticControls() {
       const refresh = () => { renderTable(); renderPareto(); };
-      document.querySelectorAll("[data-browse-mode]").forEach(btn => {
-        btn.addEventListener("click", () => setBrowseMode(btn.dataset.browseMode));
-      });
+      const mHalfEl = document.getElementById("chooser-model");
+      const hHalfEl = document.getElementById("chooser-hardware");
+      if (mHalfEl) mHalfEl.addEventListener("click", (e) => { if (e.target.closest("#model-combo")) return; if (isHardwareMode()) setBrowseMode("model"); });
+      if (hHalfEl) hHalfEl.addEventListener("click", () => { if (!isHardwareMode()) setBrowseMode("hardware"); });
       const mfBtn = document.getElementById("mobile-filters-btn");
       const cShell = document.getElementById("controls-shell");
       if (mfBtn && cShell) {
