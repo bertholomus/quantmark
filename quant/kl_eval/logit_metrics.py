@@ -13,6 +13,7 @@ agreed in ``V1_SCHEMA_CONTRACT.md``:
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 import math
 from pathlib import Path
 from typing import Any
@@ -686,6 +687,26 @@ def _aggregate_slice_rows(
     return out
 
 
+@contextmanager
+def _fp32_bf16_matmul_reduction(torch_mod: Any):
+    """Disable cuBLASLt BF16 split-K reduced-precision reduction during lm_head projection.
+
+    On CUDA 13.0+ (Blackwell sm_120), allow_bf16_reduced_precision_reduction=True can
+    dispatch a BF16 split-K GEMM at logit_chunk=256 that shifts short-row teacher entropy
+    by >1e-3 nats on bit-identical teacher activations.
+    """
+    matmul = getattr(getattr(getattr(torch_mod, "backends", None), "cuda", None), "matmul", None)
+    prev = getattr(matmul, "allow_bf16_reduced_precision_reduction", None)
+    if prev is None:
+        yield
+        return
+    matmul.allow_bf16_reduced_precision_reduction = False
+    try:
+        yield
+    finally:
+        matmul.allow_bf16_reduced_precision_reduction = prev
+
+
 def score_activations_against_teacher(
     teacher_acts: dict[str, Any],
     cand_acts: dict[str, Any],
@@ -720,7 +741,7 @@ def score_activations_against_teacher(
     cand_head_dev = cand_head.to(dev)
     n_beta = len(BETA_GRID)
 
-    with torch.no_grad():
+    with torch.no_grad(), _fp32_bf16_matmul_reduction(torch):
         for k in inputs:
             if k not in teacher_acts or k not in cand_acts:
                 raise ValueError(f"Missing requested activation slice {k}")
