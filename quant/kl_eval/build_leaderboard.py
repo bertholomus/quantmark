@@ -3943,6 +3943,10 @@ ac('trackPageview');
       padding: 12px 14px; margin-bottom: 14px; display: flex; flex-direction: column; gap: 10px;
     }
     .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .toolbar-top { display: contents; }
+    .toolbar-extra { display: contents; }
+    .mobile-filters-btn { display: none; }
+    .mf-reset { display: none; }
     .search-input {
       flex: 1 1 240px; min-width: 170px; padding: 8px 12px; border-radius: 8px;
       border: 1px solid var(--line-strong); background: var(--surface-0); color: var(--paper); font-size: 13.5px;
@@ -4837,19 +4841,78 @@ ac('trackPageview');
 
       .combo { flex: 1 1 100%; }
       .quick-wrap { flex: 1 1 100%; }
-      .teacher-strip { padding: 10px 12px; font-size: 12px; }
+      .model-section { margin: 2px 0 10px; }
+      .model-row { gap: 8px; }
+      .combo-kicker, .quick-label { font-size: 10px; margin-bottom: 4px; }
+      .combo-btn { padding: 8px 11px; }
+      .combo-name { font-size: 15.5px; }
+      .combo-sub { font-size: 11.5px; }
+      .model-pill { padding: 5px 10px; font-size: 12.5px; gap: 6px; border-radius: 8px; }
+      .model-more { padding: 5px 10px; font-size: 12px; border-radius: 8px; }
+      .teacher-strip { margin-top: 8px; padding: 9px 11px; font-size: 12px; gap: 8px 12px; }
       .ms-stats { gap: 6px 14px; }
-      .controls-shell { padding: 10px 10px; gap: 8px; }
-      .toolbar { gap: 7px; }
-      .search-input { flex: 1 1 100%; min-width: 0; }
-      .filter-select { flex: 1 1 calc(50% - 4px); min-width: 0; }
-      .seg-group { flex: 1 1 auto; display: flex; }
-      .seg-btn { flex: 1; text-align: center; padding: 6px 6px; font-size: 12px; }
-      .hw-row { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
-      .custom-gb { margin-left: 0; }
-      .rig-summary { margin-left: 0; flex-basis: 100%; }
+      .controls-shell { padding: 8px 10px; gap: 6px; margin-bottom: 10px; }
+      .toolbar { gap: 6px; }
+      .toolbar-top { display: flex; align-items: center; gap: 6px; width: 100%; }
+      .search-input { flex: 1 1 auto; min-width: 0; height: 36px; padding: 5px 10px; line-height: 1.2; }
+      .mobile-filters-btn {
+        display: inline-flex; align-items: center; gap: 5px; height: 36px; padding: 0 10px; border-radius: 8px;
+        border: 1px solid var(--line-strong); background: var(--surface-0); color: var(--paper);
+        font-size: 12.5px; font-weight: 600; white-space: nowrap; flex-shrink: 0; cursor: pointer;
+        transition: border-color 0.14s, background 0.14s, color 0.14s;
+      }
+      .mobile-filters-btn svg { width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+      .mobile-filters-btn.has-active, .mobile-filters-btn[aria-expanded="true"] {
+        border-color: var(--line-ignited); color: var(--amber); background: rgba(255, 107, 26, 0.10);
+      }
+      .mf-badge {
+        display: inline-flex; align-items: center; justify-content: center;
+        min-width: 17px; height: 17px; padding: 0 5px; border-radius: 999px;
+        background: var(--ember); color: var(--ink); font-family: var(--font-mono); font-size: 10.5px; font-weight: 700;
+      }
+      .mf-badge[hidden] { display: none; }
+      .mf-caret { font-size: 10px; color: var(--muted); transition: transform 0.14s; }
+      .mobile-filters-btn[aria-expanded="true"] .mf-caret { transform: rotate(180deg); color: var(--amber); }
+      .toolbar-extra { display: none; }
+      .controls-shell.filters-open .toolbar-extra {
+        display: flex; flex-wrap: wrap; gap: 6px; width: 100%;
+        padding-top: 6px; border-top: 1px solid var(--line);
+      }
+      .filter-select { flex: 1 1 calc(50% - 3px); min-width: 0; height: 36px; padding: 4px 8px; line-height: 1.2; }
+      .seg-group { flex: 1 1 auto; display: flex; padding: 2px; border-radius: 7px; }
+      .seg-btn { flex: 1; text-align: center; padding: 5px 6px; font-size: 11.5px; line-height: 1.2; min-height: 30px; }
+      .mobile-sort-row { gap: 6px; }
+      .mobile-sort-label { font-size: 11.5px; }
+      .mobile-sort-select { height: 34px; padding: 4px 8px; line-height: 1.2; }
+      .mobile-sort-dir { height: 34px; padding: 0 9px; font-size: 11.5px; }
+      .hw-row {
+        flex-wrap: nowrap; overflow-x: auto; padding-top: 6px; padding-bottom: 1px; gap: 5px;
+        scrollbar-width: none; -webkit-overflow-scrolling: touch;
+      }
+      .hw-label { font-size: 10.5px; margin-right: 2px; }
+      .hw-group { font-size: 9.5px; margin-left: 3px; }
+      .chip { padding: 3px 9px; font-size: 11.5px; line-height: 1.2; min-height: 28px; }
+      .rig-row { display: none; }
+      .controls-shell.filters-open .rig-row {
+        display: flex; flex-wrap: wrap; gap: 6px 8px; padding-top: 6px; border-top: 1px solid var(--line);
+      }
+      .rig-row .seg-group { flex: 1 1 100%; }
+      .custom-gb { margin-left: 0; font-size: 11.5px; gap: 5px; }
+      .rig-row .custom-gb input { width: 68px; height: 34px; padding: 4px 7px; line-height: 1.2; }
+      .rig-unified { font-size: 11.5px; }
+      .rig-summary { margin-left: 0; flex-basis: 100%; font-size: 11px; }
+      .controls-shell.filters-open .mf-reset:not([hidden]) {
+        display: inline-flex; align-items: center; padding: 4px 9px; border-radius: 6px;
+        border: 1px solid var(--line-ignited); background: rgba(255, 107, 26, 0.10);
+        color: var(--amber); font-size: 11.5px; font-weight: 600; cursor: pointer; margin-left: auto;
+      }
 
-      .pareto-card { padding: 12px 10px 10px; }
+      .pareto-card { padding: 10px 10px 8px; }
+      .pareto-head { gap: 6px; margin-bottom: 6px; }
+      .pareto-sub { font-size: 12px; line-height: 1.38; }
+      .pareto-controls { gap: 5px; width: 100%; }
+      .pareto-controls .seg-group { width: 100%; }
+      .pareto-legend { gap: 4px 10px; font-size: 11px; }
       .pareto-zoom-dock { padding: 4px; gap: 4px; border-radius: 11px; }
       .pareto-zoom-btn { min-width: 38px; height: 38px; padding: 0; font-size: 18px; border-radius: 8px; }
       .pareto-zoom-reset { height: 38px; padding: 0 10px; font-size: 12px; border-radius: 8px; }
@@ -4870,7 +4933,8 @@ ac('trackPageview');
       .pos-chart { gap: 6px; padding: 8px; }
     }
     /* Mobile / touch UX: iOS never auto-zooms (inputs >= 16px), the model picker is a full-width
-       bottom sheet with 44px+ rows, and every tap target is >= 44px on coarse pointers. */
+       bottom sheet with 44px+ rows, and modal/sheet controls keep generous touch targets while
+       inline filter bars stay compact. */
     .touch-only { display: none; }
     .combo-sheet-head { display: none; }
     .combo-backdrop { display: none; }
@@ -4882,7 +4946,6 @@ ac('trackPageview');
       .mouse-only { display: none; }
     }
     @media (pointer: coarse) {
-      .chip, .seg-btn, .model-pill, .model-more, .mobile-sort-dir, .mobile-sort-select, .filter-select, .search-input,
       .copy-btn, .close-btn, .dtab, .fb-topic, .fb-btn, .nav-fb, .nav-btn, .pareto-pin-clear { min-height: 44px; }
       .m-opt { min-height: 52px; }
       .combo-foot { display: none; }
@@ -5015,24 +5078,34 @@ __PRIVATE_BANNER__
       </div>
 
       <!-- 2. Search & Filter Controls + Hardware Size Presets -->
-      <div class="controls-shell" aria-label="Hardware size and filter controls">
+      <div class="controls-shell" id="controls-shell" aria-label="Hardware size and filter controls">
         <div class="toolbar" aria-label="Filters">
-          <input class="search-input" id="search-input" type="search" placeholder="Search quants, providers, repos..." autocomplete="off" aria-label="Search quants">
-          <select class="filter-select" id="format-select" aria-label="Filter by format">
-            <option value="ALL">All formats</option>
-          </select>
-          <select class="filter-select" id="provider-select" aria-label="Filter by provider">
-            <option value="ALL">All providers</option>
-          </select>
-          <div class="seg-group" id="tier-group" role="group" aria-label="Trust tier">
-            <button class="seg-btn active" type="button" data-tier="ALL" aria-pressed="true">All</button>
-            <button class="seg-btn" type="button" data-tier="verified" aria-pressed="false">Verified</button>
-            <button class="seg-btn" type="button" data-tier="community" aria-pressed="false">Community</button>
+          <div class="toolbar-top">
+            <input class="search-input" id="search-input" type="search" placeholder="Search quants, providers, repos..." autocomplete="off" aria-label="Search quants">
+            <button class="mobile-filters-btn" id="mobile-filters-btn" type="button" aria-expanded="false" aria-controls="mobile-filters-extra rig-row">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="10" y1="18" x2="14" y2="18"/></svg>
+              <span>Filters</span>
+              <span class="mf-badge" id="mobile-filters-badge" hidden>0</span>
+              <span class="mf-caret" aria-hidden="true">&#9662;</span>
+            </button>
           </div>
-          <div class="seg-group" id="view-group" role="group" aria-label="View mode">
-            <button class="seg-btn active" type="button" data-view="split" aria-pressed="true">Chart + Table</button>
-            <button class="seg-btn" type="button" data-view="table" aria-pressed="false">Table</button>
-            <button class="seg-btn" type="button" data-view="pareto" aria-pressed="false">Chart</button>
+          <div class="toolbar-extra" id="mobile-filters-extra">
+            <select class="filter-select" id="format-select" aria-label="Filter by format">
+              <option value="ALL">All formats</option>
+            </select>
+            <select class="filter-select" id="provider-select" aria-label="Filter by provider">
+              <option value="ALL">All providers</option>
+            </select>
+            <div class="seg-group" id="tier-group" role="group" aria-label="Trust tier">
+              <button class="seg-btn active" type="button" data-tier="ALL" aria-pressed="true">All</button>
+              <button class="seg-btn" type="button" data-tier="verified" aria-pressed="false">Verified</button>
+              <button class="seg-btn" type="button" data-tier="community" aria-pressed="false">Community</button>
+            </div>
+            <div class="seg-group" id="view-group" role="group" aria-label="View mode">
+              <button class="seg-btn active" type="button" data-view="split" aria-pressed="true">Chart + Table</button>
+              <button class="seg-btn" type="button" data-view="table" aria-pressed="false">Table</button>
+              <button class="seg-btn" type="button" data-view="pareto" aria-pressed="false">Chart</button>
+            </div>
           </div>
 
           <div class="mobile-sort-row">
@@ -5069,6 +5142,7 @@ __PRIVATE_BANNER__
             <input id="rig-ram-input" type="number" min="0" step="1" placeholder="64" aria-label="Custom rig System RAM GiB">
           </label>
           <label class="rig-unified" title="Unified memory (e.g. DGX Spark): one shared pool holds the GPU weights and any offloaded tables, so the total footprint must fit"><input type="checkbox" id="rig-unified"><span>Unified memory</span></label>
+          <button class="mf-reset" id="mobile-filters-reset" type="button" hidden>Reset filters</button>
           <span class="rig-summary" id="rig-summary" aria-live="polite"></span>
         </div>
       </div>
@@ -6799,6 +6873,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       state.view = v;
       setSegActive("#view-group [data-view]", "view", v);
       document.getElementById("table-shell").classList.toggle("view-hidden", v === "pareto");
+      updateMobileFiltersBadge();
       renderPareto();
     }
 
@@ -6829,6 +6904,22 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
           <span class="dom-range">${range} · ${vals.length}/10</span>
         </div>`;
     }
+    function updateMobileFiltersBadge() {
+      let n = 0;
+      if (state.format !== "ALL") n++;
+      if (state.provider !== "ALL") n++;
+      if (state.tier !== "ALL") n++;
+      if (state.view !== "split") n++;
+      if (state.sizeMode !== "vram") n++;
+      if (state.qualityMode !== "macro") n++;
+      if (state.customVram !== null || state.customRam !== null || state.unified) n++;
+      const btn = document.getElementById("mobile-filters-btn");
+      const badge = document.getElementById("mobile-filters-badge");
+      const rst = document.getElementById("mobile-filters-reset");
+      if (btn) btn.classList.toggle("has-active", n > 0);
+      if (badge) { badge.textContent = String(n); badge.hidden = n === 0; }
+      if (rst) rst.hidden = n === 0;
+    }
     function updateSortIndicators() {
       document.querySelectorAll("thead th.sortable").forEach(th => {
         const active = th.dataset.sort === state.sortKey;
@@ -6841,6 +6932,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       if (ms) ms.value = state.sortKey;
       const md = document.getElementById("mobile-sort-dir");
       if (md) md.textContent = state.sortDir === "asc" ? "ASC ▲" : "DESC ▼";
+      updateMobileFiltersBadge();
     }
     function sizeStrings(a) {
       const m = memOf(a);
@@ -8766,6 +8858,51 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
     }
     function wireStaticControls() {
       const refresh = () => { renderTable(); renderPareto(); };
+      const mfBtn = document.getElementById("mobile-filters-btn");
+      const cShell = document.getElementById("controls-shell");
+      if (mfBtn && cShell) {
+        mfBtn.addEventListener("click", () => {
+          const open = cShell.classList.toggle("filters-open");
+          mfBtn.setAttribute("aria-expanded", String(open));
+        });
+      }
+      const mfReset = document.getElementById("mobile-filters-reset");
+      if (mfReset) {
+        mfReset.addEventListener("click", () => {
+          state.format = "ALL";
+          state.provider = "ALL";
+          state.tier = "ALL";
+          state.view = "split";
+          state.sizeMode = "vram";
+          state.xMetric = "vram";
+          state.qualityMode = "macro";
+          state.customVram = null;
+          state.customRam = null;
+          state.unified = false;
+          const fSel = document.getElementById("format-select");
+          const pSel = document.getElementById("provider-select");
+          const vIn = document.getElementById("rig-vram-input");
+          const rIn = document.getElementById("rig-ram-input");
+          if (fSel) fSel.value = "ALL";
+          if (pSel) pSel.value = "ALL";
+          if (vIn) vIn.value = "";
+          if (rIn) rIn.value = "";
+          setSegActive("#tier-group [data-tier]", "tier", "ALL");
+          setSegActive("#view-group [data-view]", "view", "split");
+          setSegActive("#size-group [data-size]", "size", "vram");
+          setSegActive("[data-xmetric]", "xmetric", "vram");
+          setSegActive("#quality-group [data-qmode]", "qmode", "macro");
+          document.getElementById("table-shell").classList.remove("view-hidden");
+          paretoZoom = null;
+          syncRigUi();
+          renderHeroKpis();
+          renderFeatureStats();
+          renderModelPicker();
+          renderTable();
+          renderPareto();
+          if (state.activeSlug) renderDrawer();
+        });
+      }
       document.getElementById("search-input").addEventListener("input", (e) => { state.search = e.target.value; refresh(); });
       document.getElementById("format-select").addEventListener("change", (e) => { state.format = e.target.value; refresh(); });
       document.getElementById("provider-select").addEventListener("change", (e) => { state.provider = e.target.value; refresh(); });
