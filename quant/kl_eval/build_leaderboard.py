@@ -4917,6 +4917,10 @@ ac('trackPageview');
       .pareto-zoom-btn { min-width: 38px; height: 38px; padding: 0; font-size: 18px; border-radius: 8px; }
       .pareto-zoom-reset { height: 38px; padding: 0 10px; font-size: 12px; border-radius: 8px; }
       .table-foot { padding: 10px 12px; font-size: 11.5px; }
+      .m-card-foot { justify-content: center; }
+      .m-card-foot .dom-strip-wrap { align-items: center; width: 100%; }
+      .m-card-foot .dom-strip { justify-content: center; }
+      .m-card-foot .row-actions { justify-content: center; }
       .info-section { padding: 26px 0 40px; }
       .panel { padding: 16px 16px; }
       .panel h2 { font-size: 18px; }
