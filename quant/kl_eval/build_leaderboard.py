@@ -749,7 +749,13 @@ def _verified_supersedes_community(
     c_man = _norm_manifest_id(str(comm_rec.get("manifest") or ""))
 
     for v in verified_recs:
-        if v.get("trust_tier") != "verified":
+        if v is comm_rec:
+            continue
+        is_exact_over_topk = (
+            v.get("scoring_mode") == "exact_full_vocab"
+            and comm_rec.get("scoring_mode") == "topk_lower_bound"
+        )
+        if v.get("trust_tier") != "verified" and not is_exact_over_topk:
             continue
         if str(v.get("family_key") or "").strip().lower() != c_fam:
             continue
@@ -765,8 +771,10 @@ def _verified_supersedes_community(
             if c_rev and v_rev and c_rev != v_rev:
                 continue
             return v
-        # Single-checkpoint repo: Verified arm at identical (hf_repo, commit_sha) or same repo supersedes Community
-        if c_rev and v_rev and c_rev != v_rev:
+        # Single-checkpoint repo: Verified arm at identical (hf_repo, commit_sha) or identical slug supersedes Community
+        c_slug = str(comm_rec.get("slug") or "").strip().lower()
+        v_slug = str(v.get("slug") or "").strip().lower()
+        if c_rev and v_rev and c_rev != v_rev and (not c_slug or c_slug != v_slug):
             continue
         return v
     return None
@@ -11534,13 +11542,17 @@ def build_leaderboard(
     sub_root = submissions_dir if submissions_dir is not None else (results_dir / "submissions")
     superseded_community = 0
     if sub_root.is_dir():
-        verified_arms = [a for a in arm_records if a.get("trust_tier") == "verified"]
+        superseding_arms = [
+            a
+            for a in arm_records
+            if a.get("trust_tier") == "verified" or a.get("scoring_mode") == "exact_full_vocab"
+        ]
         for sp in sorted(sub_root.rglob("*.json")):
             srec = load_community_submission(sp, public=public, allow_bpw_mismatch=allow_bpw_mismatch)
             if srec is None:
                 skipped_private += 1
                 continue
-            sup = _verified_supersedes_community(srec, verified_arms)
+            sup = _verified_supersedes_community(srec, superseding_arms)
             if sup is not None:
                 superseded_community += 1
                 continue

@@ -131,6 +131,14 @@ def test_p0_8_sha_pin_gate_and_community_dedupe_and_corpus_tokens_sha() -> None:
     dedupe_errs = bl.validate_leaderboard_invariants({"arms": [ver_ds, dup_comm]})
     assert any("Superseded community submission duplicates verified arm" in e for e in dedupe_errs)
 
+    # Same single-checkpoint repo + same slug after a README-only commit also supersedes Community
+    dup_comm_old_rev = {
+        **ver_ds,
+        "trust_tier": "community",
+        "revision": "49a6c3634382ef9d707419d9491aefce83f7256e",
+    }
+    assert bl._verified_supersedes_community(dup_comm_old_rev, [ver_ds]) is ver_ds
+
     # Distinct GGUF quant in same multi-file repo is NOT falsely superseded
     ver_gguf = {**pinned_arm, "format": "gguf", "manifest": "Qwen3.8-27B-Q8_0.gguf"}
     comm_gguf_other = {**pinned_arm, "slug": "qwen38-unsloth-q6-k", "trust_tier": "community", "format": "gguf", "manifest": "Qwen3.8-27B-Q6_K.gguf"}
