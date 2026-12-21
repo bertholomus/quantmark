@@ -224,6 +224,261 @@ MODEL_TEACHER_INFO: dict[str, dict[str, str]] = {
     },
 }
 
+# Verified official base checkpoint reference lines (from HF safetensors headers)
+# and per-model default Sweet Spot view bounds.
+MODEL_OFFICIAL_REFS: dict[str, dict[str, Any]] = {
+    "qwen4": {
+        "top_line": {
+            "label": "Official BF16",
+            "repo": "Qwen/Qwen4-35B-A3B",
+            "precision": "BF16",
+            "fidelity_pct": 100.0,
+            "kl": 0.0,
+        },
+        "vertical_ref": {
+            "label": "Official FP8",
+            "repo": "Qwen/Qwen4-35B-A3B-FP8",
+            "revision": "96ea0a8503",
+            "precision": "FP8",
+            "gpu_vram_gib": 36.912,
+            "total_footprint_gib": 56.025,
+            "gpu_bpw": 9.049,
+            "total_bpw": 8.430,
+        },
+    },
+    "qwen38": {
+        "top_line": {
+            "label": "Official BF16",
+            "repo": "Qwen/Qwen3.8-27B",
+            "precision": "BF16",
+            "fidelity_pct": 100.0,
+            "kl": 0.0,
+        },
+        "vertical_ref": {
+            "label": "Official FP8",
+            "repo": "Qwen/Qwen3.8-27B-FP8",
+            "revision": "c3a462cc3d",
+            "precision": "FP8",
+            "gpu_vram_gib": 28.303,
+            "total_footprint_gib": 28.303,
+            "gpu_bpw": 8.863,
+            "total_bpw": 8.863,
+        },
+    },
+    "glm53": {
+        "top_line": {
+            "label": "Official BF16",
+            "repo": "zai-org/GLM-5.3-Flash-BF16",
+            "precision": "BF16",
+            "fidelity_pct": 100.0,
+            "kl": 0.0,
+        },
+        "vertical_ref": {
+            "label": "Official FP8",
+            "repo": "zai-org/GLM-5.3-Flash",
+            "revision": "46a050bec1",
+            "precision": "FP8",
+            "gpu_vram_gib": 305.79,
+            "total_footprint_gib": 305.79,
+            "gpu_bpw": 8.189,
+            "total_bpw": 8.189,
+        },
+    },
+    "gemma4-26b": {
+        "top_line": {
+            "label": "Official BF16",
+            "repo": "google/gemma-4-26B-A4B-it",
+            "precision": "BF16",
+            "fidelity_pct": 100.0,
+            "kl": 0.0,
+        },
+        "vertical_ref": None,
+    },
+    "gemma4-31b": {
+        "top_line": {
+            "label": "Official BF16",
+            "repo": "google/gemma-4-31B-it",
+            "precision": "BF16",
+            "fidelity_pct": 100.0,
+            "kl": 0.0,
+        },
+        "vertical_ref": None,
+    },
+    "muse-glimmer-30b": {
+        "top_line": {
+            "label": "Official BF16",
+            "repo": "meta-models/Muse-Glimmer-1.5-30B",
+            "precision": "BF16",
+            "fidelity_pct": 100.0,
+            "kl": 0.0,
+        },
+        "vertical_ref": None,
+    },
+    "mistral5-nano": {
+        "top_line": {
+            "label": "Official Native FP8+MXFP4",
+            "repo": "mistralai/NemoChonk-Nano-95B-A7B-Preview",
+            "precision": "Native FP8+MXFP4",
+            "fidelity_pct": 100.0,
+            "kl": 0.0,
+        },
+        "vertical_ref": {
+            "label": "Official Native FP8+MXFP4",
+            "repo": "mistralai/NemoChonk-Nano-95B-A7B-Preview",
+            "revision": "001e8a39c5",
+            "precision": "Native FP8+MXFP4",
+            "gpu_vram_gib": 54.078,
+            "total_footprint_gib": 54.078,
+            "gpu_bpw": 4.880,
+            "total_bpw": 4.880,
+        },
+    },
+    "ds41": {
+        "top_line": {
+            "label": "Official Native FP8/FP4",
+            "repo": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+            "precision": "Native FP8/FP4",
+            "fidelity_pct": 100.0,
+            "kl": 0.0,
+        },
+        "vertical_ref": {
+            "label": "Official Native FP8/FP4",
+            "repo": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+            "revision": "1589ebaad3",
+            "precision": "Native FP8/FP4",
+            "gpu_vram_gib": 277.822,
+            "total_footprint_gib": 466.949,
+            "gpu_bpw": 4.324,
+            "total_bpw": 5.359,
+        },
+    },
+}
+
+DEFAULT_SWEET_SPOT_SPEC: dict[str, Any] = {
+    "mode": "bpw",
+    "max_gpu_bpw": 6.0,
+    "min_fidelity_pct": 80.0,
+    "rule_text": "<= 6.0 GPU bpw and >= 80% fidelity (hides near-base Q6/Q8/FP8 and broken ultra-low-bit quants)",
+}
+
+MODEL_SWEET_SPOT: dict[str, dict[str, Any]] = {
+    "qwen4": {
+        "mode": "bpw",
+        "max_gpu_bpw": 6.0,
+        "min_fidelity_pct": 80.0,
+        "rule_text": "<= 6.0 GPU bpw and >= 80% fidelity (hides near-base Q6/Q8/FP8 and broken ultra-low-bit quants)",
+    },
+    "qwen38": {
+        "mode": "bpw",
+        "max_gpu_bpw": 6.0,
+        "min_fidelity_pct": 80.0,
+        "rule_text": "<= 6.0 GPU bpw and >= 80% fidelity (hides near-base Q6/Q8/FP8 and broken ultra-low-bit quants)",
+    },
+    "glm53": {
+        "mode": "bpw",
+        "max_gpu_bpw": 6.0,
+        "min_fidelity_pct": 80.0,
+        "rule_text": "<= 6.0 GPU bpw and >= 80% fidelity (hides near-base Q6/Q8/FP8 and broken ultra-low-bit quants)",
+    },
+    "gemma4-26b": {
+        "mode": "bpw",
+        "max_gpu_bpw": 6.0,
+        "min_fidelity_pct": 80.0,
+        "rule_text": "<= 6.0 GPU bpw and >= 80% fidelity (hides near-base Q6/Q8 and broken ultra-low-bit quants)",
+    },
+    "gemma4-31b": {
+        "mode": "bpw",
+        "max_gpu_bpw": 6.0,
+        "min_fidelity_pct": 80.0,
+        "rule_text": "<= 6.0 GPU bpw and >= 80% fidelity (hides near-base Q6/Q8 and broken ultra-low-bit quants)",
+    },
+    "muse-glimmer-30b": {
+        "mode": "bpw",
+        "max_gpu_bpw": 6.0,
+        "min_fidelity_pct": 80.0,
+        "rule_text": "<= 6.0 GPU bpw and >= 80% fidelity (hides near-base Q6/Q8 and broken ultra-low-bit quants)",
+    },
+    "mistral5-nano": {
+        "mode": "ratio_of_base",
+        "max_base_ratio": 0.90,
+        "max_gpu_vram_gib": 48.67,
+        "max_gpu_bpw": 4.392,
+        "min_fidelity_pct": 80.0,
+        "rule_text": "<= 90% of Official Native FP8+MXFP4 decoder (<= 48.7 GiB / <= 4.39 bpw) and >= 80% fidelity",
+    },
+    "ds41": {
+        "mode": "ratio_of_base",
+        "max_base_ratio": 0.90,
+        "max_gpu_vram_gib": 250.04,
+        "max_gpu_bpw": 3.892,
+        "min_fidelity_pct": 80.0,
+        "rule_text": "<= 90% of Official Native FP8/FP4 decoder (<= 250.0 GiB GPU / <= 3.89 bpw) and >= 80% fidelity",
+    },
+}
+
+
+def _model_official_refs(family_key: str, teacher_repo: str, teacher_prec: str) -> dict[str, Any]:
+    ref = MODEL_OFFICIAL_REFS.get(family_key)
+    if ref is not None:
+        return {
+            "top_line": dict(ref["top_line"]) if ref.get("top_line") else None,
+            "vertical_ref": dict(ref["vertical_ref"]) if ref.get("vertical_ref") else None,
+        }
+    return {
+        "top_line": {
+            "label": f"Official {teacher_prec}" if teacher_prec else "Official Base Teacher",
+            "repo": teacher_repo,
+            "precision": teacher_prec or "Native BF16",
+            "fidelity_pct": 100.0,
+            "kl": 0.0,
+        },
+        "vertical_ref": None,
+    }
+
+
+def _model_sweet_spot_spec(family_key: str) -> dict[str, Any]:
+    return dict(MODEL_SWEET_SPOT.get(family_key, DEFAULT_SWEET_SPOT_SPEC))
+
+
+def _is_arm_in_sweet_spot(arm: dict[str, Any], spec: dict[str, Any]) -> bool:
+    sl = arm.get("full") or arm.get("fast")
+    min_fid = spec.get("min_fidelity_pct")
+    if min_fid is not None:
+        fid = sl.get("fidelity_pct") if isinstance(sl, dict) else None
+        if fid is not None:
+            try:
+                if float(fid) < float(min_fid) - 1e-9:
+                    return False
+            except (TypeError, ValueError):
+                pass
+    mode = str(spec.get("mode") or "bpw")
+    if mode == "ratio_of_base":
+        max_vram = spec.get("max_gpu_vram_gib")
+        vram = arm.get("gpu_vram_gib")
+        if vram is None:
+            vram = arm.get("disk_size_gib")
+        if max_vram is not None and vram is not None:
+            try:
+                if float(vram) > float(max_vram) + 1e-9:
+                    return False
+            except (TypeError, ValueError):
+                pass
+            return True
+    max_bpw = spec.get("max_gpu_bpw")
+    if max_bpw is not None:
+        bpw = arm.get("gpu_bpw")
+        if bpw is None:
+            bpw = arm.get("bpw_for_plot")
+        if bpw is None:
+            bpw = arm.get("effective_bpw")
+        if bpw is not None:
+            try:
+                if float(bpw) > float(max_bpw) + 1e-9:
+                    return False
+            except (TypeError, ValueError):
+                pass
+    return True
+
 DEFAULT_MODEL_TABS = ("qwen4", "qwen38", "ds41", "glm53", "gemma4-26b", "gemma4-31b", "muse-glimmer-30b", "kimi", "glm53-full", "mistral5-nano", "mistral5-flash")
 
 # Kindling AI brand SVGs (embedded fallbacks keep standalone public exports 100% self-contained)
@@ -681,6 +936,9 @@ def build_models_index(
             for a in verified_arms:
                 if not a.get("pack_sha_note"):
                     a["pack_sha_note"] = corpus_prov_note
+        sweet_spec = _model_sweet_spot_spec(fk)
+        sweet_count = sum(1 for a in arms if _is_arm_in_sweet_spot(a, sweet_spec))
+        official_refs = _model_official_refs(fk, teacher_repo, teacher_prec)
         models.append(
             {
                 "key": fk,
@@ -698,6 +956,9 @@ def build_models_index(
                 "explainer": explainer,
                 "status": "active",
                 "arms_count": len(arms),
+                "sweet_spot_arms_count": sweet_count,
+                "sweet_spot": sweet_spec,
+                "official_refs": official_refs,
                 "providers": sorted({a["provider"] for a in arms}),
                 "formats": sorted({a["format_label"] for a in arms}),
                 "full_scored_tokens": full_tok,
@@ -733,6 +994,9 @@ def build_models_index(
                 "explainer": reg["explainer"],
                 "status": "queued",
                 "arms_count": 0,
+                "sweet_spot_arms_count": 0,
+                "sweet_spot": _model_sweet_spot_spec(fk),
+                "official_refs": _model_official_refs(fk, reg["teacher_repo"], reg["teacher_precision"]),
                 "providers": [],
                 "formats": [],
                 "full_scored_tokens": None,
@@ -4148,6 +4412,17 @@ ac('trackPageview');
       color: var(--amber); font-family: var(--font-mono); font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;
     }
 
+    /* Scope Bar (Sweet Spot vs All) above Pareto Chart + Table */
+    .scope-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px 14px; flex-wrap: wrap;
+      background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius);
+      padding: 9px 14px; margin-bottom: 12px;
+    }
+    .scope-bar-l { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+    .scope-rule { font-size: 12.2px; color: var(--muted); line-height: 1.4; min-width: 0; }
+    .scope-rule strong { color: var(--paper); font-weight: 600; }
+    .scope-bar-r { font-family: var(--font-mono); font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+
     /* Pareto Frontier Panel (visible by default) */
     .pareto-card {
       background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius);
@@ -4219,6 +4494,10 @@ ac('trackPageview');
     .leg-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
     .leg-line { width: 16px; height: 2px; background: var(--ember); display: inline-block; border-radius: 2px; }
     .leg-pin-line { width: 18px; height: 0; border-top: 2px dashed var(--amber); display: inline-block; }
+    .leg-ref-top { width: 18px; height: 0; border-top: 2px dashed #6EE7A0; display: inline-block; }
+    .leg-ref-vert { width: 18px; height: 0; border-top: 2px dashed #60A5FA; display: inline-block; }
+    .p-ref-edge-btn { cursor: pointer; }
+    .p-ref-edge-btn:hover rect { fill: rgba(96, 165, 250, 0.22); }
     /* Pareto dwell tooltip: opens after a 250ms hover on one dot (see P_TIP_DWELL_MS) */
     .p-tip {
       position: fixed; left: 0; top: 0; z-index: 50; box-sizing: border-box;
@@ -5299,6 +5578,18 @@ __PRIVATE_BANNER__
         </div>
       </div>
 
+      <!-- 2b. Sweet Spot vs All Scope Toggle (syncs Pareto chart + visible table) -->
+      <div class="scope-bar" id="scope-bar" role="region" aria-label="Leaderboard scope">
+        <div class="scope-bar-l">
+          <div class="seg-group" id="scope-group" role="group" aria-label="Quant scope">
+            <button class="seg-btn active" type="button" data-scope="sweet" id="scope-sweet-btn" aria-pressed="true">Sweet Spot</button>
+            <button class="seg-btn" type="button" data-scope="all" id="scope-all-btn" aria-pressed="false">All</button>
+          </div>
+          <span class="scope-rule" id="scope-rule" data-tip="sweet_spot" tabindex="0"></span>
+        </div>
+        <span class="scope-bar-r" id="scope-note"></span>
+      </div>
+
       <!-- 3. Pareto Frontier (shown by default; Chart / Table / Chart + Table views) -->
       <section class="pareto-card open" id="pareto-panel" aria-labelledby="pareto-title">
         <div class="pareto-head">
@@ -5925,6 +6216,11 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         t: "QAT (Quantization-Aware Training)",
         b: "QAT checkpoints are retrained with quantization in the loop, shifting weights away from the unmodified base checkpoint. Because the reference teacher is the original base model, QAT KL divergence is not directly comparable to pure Post-Training Quantization (PTQ).",
         h: "Evaluate QAT checkpoints separately from PTQ rows when comparing teacher KL."
+      },
+      sweet_spot: {
+        t: "Sweet Spot vs All View",
+        b: "Sweet Spot focuses the chart and table on practical quants that meaningfully shrink official base weights (<= 6.0 GPU bpw for BF16/FP8-base models, or <= 90% of official decoder size for native FP4/MXFP4 models) while keeping >= 80% teacher fidelity.",
+        h: "Every benchmarked quant stays 1 click away under All and in the API, share cards, and SEO pages."
       }
     };
     function fmtTipKey(fmtLabel) {
@@ -5958,12 +6254,88 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
     const IS_TOUCH = window.matchMedia("(pointer: coarse)").matches || window.innerWidth <= 768;
     const state = {
       model: null, hwPreset: "any", customVram: null, customRam: null, unified: false, sizeMode: "vram",
-      qualityMode: "macro",
+      qualityMode: "macro", scopeMode: "sweet",
       search: "", format: "ALL", provider: "ALL", tier: "ALL",
       view: "split", xMetric: "vram", yMetric: "fidelity", sortKey: "kl", sortDir: "asc", showAll: false,
       activeSlug: null, drawerTab: "domains", compareSlug: null, comboItems: [], comboActive: -1,
       pinnedSlugs: new Set(),
     };
+    function modelMetaByKey(key) {
+      if (!RAW || !key) return null;
+      return (RAW.models || []).find(m => m.key === key) || null;
+    }
+    function currentModelMeta() {
+      return modelMetaByKey(state.model);
+    }
+    function modelSweetSpotSpec(meta) {
+      if (meta && meta.sweet_spot && typeof meta.sweet_spot === "object") return meta.sweet_spot;
+      return {
+        mode: "bpw",
+        max_gpu_bpw: 6.0,
+        min_fidelity_pct: 80.0,
+        rule_text: "<= 6.0 GPU bpw and >= 80% fidelity (hides near-base Q6/Q8/FP8 and broken ultra-low-bit quants)",
+      };
+    }
+    function inSweetSpot(arm, meta) {
+      const spec = modelSweetSpotSpec(meta || modelMetaByKey(arm && arm.family_key));
+      const sl = primarySlice(arm);
+      if (isNum(spec.min_fidelity_pct) && sl && isNum(sl.fidelity_pct)) {
+        if (Number(sl.fidelity_pct) < Number(spec.min_fidelity_pct) - 1e-9) return false;
+      }
+      if (spec.mode === "ratio_of_base" && isNum(spec.max_gpu_vram_gib)) {
+        const v = memOf(arm).vram;
+        if (v !== null) return v <= Number(spec.max_gpu_vram_gib) + 1e-9;
+      }
+      if (isNum(spec.max_gpu_bpw)) {
+        const b = gpuBpwVal(arm);
+        if (b !== null && b > Number(spec.max_gpu_bpw) + 1e-9) return false;
+      }
+      return true;
+    }
+    function modelScopeCounts() {
+      const arms = modelArms();
+      const meta = currentModelMeta();
+      const sweet = arms.filter(a => inSweetSpot(a, meta)).length;
+      return { sweet, all: arms.length };
+    }
+    function renderScopeBar() {
+      const bar = document.getElementById("scope-bar");
+      const sweetBtn = document.getElementById("scope-sweet-btn");
+      const allBtn = document.getElementById("scope-all-btn");
+      const ruleEl = document.getElementById("scope-rule");
+      const noteEl = document.getElementById("scope-note");
+      if (!bar || !sweetBtn || !allBtn) return;
+      const meta = currentModelMeta();
+      const { sweet, all } = modelScopeCounts();
+      bar.hidden = all === 0;
+      sweetBtn.textContent = `Sweet Spot (${sweet})`;
+      allBtn.textContent = `All (${all})`;
+      sweetBtn.disabled = sweet === 0;
+      setSegActive("#scope-group [data-scope]", "scope", state.scopeMode);
+      const spec = modelSweetSpotSpec(meta);
+      if (ruleEl) {
+        ruleEl.innerHTML = state.scopeMode === "sweet"
+          ? `<strong>Sweet Spot:</strong> ${esc(spec.rule_text || "")}`
+          : `<strong>Showing all ${all} quants</strong> · Sweet Spot bounds: ${esc(spec.rule_text || "")}`;
+      }
+      if (noteEl) {
+        const hiddenN = Math.max(0, all - sweet);
+        noteEl.textContent = state.scopeMode === "sweet" && hiddenN > 0
+          ? `${hiddenN} outside Sweet Spot`
+          : "";
+      }
+    }
+    function setScopeMode(mode) {
+      const next = mode === "all" ? "all" : "sweet";
+      const { sweet } = modelScopeCounts();
+      state.scopeMode = (next === "sweet" && sweet === 0) ? "all" : next;
+      state.showAll = false;
+      paretoZoom = null;
+      renderScopeBar();
+      renderTable();
+      renderPareto();
+      if (state.activeSlug) renderDrawer();
+    }
     function modelPinnedSlugs() {
       const valid = new Set(modelArms().map(a => a.slug));
       return Array.from(state.pinnedSlugs).filter(sl => valid.has(sl));
@@ -6127,15 +6499,17 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
     }
     let _frontierCacheKey = "";
     let _frontierCacheMap = null;
-    function computeActiveFrontierMap() {
-      if (state.qualityMode === "macro") return null;
+    function computeActiveFrontierMap(useFullScope = false) {
+      const scopeTag = (!useFullScope && state.scopeMode === "sweet") ? "sweet" : "all";
+      if (state.qualityMode === "macro" && scopeTag === "all") return null;
       const arms = (RAW && RAW.arms) || [];
-      const key = `${state.sizeMode}|${state.qualityMode}|${arms.length}`;
+      const key = `${state.sizeMode}|${state.qualityMode}|${scopeTag}|${arms.length}`;
       if (_frontierCacheKey === key && _frontierCacheMap) return _frontierCacheMap;
       const out = new Map();
       const groups = new Map();
       for (const a of arms) {
         if (a.is_primary_ranked === false || (a.scoring_mode || "exact_full_vocab") !== "exact_full_vocab") continue;
+        if (scopeTag === "sweet" && !inSweetSpot(a)) continue;
         const s = primarySlice(a);
         const qv = qualityKlVal(s);
         if (!s || !isNum(qv)) continue;
@@ -6181,10 +6555,11 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       _frontierCacheMap = out;
       return out;
     }
-    function isParetoActive(arm, s) {
+    function isParetoActive(arm, s, useFullScope = false) {
       if (!s) return false;
-      if (state.qualityMode !== "macro" && arm && arm.slug) {
-        const fmap = computeActiveFrontierMap();
+      const scopeTag = (!useFullScope && state.scopeMode === "sweet") ? "sweet" : "all";
+      if ((state.qualityMode !== "macro" || scopeTag === "sweet") && arm && arm.slug) {
+        const fmap = computeActiveFrontierMap(useFullScope);
         const hit = fmap && fmap.get(arm.slug);
         return Boolean(hit && hit.isPareto);
       }
@@ -6195,10 +6570,11 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       if (typeof s.is_pareto_vram === "boolean") return s.is_pareto_vram;
       return s.is_pareto_optimal === true;
     }
-    function activeDeltaBpw(arm, s) {
+    function activeDeltaBpw(arm, s, useFullScope = false) {
       if (!s) return null;
-      if (state.qualityMode !== "macro" && arm && arm.slug) {
-        const fmap = computeActiveFrontierMap();
+      const scopeTag = (!useFullScope && state.scopeMode === "sweet") ? "sweet" : "all";
+      if ((state.qualityMode !== "macro" || scopeTag === "sweet") && arm && arm.slug) {
+        const fmap = computeActiveFrontierMap(useFullScope);
         const hit = fmap && fmap.get(arm.slug);
         return (hit && isNum(hit.deltaBpw)) ? Number(hit.deltaBpw) : null;
       }
@@ -6210,10 +6586,11 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       }
       return isNum(s.delta_bpw_eq) ? Number(s.delta_bpw_eq) : null;
     }
-    function activeRefBpw(arm, s) {
+    function activeRefBpw(arm, s, useFullScope = false) {
       if (!s) return null;
-      if (state.qualityMode !== "macro" && arm && arm.slug) {
-        const fmap = computeActiveFrontierMap();
+      const scopeTag = (!useFullScope && state.scopeMode === "sweet") ? "sweet" : "all";
+      if ((state.qualityMode !== "macro" || scopeTag === "sweet") && arm && arm.slug) {
+        const fmap = computeActiveFrontierMap(useFullScope);
         const hit = fmap && fmap.get(arm.slug);
         return (hit && isNum(hit.refBpw)) ? Number(hit.refBpw) : null;
       }
@@ -6570,10 +6947,12 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       if (g !== 0) return g;
       return (metricVal(a, "kl") ?? 999) - (metricVal(b, "kl") ?? 999);
     }
-    function filteredArms() {
+    function filteredArms(ignoreScope = false) {
       const q = state.search.trim().toLowerCase();
       const rig = rigSpec();
+      const curMeta = currentModelMeta();
       const rows = modelArms().filter(a => {
+        if (!ignoreScope && state.scopeMode === "sweet" && !inSweetSpot(a, curMeta)) return false;
         if (state.format !== "ALL" && a.format_label !== state.format) return false;
         if (state.provider !== "ALL" && a.provider !== state.provider) return false;
         if (state.tier !== "ALL" && a.trust_tier !== state.tier) return false;
@@ -6663,7 +7042,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       };
       arms.forEach(a => {
         const s = primarySlice(a);
-        if (isParetoActive(a, s)) { out.frontier += 1; out.frontierModels.add(a.family_key); }
+        if (isParetoActive(a, s, true)) { out.frontier += 1; out.frontierModels.add(a.family_key); }
         const c = bmClass(s ? s.benchmax_status : "N/A");
         if (c === "bm-ok") out.bmOk += 1; else if (c === "bm-watch") out.bmWatch += 1; else if (c === "bm-flag") out.bmAlarm += 1; else out.bmNa += 1;
         if (s && isNum(s.scored_tokens)) out.tok += Number(s.scored_tokens);
@@ -6732,6 +7111,8 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       state.provider = "ALL";
       state.showAll = false;
       paretoZoom = null;
+      const sc = modelScopeCounts();
+      if (sc.all > 0 && sc.sweet === 0) state.scopeMode = "all";
       window.history.replaceState(null, "", `#model=${encodeURIComponent(key)}`);
       renderAll();
     }
@@ -6772,7 +7153,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       const offChip = offArms.length
         ? `<span class="mode-badge" title="${esc(`${offArms.length} of ${arms.length} quants keep ${offNotes.join(" / ")} tables in System RAM (${Math.min(...offRams).toFixed(1)}-${Math.max(...offRams).toFixed(1)} GiB)`)}">System RAM offload: ${esc(offNotes.join(" / "))}</span>`
         : "";
-      const frontier = arms.filter(a => isParetoActive(a, primarySlice(a))).length;
+      const frontier = arms.filter(a => isParetoActive(a, primarySlice(a), true)).length;
       const provs = new Set(arms.map(a => a.provider)).size;
       const covChip = cur.coverage_note
         ? `<span class="mode-badge" title="${esc(cur.coverage_note)}">Coverage: ${cur.fast_core_rows && cur.fast_core_expected_rows ? `${cur.fast_core_rows}/${cur.fast_core_expected_rows} fast_core rows` : "partial pack"}</span>`
@@ -7163,12 +7544,23 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       const allModelCount = modelArms().length;
 
       if (!rows.length) {
+        const allMatches = state.scopeMode === "sweet" ? filteredArms(true).length : 0;
         const msg = allModelCount === 0
           ? "Evaluations for this model are queued in the 24/7 run pipeline and will appear automatically as they complete."
-          : "No quants match your current size or filter criteria. Try raising the hardware size preset or clearing filters.";
-        body.innerHTML = `<tr><td colspan="11"><div class="empty-state"><h3>No matching quants</h3><div>${esc(msg)}</div></div></td></tr>`;
-        mCards.innerHTML = `<div class="empty-state"><h3>No matching quants</h3><div>${esc(msg)}</div></div>`;
+          : (allMatches > 0
+            ? `No quants in Sweet Spot match your current filters (${allMatches} matching quant${allMatches === 1 ? "" : "s"} available under All).`
+            : "No quants match your current size or filter criteria. Try raising the hardware size preset or clearing filters.");
+        const switchBtn = allMatches > 0
+          ? `<div style="margin-top:10px"><button class="btn" type="button" data-empty-show-all="1">Show All (${allModelCount})</button></div>`
+          : "";
+        body.innerHTML = `<tr><td colspan="11"><div class="empty-state"><h3>No matching quants</h3><div>${esc(msg)}</div>${switchBtn}</div></td></tr>`;
+        mCards.innerHTML = `<div class="empty-state"><h3>No matching quants</h3><div>${esc(msg)}</div>${switchBtn}</div>`;
         foot.innerHTML = `<span>0 shown (${allModelCount} total for this model)</span>`;
+        [body, mCards].forEach(root => {
+          root.querySelectorAll("[data-empty-show-all]").forEach(btn => {
+            btn.addEventListener("click", () => setScopeMode("all"));
+          });
+        });
         return;
       }
 
@@ -7443,8 +7835,12 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       const moreBtn = rows.length > DEFAULT_TOP_N
         ? `<button class="btn" type="button" id="see-all-btn">${state.showAll ? `Show top ${DEFAULT_TOP_N}` : `Show all ${rows.length} quants`}</button>`
         : "";
+      const scCounts = modelScopeCounts();
+      const scopeFootNote = (state.scopeMode === "sweet" && scCounts.all > scCounts.sweet)
+        ? ` in Sweet Spot (${scCounts.all - scCounts.sweet} outside hidden)`
+        : "";
       foot.innerHTML = `
-        <span>Showing ${visible.length} of ${rows.length} matching quant(s)${esc(fitNote)} · ${IS_TOUCH ? "Tap" : "Click"} any row for all 10 domains, reliability, compare &amp; PNG card.</span>
+        <span>Showing ${visible.length} of ${rows.length} matching quant(s)${esc(scopeFootNote)}${esc(fitNote)} · ${IS_TOUCH ? "Tap" : "Click"} any row for all 10 domains, reliability, compare &amp; PNG card.</span>
         <div>${moreBtn}</div>`;
       const seeAll = document.getElementById("see-all-btn");
       if (seeAll) {
@@ -7676,14 +8072,42 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         return { arm: a, x, y, qVal, kl: Number(s.macro_all_kl), fid: Number(s.fidelity_pct) };
       });
 
+      const curMeta = currentModelMeta();
+      const offRefs = (curMeta && curMeta.official_refs) || {};
+      const topRef = offRefs.top_line || {
+        label: curMeta && curMeta.teacher_precision ? `Official ${curMeta.teacher_precision}` : "Official Base",
+        fidelity_pct: 100.0,
+        kl: 0.0,
+      };
+      const vertRef = offRefs.vertical_ref || null;
+      const vertRefX = (() => {
+        if (!vertRef) return null;
+        if (state.xMetric === "vram") return isNum(vertRef.gpu_vram_gib) ? Number(vertRef.gpu_vram_gib) : null;
+        if (state.xMetric === "total") return isNum(vertRef.total_footprint_gib) ? Number(vertRef.total_footprint_gib) : null;
+        if (state.xMetric === "bpw") return isNum(vertRef.gpu_bpw) ? Number(vertRef.gpu_bpw) : null;
+        if (state.xMetric === "total_bpw") return isNum(vertRef.total_bpw) ? Number(vertRef.total_bpw) : null;
+        return null;
+      })();
+
       let baseMinX = Math.min(...pts.map(p => p.x)), baseMaxX = Math.max(...pts.map(p => p.x));
       let baseMinY = Math.min(...pts.map(p => p.y)), baseMaxY = Math.max(...pts.map(p => p.y));
       if (Math.abs(baseMaxX - baseMinX) < 1e-6) { baseMinX -= 1; baseMaxX += 1; }
       if (Math.abs(baseMaxY - baseMinY) < 1e-6) { baseMinY -= 0.5; baseMaxY += 0.5; }
       const dx = (baseMaxX - baseMinX) * 0.08, dy = (baseMaxY - baseMinY) * 0.12;
       baseMinX = Math.max(0, baseMinX - dx); baseMaxX += dx;
-      baseMinY = Math.max(0, baseMinY - dy);
-      baseMaxY = state.yMetric === "fidelity" ? Math.min(100, baseMaxY + dy) : baseMaxY + dy;
+      // In All mode, make sure the official vertical reference line (FP8 or Native FP8/FP4) sits cleanly in range;
+      // in Sweet Spot mode, NEVER stretch the X-axis to the official base checkpoint.
+      if (state.scopeMode === "all" && vertRefX !== null && vertRefX > baseMaxX) {
+        const spanX = Math.max(1, vertRefX - baseMinX);
+        baseMaxX = vertRefX + spanX * 0.04;
+      }
+      if (state.yMetric === "kl") {
+        baseMinY = 0.0;
+        baseMaxY = baseMaxY + dy;
+      } else {
+        baseMinY = Math.max(0, baseMinY - dy);
+        baseMaxY = 100.0;
+      }
 
       paretoGeom = { W, H, padL, padR, padT, padB, plotW, plotH, baseMinX, baseMaxX, baseMinY, baseMaxY, yMetric: state.yMetric, btnFx: 0.5, btnFy: 0.5 };
       const zoomed = isParetoZoomed();
@@ -7796,6 +8220,59 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       };
       const placedBoxes = [dockBox];
       if (showHint) placedBoxes.push({ x0: padL + 4, y0: padT + 1, x1: padL + 8 + hintW, y1: padT + 17 });
+
+      // Official base weights reference lines (top horizontal BF16/Native teacher line + optional vertical Official FP8/Native line)
+      let refLinesSvg = "";
+      let refEdgeSvg = "";
+      const refTopVal = state.yMetric === "kl" ? 0.0 : 100.0;
+      const refTopY = sy(refTopVal);
+      const topRefLabel = narrow
+        ? `${topRef.label} (${state.yMetric === "kl" ? "KL=0" : "100%"})`
+        : `${topRef.label} (${state.yMetric === "kl" ? "KL = 0 teacher" : "100% teacher"})`;
+      if (refTopY >= padT - 1 && refTopY <= H - padB + 1) {
+        const ly = Math.max(padT + 1, Math.min(H - padB - 1, refTopY));
+        const topLblX = W - padR - 6;
+        const topLblY = Math.min(H - padB - 6, ly + (narrow ? 12 : 13));
+        const topLblW = topRefLabel.length * (fs - 1) * 0.62 + 12;
+        refLinesSvg += `<line class="p-ref-top-line" data-ref="top" x1="${padL}" y1="${ly.toFixed(1)}" x2="${W - padR}" y2="${ly.toFixed(1)}" stroke="#6EE7A0" stroke-width="1.6" stroke-dasharray="6,4" stroke-opacity="0.78" pointer-events="none"/>`;
+        if (!(!primPts.length && pts.length > 0)) {
+          refLinesSvg += `<rect x="${(topLblX - topLblW + 4).toFixed(1)}" y="${(topLblY - fs + 1).toFixed(1)}" width="${topLblW.toFixed(1)}" height="${(fs + 3).toFixed(1)}" rx="4" fill="rgba(16,14,12,0.82)" stroke="rgba(110,231,160,0.34)" stroke-width="0.8" pointer-events="none"/>`;
+          refLinesSvg += `<text class="p-ref-top-lbl" x="${topLblX.toFixed(1)}" y="${topLblY.toFixed(1)}" text-anchor="end" fill="#6EE7A0" font-size="${fs - 1}" font-weight="600" font-family="var(--font-mono)" pointer-events="none">${esc(topRefLabel)}</text>`;
+          placedBoxes.push({ x0: topLblX - topLblW, y0: topLblY - fs - 1, x1: topLblX + 4, y1: topLblY + 5 });
+        }
+      }
+      const vertRefValFmt = vertRefX !== null
+        ? (!isBpwAxis ? `${vertRefX.toFixed(1)} GiB` : `${vertRefX.toFixed(2)} bpw`)
+        : "";
+      if (vertRef && vertRefX !== null) {
+        if (vertRefX >= minX && vertRefX <= maxX) {
+          const vx = sx(vertRefX);
+          const vShort = narrow ? vertRef.label.replace(/^Official\s+/i, "") : vertRef.label;
+          const vLblTxt = `${vShort} · ${vertRefValFmt}`;
+          const vLblW = vLblTxt.length * (fs - 1) * 0.62 + 12;
+          const putLeft = (vx + 8 + vLblW) > (W - padR - 4);
+          const vLblX = putLeft ? (vx - 8) : (vx + 8);
+          const vAnchor = putLeft ? "end" : "start";
+          const vLblY = padT + (narrow ? 28 : 31);
+          const rx0 = putLeft ? (vLblX - vLblW + 4) : (vLblX - 4);
+          refLinesSvg += `<line class="p-ref-vert-line" data-ref="vertical" x1="${vx.toFixed(1)}" y1="${padT}" x2="${vx.toFixed(1)}" y2="${H - padB}" stroke="#60A5FA" stroke-width="1.6" stroke-dasharray="5,4" stroke-opacity="0.82" pointer-events="none"/>`;
+          refLinesSvg += `<rect x="${rx0.toFixed(1)}" y="${(vLblY - fs + 1).toFixed(1)}" width="${vLblW.toFixed(1)}" height="${(fs + 3).toFixed(1)}" rx="4" fill="rgba(16,14,12,0.86)" stroke="rgba(96,165,250,0.45)" stroke-width="0.9" pointer-events="none"/>`;
+          refLinesSvg += `<text class="p-ref-vert-lbl" x="${vLblX.toFixed(1)}" y="${vLblY.toFixed(1)}" text-anchor="${vAnchor}" fill="#93C5FD" font-size="${fs - 1}" font-weight="600" font-family="var(--font-mono)" pointer-events="none">${esc(vLblTxt)}</text>`;
+          placedBoxes.push({ x0: rx0 - 2, y0: vLblY - fs - 1, x1: rx0 + vLblW + 2, y1: vLblY + 5 });
+        } else if (vertRefX > maxX) {
+          const eShort = narrow ? vertRef.label.replace(/^Official\s+/i, "") : vertRef.label;
+          const eTxt = `${eShort}: ${vertRefValFmt} ->`;
+          const eW = eTxt.length * (fs - 1) * 0.62 + 14;
+          const eX = W - padR - 6;
+          const eY = padT + (narrow ? 28 : 31);
+          const eRectX = eX - eW + 4;
+          const eTip = `${vertRef.label} sits at ${vertRefValFmt} (right of current X axis). Click to show All quants.`;
+          refEdgeSvg = `<g class="p-ref-edge-btn" data-ref-action="show-all" role="button" tabindex="0" aria-label="${esc(eTip)}"><title>${esc(eTip)}</title>`
+            + `<rect x="${eRectX.toFixed(1)}" y="${(eY - fs + 1).toFixed(1)}" width="${eW.toFixed(1)}" height="${(fs + 4).toFixed(1)}" rx="5" fill="rgba(16,14,12,0.88)" stroke="rgba(96,165,250,0.55)" stroke-width="1"/>`
+            + `<text x="${(eX - 2).toFixed(1)}" y="${eY.toFixed(1)}" text-anchor="end" fill="#93C5FD" font-size="${fs - 1}" font-weight="600" font-family="var(--font-mono)">${esc(eTxt)}</text></g>`;
+          placedBoxes.push({ x0: eRectX - 2, y0: eY - fs - 1, x1: eX + 4, y1: eY + 6 });
+        }
+      }
       const dotBoxes = placedPts.map(p => ({ x0: p.px - 9, y0: p.py - 9, x1: p.px + 9, y1: p.py + 9, slug: p.arm.slug }));
       const boxesOverlap = (a, b) => !(a.x1 <= b.x0 || a.x0 >= b.x1 || a.y1 <= b.y0 || a.y0 >= b.y1);
       const labelOrder = [...placedPts].sort((a, b) => ((a.isPinned ? 0 : 1) - (b.isPinned ? 0 : 1)) || ((a.isFrontier ? 0 : 1) - (b.isFrontier ? 0 : 1)) || a.kl - b.kl);
@@ -7926,25 +8403,40 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         <defs><clipPath id="pareto-plot-clip"><rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}"/></clipPath></defs>
         <g class="layer-grid" pointer-events="none">${grid}</g>
         <g class="layer-plot" clip-path="url(#pareto-plot-clip)">
+          <g class="layer-refs" pointer-events="none">${refLinesSvg}</g>
           <g class="layer-hull" pointer-events="none">${hullPath}${pinnedPath}${topkOnlyBanner}${tethers}</g>
           <g class="layer-dots">${pinRings}${dots}</g>
           <g class="layer-labels" pointer-events="none">${labelHtmlParts.join("")}</g>
+          ${refEdgeSvg}
         </g>
         <text x="${(padL + plotW / 2).toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="#A39A8C" font-size="${fs}" pointer-events="none">${xLbl}</text>
         <text x="${narrow ? 11 : 14}" y="${(padT + plotH / 2).toFixed(1)}" text-anchor="middle" fill="#A39A8C" font-size="${fs}" pointer-events="none" transform="rotate(-90 ${narrow ? 11 : 14} ${(padT + plotH / 2).toFixed(1)})">${yLbl}</text>`;
       svg.querySelectorAll(".p-dot").forEach(bindParetoDot);
+      svg.querySelectorAll('[data-ref-action="show-all"]').forEach(el => {
+        el.addEventListener("click", () => setScopeMode("all"));
+        el.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setScopeMode("all"); }
+        });
+      });
 
       const nFront = hull.length;
       const axisName = state.xMetric === "vram"
         ? "GPU VRAM"
         : (state.xMetric === "total" ? "total GiB" : (state.xMetric === "total_bpw" ? "Total BPW" : "GPU BPW (excl. host table)"));
+      const viewTag = state.scopeMode === "sweet" ? " in Sweet Spot" : "";
       sub.textContent = zoomed
         ? `Zoomed ${paretoZoomFactor().toFixed(1)}x (${placedPts.filter(p => p.inStrict).length} of ${pts.length} quants in view on ${axisName}). Drag to pan, ${IS_TOUCH ? "pinch" : "hold Cmd+scroll"} or use +/- to zoom, ${IS_TOUCH ? "tap" : "double-click or"} Reset to fit.`
         : (hasPins
-          ? `Highlighting ${pinnedRaw.length} pinned quant${pinnedRaw.length === 1 ? "" : "s"} of ${pts.length} plotted on ${axisName}. ${IS_TOUCH ? "Pinch" : "Hold Cmd+scroll"} or use +/- to zoom; ${IS_TOUCH ? "tap" : "click"} Clear to reset pins.`
-          : `${nFront} frontier quant${nFront === 1 ? "" : "s"} of ${pts.length} plotted on ${axisName}: no other quant of this model is both smaller and closer to the teacher. ${IS_TOUCH ? "Pinch" : "Hold Cmd+scroll"} or use +/- to zoom, check rows below to pin, or ${IS_TOUCH ? "tap" : "click"} a dot to inspect.`);
+          ? `Highlighting ${pinnedRaw.length} pinned quant${pinnedRaw.length === 1 ? "" : "s"} of ${pts.length} plotted on ${axisName}${viewTag}. ${IS_TOUCH ? "Pinch" : "Hold Cmd+scroll"} or use +/- to zoom; ${IS_TOUCH ? "tap" : "click"} Clear to reset pins.`
+          : `${nFront} frontier quant${nFront === 1 ? "" : "s"} of ${pts.length} plotted on ${axisName}${viewTag}: no other quant in this view is both smaller and closer to the teacher. ${IS_TOUCH ? "Pinch" : "Hold Cmd+scroll"} or use +/- to zoom, check rows below to pin, or ${IS_TOUCH ? "tap" : "click"} a dot to inspect.`);
       const provs = Array.from(new Set(rows.map(a => a.provider))).sort();
+      const topLeg = `<span class="leg-item"><span class="leg-ref-top"></span>${esc(topRef.label)} (${state.yMetric === "kl" ? "KL=0" : "100%"})</span>`;
+      const vertLeg = (vertRef && vertRefX !== null)
+        ? `<span class="leg-item"><span class="leg-ref-vert"></span>${esc(vertRef.label)} (${esc(vertRefValFmt)})</span>`
+        : "";
       leg.innerHTML = `<span class="leg-item"><span class="leg-line"></span>Frontier line</span>`
+        + topLeg
+        + vertLeg
         + (hasPins ? `<span class="leg-item"><span class="leg-pin-line"></span>Pinned (${pinnedRaw.length})</span>` : "")
         + provs.map(p => `<span class="leg-item"><span class="leg-dot" style="background:${providerColor(p)}"></span>${esc(p)}</span>`).join("");
       syncPinUi();
@@ -9001,6 +9493,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       renderModelPicker();
       renderHwPresets();
       renderFilterDropdowns();
+      renderScopeBar();
       renderTable();
       renderPareto();
       renderReceipts();
@@ -9066,6 +9559,9 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
           setSegActive("#tier-group [data-tier]", "tier", state.tier);
           refresh();
         });
+      });
+      document.querySelectorAll("#scope-group [data-scope]").forEach(btn => {
+        btn.addEventListener("click", () => setScopeMode(btn.dataset.scope));
       });
       document.querySelectorAll("#view-group [data-view]").forEach(btn => {
         btn.addEventListener("click", () => setView(btn.dataset.view));
@@ -9294,6 +9790,9 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         const openTab = validTabs.includes(hTab) ? hTab : (hVs ? "compare" : "domains");
         const found = hq ? (RAW.arms || []).find(a => a.slug === hq) : null;
         if (found) state.model = found.family_key;
+        const scBoot = modelScopeCounts();
+        if (scBoot.all > 0 && scBoot.sweet === 0) state.scopeMode = "all";
+        if (found && !inSweetSpot(found, modelMetaByKey(found.family_key))) state.scopeMode = "all";
         renderAll();
         if (found) openDrawer(found.slug, openTab, hVs || null);
       } catch (err) {

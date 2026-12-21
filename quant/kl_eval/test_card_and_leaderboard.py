@@ -2434,3 +2434,131 @@ def test_muse_glimmer_30b_family_provider_int4_and_recipes(tmp_path: Path) -> No
     assert by_slug["muse-glimmer-30b-exlr8-k4"]["provider"] == "EXLR8"
     assert by_slug["muse-glimmer-30b-exlr8-k4"]["is_qat"] is False
     assert bl.validate_leaderboard_invariants(payload, require_pinned_shas=True) == []
+
+
+def test_sweet_spot_default_view_and_official_reference_lines(tmp_path: Path) -> None:
+    """Verify Sweet Spot bounds, official base reference lines metadata, and Playwright toggle UX."""
+    import functools
+    import http.server
+    import socketserver
+    import threading
+
+    res = tmp_path / "sweet_res"
+
+    def _add(slug: str, fam: str, fmt: str, prov: str, kl: float, vram: float, bpw: float, ram: float = 0.0) -> None:
+        adir = _write_arm(
+            res, slug, family=fam, fmt=fmt, macro_kl=kl, effective_bpw=bpw,
+            disk_size_gib=vram + ram, v1_fields=True, hf_repo=f"org/{slug}",
+        )
+        mp = adir / "run_meta.json"
+        rm = json.loads(mp.read_text(encoding="utf-8"))
+        rm.update({
+            "provider": prov,
+            "gpu_vram_gib": vram,
+            "ram_offload_gib": ram,
+            "total_footprint_gib": vram + ram,
+            "commit_sha": "b" * 40,
+        })
+        mp.write_text(json.dumps(rm), encoding="utf-8")
+
+    # Qwen4 (BF16 + Official FP8): 1 broken (<80%), 2 sweet spot (<=6 bpw & >=80%), 1 near-base (>6 bpw)
+    _add("qwen4-broken-iq1", "qwen4", "gguf", "Unsloth", kl=0.40, vram=8.0, bpw=1.96, ram=10.0)     # fid ~67.0% -> outside
+    _add("qwen4-sweet-k3", "qwen4", "exlr8", "EXLR8", kl=0.06, vram=14.0, bpw=3.43, ram=19.0)       # fid ~94.2% -> sweet
+    _add("qwen4-sweet-k4", "qwen4", "gguf", "Unsloth", kl=0.04, vram=19.0, bpw=4.66, ram=10.0)      # fid ~96.1% -> sweet
+    _add("qwen4-official-fp8", "qwen4", "fp8", "Qwen", kl=0.025, vram=36.912, bpw=9.049, ram=19.113)  # bpw 9.05 -> outside
+
+    # Mistral-5-Nano (Native FP8+MXFP4, 54.078 GiB decoder, 90% = 48.67 GiB): 1 broken, 1 sweet, 1 oversized
+    _add("mistral5-nano-broken", "mistral5-nano", "gguf", "ggml", kl=0.95, vram=34.0, bpw=3.07)     # fid ~38.7% -> outside
+    _add("mistral5-nano-sweet-k3", "mistral5-nano", "exlr8", "EXLR8", kl=0.02, vram=40.2, bpw=3.63)  # fid ~98.0% -> sweet
+    _add("mistral5-nano-oversized", "mistral5-nano", "gguf", "ggml", kl=0.003, vram=55.7, bpw=5.03)  # 55.7 > 48.67 -> outside
+
+    site_dir = tmp_path / "sweet_site"
+    payload = bl.build_leaderboard(
+        results_dir=res,
+        out_dir=site_dir,
+        public=True,
+        skip_cards=True,
+        assets_src=tmp_path / "none",
+    )
+
+    models_by_key = {m["key"]: m for m in payload["models"]}
+    q4m = models_by_key["qwen4"]
+    assert q4m["arms_count"] == 4
+    assert q4m["sweet_spot_arms_count"] == 2
+    assert q4m["sweet_spot"]["max_gpu_bpw"] == 6.0
+    assert q4m["sweet_spot"]["min_fidelity_pct"] == 80.0
+    assert q4m["official_refs"]["top_line"]["label"] == "Official BF16"
+    assert q4m["official_refs"]["vertical_ref"]["label"] == "Official FP8"
+    assert q4m["official_refs"]["vertical_ref"]["gpu_vram_gib"] == pytest.approx(36.912)
+
+    m5m = models_by_key["mistral5-nano"]
+    assert m5m["arms_count"] == 3
+    assert m5m["sweet_spot_arms_count"] == 1
+    assert m5m["sweet_spot"]["mode"] == "ratio_of_base"
+    assert m5m["sweet_spot"]["max_gpu_vram_gib"] == pytest.approx(48.67)
+    assert m5m["official_refs"]["top_line"]["label"] == "Official Native FP8+MXFP4"
+    assert m5m["official_refs"]["vertical_ref"]["gpu_vram_gib"] == pytest.approx(54.078)
+
+    # Zero em-dashes or en-dashes in generated HTML or leaderboard JSON
+    html_out = (site_dir / "index.html").read_text(encoding="utf-8")
+    json_out = (site_dir / "data" / "leaderboard.json").read_text(encoding="utf-8")
+    assert "\u2014" not in html_out and "\u2013" not in html_out and "&mdash;" not in html_out
+    assert "\u2014" not in json_out and "\u2013" not in json_out
+    rc.assert_clean(html_out, public=True, where="sweet_site/index.html")
+
+    sync_api = pytest.importorskip("playwright.sync_api")
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(site_dir))
+
+    class _SilentServer(socketserver.TCPServer):
+        allow_reuse_address = True
+
+    srv = _SilentServer(("127.0.0.1", 0), handler)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    port = srv.server_address[1]
+    try:
+        with sync_api.sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True)
+            try:
+                page = browser.new_page(viewport={"width": 1440, "height": 900})
+                page.route("**/analytics.adaptdigitalsolutions.com/**", lambda r: r.abort())
+                page.goto(f"http://127.0.0.1:{port}/index.html#model=qwen4", wait_until="networkidle", timeout=20000)
+
+                # Default Sweet Spot active: 2 of 4 shown, top BF16 ref line present, right-edge Official FP8 callout present
+                assert page.locator("#scope-sweet-btn").inner_text().strip() == "Sweet Spot (2)"
+                assert page.locator("#scope-all-btn").inner_text().strip() == "All (4)"
+                assert page.locator("#scope-sweet-btn").get_attribute("aria-pressed") == "true"
+                assert page.locator("#table-body tr[data-slug]").count() == 2
+                assert page.locator('#pareto-svg line[data-ref="top"]').count() == 1
+                assert page.locator('#pareto-svg [data-ref-action="show-all"]').count() == 1
+                assert float(page.locator("#pareto-svg").get_attribute("data-xmax")) < 25.0
+
+                # Click right-edge Official FP8 callout -> switches to All (4) and shows vertical Official FP8 line!
+                page.locator('#pareto-svg [data-ref-action="show-all"]').click()
+                assert page.locator("#scope-all-btn").get_attribute("aria-pressed") == "true"
+                assert page.locator("#table-body tr[data-slug]").count() == 4
+                assert page.locator('#pareto-svg line[data-ref="top"]').count() == 1
+                assert page.locator('#pareto-svg line[data-ref="vertical"]').count() == 1
+                assert float(page.locator("#pareto-svg").get_attribute("data-xmax")) >= 36.9
+
+                # Switch back to Sweet Spot and switch to Mistral-5-Nano -> 1 of 3 in Sweet Spot
+                page.locator("#scope-sweet-btn").click()
+                page.locator('#model-picker [data-model="mistral5-nano"]').click()
+                assert page.locator("#scope-sweet-btn").inner_text().strip() == "Sweet Spot (1)"
+                assert page.locator("#scope-all-btn").inner_text().strip() == "All (3)"
+                assert page.locator("#table-body tr[data-slug]").count() == 1
+                assert page.locator('#pareto-svg [data-ref-action="show-all"]').count() == 1
+
+                # Deep-link on fresh load to an arm outside Sweet Spot auto-switches to All
+                page2 = browser.new_page(viewport={"width": 1440, "height": 900})
+                page2.route("**/analytics.adaptdigitalsolutions.com/**", lambda r: r.abort())
+                page2.goto(f"http://127.0.0.1:{port}/index.html#quant=qwen4-official-fp8", wait_until="networkidle", timeout=20000)
+                assert page2.locator("#scope-all-btn").get_attribute("aria-pressed") == "true"
+                assert page2.locator('#table-body tr[data-slug="qwen4-official-fp8"]').count() == 1
+                page2.close()
+                page.close()
+            finally:
+                browser.close()
+    finally:
+        srv.shutdown()
+        srv.server_close()

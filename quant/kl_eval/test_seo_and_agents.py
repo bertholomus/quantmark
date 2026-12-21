@@ -637,7 +637,7 @@ def test_build_leaderboard_auto_generates_seo_and_agent_files(tmp_path: Path) ->
         pytest.skip("public_receipts directory not present")
 
     # Grumpy M1 regression: default strict mode (quarantine_divergent_teachers=False) MUST fail closed
-    # on the 4 divergent DS41 fast_core-only arms in public_receipts/ (NEVER skipped due to trust_tier="community"!)
+    # on any remaining divergent DS41 fast_core-only arms in public_receipts/ (NEVER skipped due to trust_tier="community"!)
     with pytest.raises(ValueError, match="TEACHER CONSISTENCY GATE FAILED") as exc_info:
         bl.build_leaderboard(
             results_dir=receipts_dir,
@@ -649,10 +649,11 @@ def test_build_leaderboard_auto_generates_seo_and_agent_files(tmp_path: Path) ->
             quarantine_divergent_teachers=False,
         )
     msg = str(exc_info.value)
-    for bad_slug in ("ds41-exlr8-bit285", "ds41-exlr8-bit293", "ds41-exlr8-k3", "ds41-exlr8-k4"):
+    for bad_slug in ("ds41-exlr8-bit285", "ds41-exlr8-bit293", "ds41-exlr8-k3"):
         assert bad_slug in msg, f"Expected {bad_slug} in strict teacher-gate failure: {msg}"
+    assert "ds41-exlr8-k4" not in msg, f"ds41-exlr8-k4 was re-scored clean and should no longer be quarantined: {msg}"
 
-    # Explicit quarantine mode isolates the 4 divergent DS41 arms and generates all SEO & agent artifacts cleanly
+    # Explicit quarantine mode isolates the remaining divergent DS41 arms and generates all SEO & agent artifacts cleanly
     out_dir = tmp_path / "built_site"
     payload = bl.build_leaderboard(
         results_dir=receipts_dir,
@@ -663,9 +664,10 @@ def test_build_leaderboard_auto_generates_seo_and_agent_files(tmp_path: Path) ->
         validate_invariants=True,
         quarantine_divergent_teachers=True,
     )
-    assert payload["arms_count"] >= 190
+    assert payload["arms_count"] >= 230
     q_slugs = {q["slug"] for q in payload["quarantined_arms"]}
-    assert {"ds41-exlr8-bit285", "ds41-exlr8-bit293", "ds41-exlr8-k3", "ds41-exlr8-k4"}.issubset(q_slugs)
+    assert {"ds41-exlr8-bit285", "ds41-exlr8-bit293", "ds41-exlr8-k3"}.issubset(q_slugs)
+    assert "ds41-exlr8-k4" not in q_slugs
     assert (out_dir / "robots.txt").is_file()
     assert (out_dir / "sitemap.xml").is_file()
     assert (out_dir / "llms.txt").is_file()
