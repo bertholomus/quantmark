@@ -7262,6 +7262,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         </div>
         <div class="p-tip-grid">${rows.join("")}</div>
         ${memOf(a).ram > 0 ? `<div class="p-tip-note">${esc(memOf(a).note)}</div>` : (memOf(a).recorded ? "" : `<div class="p-tip-note">On-disk size; no VRAM / RAM split recorded</div>`)}
+        ${d.overlapCount > 0 ? `<div class="p-tip-note">+${d.overlapCount} overlapping quant${d.overlapCount === 1 ? "" : "s"} here: zoom in or pick from the table below</div>` : ""}
         <div class="p-tip-hint">Click dot to open full teardown</div>`;
     }
     function placePTip(el, dot) {
@@ -7504,7 +7505,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         ? `<text x="${W - padR - 4}" y="${padT + 14}" text-anchor="end" fill="#F59E0B" font-size="11.5" font-weight="600" pointer-events="none">Top-K LB fallback only (no exact full-vocab frontier)</text>`
         : "";
 
-      // Deterministic circle-center collision relaxation on points inside the visible plot window
+      // Exact data coordinates for every dot (never displace/jitter dots off their true x/y values)
       const mappedPts = pts.map((p, idx) => {
         const tx = sx(p.x), ty = sy(p.y);
         const isFrontier = hullSet.has(p.arm.slug);
@@ -7512,7 +7513,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         const inStrict = tx >= padL && tx <= W - padR && ty >= padT && ty <= H - padB;
         const inView = tx >= padL - 12 && tx <= W - padR + 12 && ty >= padT - 12 && ty <= H - padB + 12;
         const rDot = narrow ? (isPinned ? 6.5 : (isFrontier ? 5.5 : 4.2)) : (isPinned ? 7.5 : (isFrontier ? 6.5 : 5.0));
-        return { ...p, idx, tx, ty, px: tx, py: ty, r: rDot, isFrontier, isPinned, inStrict, inView };
+        return { ...p, idx, tx, ty, px: tx, py: ty, r: rDot, isFrontier, isPinned, inStrict, inView, overlapCount: 0 };
       }).sort((a, b) => String(a.arm.slug).localeCompare(String(b.arm.slug)));
       const placedPts = zoomed ? mappedPts.filter(p => p.inView) : mappedPts;
       const anchorPool = (() => {
@@ -7529,37 +7530,15 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         paretoGeom.btnFx = Math.max(0.05, Math.min(0.95, xs[mid]));
         paretoGeom.btnFy = Math.max(0.05, Math.min(0.95, ys[mid]));
       }
-      const minCenterDist = narrow ? 13.5 : 17.0;
-      const xLo = padL + 9, xHi = W - padR - 9, yLo = padT + 9, yHi = H - padB - 9;
-      for (let iter = 0; iter < 140; iter++) {
-        let moved = false;
-        for (let i = 0; i < placedPts.length; i++) {
-          for (let j = i + 1; j < placedPts.length; j++) {
-            const a = placedPts[i], b = placedPts[j];
-            let dxp = b.px - a.px, dyp = b.py - a.py;
-            let dist = Math.hypot(dxp, dyp);
-            if (dist < minCenterDist) {
-              if (dist < 1e-4) {
-                const ang = ((i * 2.399963 + j * 1.17) % (Math.PI * 2));
-                dxp = Math.cos(ang);
-                dyp = Math.sin(ang);
-                dist = 1.0;
-              } else {
-                dxp /= dist;
-                dyp /= dist;
-              }
-              const push = (minCenterDist - dist) * 0.52 + 0.15;
-              const ax = a.px - dxp * push, ay = a.py - dyp * push;
-              const bx = b.px + dxp * push, by = b.py + dyp * push;
-              a.px = a.inStrict ? Math.max(xLo, Math.min(xHi, ax)) : ax;
-              a.py = a.inStrict ? Math.max(yLo, Math.min(yHi, ay)) : ay;
-              b.px = b.inStrict ? Math.max(xLo, Math.min(xHi, bx)) : bx;
-              b.py = b.inStrict ? Math.max(yLo, Math.min(yHi, by)) : by;
-              moved = true;
-            }
+      const overlapDist = narrow ? 7.5 : 9.0;
+      for (let i = 0; i < placedPts.length; i++) {
+        for (let j = i + 1; j < placedPts.length; j++) {
+          const a = placedPts[i], b = placedPts[j];
+          if (Math.hypot(b.px - a.px, b.py - a.py) <= overlapDist) {
+            a.overlapCount += 1;
+            b.overlapCount += 1;
           }
         }
-        if (!moved) break;
       }
 
       // Bounding-box label placement, clamped inside [padL + 4, W - padR - 4] x [padT + 2, H - padB - 4]
@@ -7662,9 +7641,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         }
       }
 
-      const tethers = placedPts.filter(p => Math.hypot(p.px - p.tx, p.py - p.ty) > 3.0).map(p =>
-        `<line x1="${p.tx.toFixed(1)}" y1="${p.ty.toFixed(1)}" x2="${p.px.toFixed(1)}" y2="${p.py.toFixed(1)}" stroke="${p.isPinned ? "rgba(255,194,74,0.65)" : "rgba(242,237,228,0.28)"}" stroke-width="1" stroke-dasharray="2,2" pointer-events="none"/>`
-      ).join("");
+      const tethers = "";
       const placedBySlug = new Map(placedPts.map(p => [p.arm.slug, p]));
       const pinnedLineCoords = pinnedRaw.map(p => {
         const pl = placedBySlug.get(p.arm.slug);
@@ -7678,7 +7655,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         `<circle class="p-pin-ring" data-pin-ring="${esc(p.arm.slug)}" cx="${p.px.toFixed(1)}" cy="${p.py.toFixed(1)}" r="${narrow ? "9.5" : "11.0"}"></circle>`
       ).join("");
       const dots = dotOrder.map(p => {
-        paretoTipData.set(p.arm.slug, { arm: p.arm, fid: p.fid, kl: p.kl, isFrontier: p.isFrontier });
+        paretoTipData.set(p.arm.slug, { arm: p.arm, fid: p.fid, kl: p.kl, isFrontier: p.isFrontier, overlapCount: p.overlapCount });
         const col = providerColor(p.arm.provider);
         const isFrontier = p.isFrontier;
         const isPinned = p.isPinned;
