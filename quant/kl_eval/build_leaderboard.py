@@ -666,6 +666,8 @@ def clean_format_label(raw_fmt: str) -> str:
         return "FITQ"
     if s == "ftq" or "ftq" in s:
         return "FTQ"
+    if s == "utq" or "utq" in s:
+        return "UTQ"
     if s in ("int4", "fractional_q4"):
         return "INT4"
     return raw_fmt.upper() if raw_fmt else "QUANT"
@@ -1349,7 +1351,7 @@ _NEUTRAL_HIGH_PREC_RE = re.compile(
     r"(?:^|[-_.\s/])(?:ud[-_])?(?:q8[-_]?0|q8[-_]?k(?:[-_]?xl)?|fp8)(?:[-_.\s/]|$)",
     re.I,
 )
-_VENDOR_LOW_BIT_FORMATS = {"exlr8", "exl3", "fitq", "fitq2"}
+_VENDOR_LOW_BIT_FORMATS = {"exlr8", "exl3", "fitq", "fitq2", "utq"}
 _VENDOR_ANCHOR_PROVIDERS = {"exlr8", "kindling", "kindling ai"}
 
 
@@ -2908,6 +2910,38 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
                 summary="Exact --preset and --cache-gb tuning flags documented on the checkpoint repository.",
                 url=repo_url or "https://pypi.org/project/lookatmyquant/",
                 cmd=f"lamq generate {repo} -p \"Explain sparse MoE routing.\"",
+            ),
+        ]
+
+    # 7b. UTQ (Unified Trellis Quantization, utq.v1 — CUDA vLLM + Apple Silicon MLX/oMLX)
+    if fmt == "utq":
+        return [
+            _recipe(
+                rid=f"{fam}-utq-vllm",
+                title="vLLM Server (UTQ CUDA)",
+                engine="vLLM + utq",
+                hardware="NVIDIA CUDA (16-32 GB VRAM)",
+                summary="Install utq==0.1.0 and serve the unmodified utq.v1 safetensors checkpoint in vLLM.",
+                url=repo_url or "https://pypi.org/project/utq/",
+                cmd=f"pip install utq==0.1.0 && vllm serve {repo} --trust-remote-code --language-model-only --gpu-memory-utilization 0.95",
+            ),
+            _recipe(
+                rid=f"{fam}-utq-mlx",
+                title="UTQ on Apple Silicon (MLX / oMLX)",
+                engine="utq.mlx",
+                hardware="Apple Silicon Mac (16-64 GB)",
+                summary="Run the exact same utq.v1 safetensors checkpoint natively on Apple Silicon Metal with zero re-encoding.",
+                url=repo_url or "https://pypi.org/project/utq/",
+                cmd=f'pip install "utq[mlx,vlm]==0.1.0" tiktoken xgrammar && utq mlx generate {repo} --trust-remote-code -p "Write a Python LRU cache." -n 128',
+            ),
+            _recipe(
+                rid=f"{fam}-utq-verify",
+                title="Verify UTQ Checksums Locally (stdlib-only)",
+                engine="utq CLI",
+                hardware="Any CPU / GPU",
+                summary="Verify utq.v1 shard alignment, header metadata, and SHA-256 digests directly from disk.",
+                url=repo_url or "https://pypi.org/project/utq/",
+                cmd=f"pip install --no-deps utq==0.1.0 && utq verify ./{repo.split('/')[-1]} --strict-align --check-sha256",
             ),
         ]
 
@@ -6325,6 +6359,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       fmt_mxfp4: { t: "MXFP4 Format (Microscaling FP4)", b: "OCP Microscaling 4-bit floating-point format sharing a power-of-two scale exponent across 32-weight blocks.", h: "Hardware-friendly 4-bit format used in several native MoE checkpoints." },
       fmt_fp8: { t: "FP8 Format (8-bit Floating Point)", b: "8-bit floating-point weights (typically E4M3), halving BF16 weight memory while staying near-lossless.", h: "Common high-fidelity baseline (~99%+ fidelity)." },
       fmt_awq: { t: "AWQ Format (Activation-Aware)", b: "Activation-Aware Weight Quantization (typically W4A16) that protects salient weight channels using activation statistics.", h: "Fast standard 4-bit GPU format supported by vLLM, SGLang, and TensorRT-LLM." },
+      fmt_utq: { t: "UTQ Format (Unified Trellis Quantization, utq.v1)", b: "Open cross-backend 1.5-6.0 bpw trellis quantization format (Apache-2.0) running unmodified safetensors shards on both NVIDIA CUDA (vLLM) and Apple Silicon (MLX/oMLX).", h: "Single checkpoint with bundled NF4 PLE and INT8 auxiliary projections." },
       fmt_lamq: { t: "Quantization Format", b: "Weight compression format used to quantize this model checkpoint.", h: "Compare across formats on the Pareto chart to see which gives the best fidelity at your size budget." },
       eval_backend_dequant: {
         t: "Eval Backend: dequant_ref_only",
@@ -6357,6 +6392,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       if (u === "MXFP4") return "fmt_mxfp4";
       if (u === "FP8") return "fmt_fp8";
       if (u === "AWQ") return "fmt_awq";
+      if (u === "UTQ") return "fmt_utq";
       return "fmt_lamq";
     }
     function domTipKey(domKey) {
