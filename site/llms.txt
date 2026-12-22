@@ -2,7 +2,7 @@
 
 > QuantMark measures exact FP64 full-vocabulary KL divergence of quantized LLMs against unmodified native-precision base teachers (BF16 or native FP8/FP4 with BF16 compute) across 10 domains (6 core + 4 held-out canary), 32K long-context, deterministic Layer-2 procedural splits, and a held-out Benchmax overfitting check. Higher Fidelity % (100 * exp(-Macro KL)) and lower Macro KL mean closer agreement with the full-precision teacher.
 
-Snapshot: 2026-12-22T13:32:20Z | 8 active model families | 304 active quants (quarantined arms excluded).
+Snapshot: 2026-12-22T14:03:17Z | 8 active model families | 308 active quants (quarantined arms excluded).
 
 ## Quick Machine-Readable Endpoints (Zero JS, 1 Fetch)
 
@@ -32,12 +32,12 @@ quantmark best --list-models --json
 
 ## Active Model Families and Per-Model Endpoints
 
-- `qwen4` (Qwen4-35B-A3B, teacher `Qwen/Qwen4-35B-A3B`, 109 quants, formats: exl3, exlr8, fitq, fitq2, fp8, gguf, nvfp4, utq): top overall `Qwen4 Unsloth (Q8_0) (97.56%, 35.6 GiB VRAM)` | JSON: https://kindlingai.github.io/quantmark/api/v1/models/qwen4.json | Page: https://kindlingai.github.io/quantmark/models/qwen4/
+- `qwen4` (Qwen4-35B-A3B, teacher `Qwen/Qwen4-35B-A3B`, 111 quants, formats: exl3, exlr8, fitq, fitq2, fp8, gguf, nvfp4, utq): top overall `Qwen4 Unsloth (Q8_0) (97.56%, 35.6 GiB VRAM)` | JSON: https://kindlingai.github.io/quantmark/api/v1/models/qwen4.json | Page: https://kindlingai.github.io/quantmark/models/qwen4/
 - `muse-glimmer-30b` (Muse-Glimmer-1.5-30B, teacher `meta-models/Muse-Glimmer-1.5-30B`, 38 quants, formats: exlr8, fitq2, gguf, int4, nvfp4): top overall `Muse-Glimmer-1.5-30B Unsloth (Q8_0) (99.94%, 27.6 GiB VRAM)` | JSON: https://kindlingai.github.io/quantmark/api/v1/models/muse-glimmer-30b.json | Page: https://kindlingai.github.io/quantmark/models/muse-glimmer-30b/
 - `ds41` (DeepSeek-V4.1-Flash-1214, teacher `deepseek-ai/DeepSeek-V4.1-Flash-1214`, 33 quants, formats: exl3, exlr8, gguf): top overall `Unsloth UD-Q4_K_XL (98.13%, 277.2 GiB VRAM)` | JSON: https://kindlingai.github.io/quantmark/api/v1/models/ds41.json | Page: https://kindlingai.github.io/quantmark/models/ds41/
 - `glm53` (GLM-5.3-Flash, teacher `zai-org/GLM-5.3-Flash-BF16`, 33 quants, formats: exlr8, gguf): top overall `Unsloth Q8_0 (99.06%, 317.6 GiB VRAM)` | JSON: https://kindlingai.github.io/quantmark/api/v1/models/glm53.json | Page: https://kindlingai.github.io/quantmark/models/glm53/
+- `mistral5-nano` (Mistral-5-Nano-95B, teacher `mistralai/NemoChonk-Nano-95B-A7B-Preview`, 26 quants, formats: exlr8, fitq, gguf, lamq): top overall `Mistral 5 Nano Unsloth (UD-Q8_K_XL) (99.81%, 54.0 GiB VRAM)` | JSON: https://kindlingai.github.io/quantmark/api/v1/models/mistral5-nano.json | Page: https://kindlingai.github.io/quantmark/models/mistral5-nano/
 - `qwen38` (Qwen3.8-27B, teacher `Qwen/Qwen3.8-27B`, 24 quants, formats: exlr8, fp8, gguf): top overall `Qwen3.8-27B Unsloth (Q8_0) (99.93%, 27.1 GiB VRAM)` | JSON: https://kindlingai.github.io/quantmark/api/v1/models/qwen38.json | Page: https://kindlingai.github.io/quantmark/models/qwen38/
-- `mistral5-nano` (Mistral-5-Nano-95B, teacher `mistralai/NemoChonk-Nano-95B-A7B-Preview`, 24 quants, formats: exlr8, fitq, gguf, lamq): top overall `Mistral 5 Nano Unsloth (UD-Q8_K_XL) (99.81%, 54.0 GiB VRAM)` | JSON: https://kindlingai.github.io/quantmark/api/v1/models/mistral5-nano.json | Page: https://kindlingai.github.io/quantmark/models/mistral5-nano/
 - `gemma4-26b` (Gemma-4-26B-A4B, teacher `google/gemma-4-26B-A4B-it`, 22 quants, formats: gguf): top overall `Gemma-4-26B-A4B ggml-org (Q8_0) (99.20%, 25.0 GiB VRAM)` | JSON: https://kindlingai.github.io/quantmark/api/v1/models/gemma4-26b.json | Page: https://kindlingai.github.io/quantmark/models/gemma4-26b/
 - `gemma4-31b` (Gemma-4-31B, teacher `google/gemma-4-31B-it`, 21 quants, formats: gguf): top overall `Gemma-4-31B-Dense ggml-org (Q8_0) (99.82%, 30.4 GiB VRAM)` | JSON: https://kindlingai.github.io/quantmark/api/v1/models/gemma4-31b.json | Page: https://kindlingai.github.io/quantmark/models/gemma4-31b/
 
@@ -96,6 +96,18 @@ Teacher: `zai-org/GLM-5.3-Flash-BF16` (Native BF16) | API: https://kindlingai.gi
 
 Best by format: EXLR8: `glm53-exlr8-bit429` (97.89%, 163.3 GiB) | GGUF: `glm53-unsloth-q8-0` (99.06%, 317.6 GiB).
 
+### Mistral-5-Nano-95B (`mistral5-nano`)
+Teacher: `mistralai/NemoChonk-Nano-95B-A7B-Preview` (Native FP8 + MXFP4 (BF16 compute)) | API: https://kindlingai.github.io/quantmark/api/v1/models/mistral5-nano.json
+
+| VRAM Tier | Best Quant | Format | Fidelity | Macro KL | VRAM | Total | BPW | Repo |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| <=24GB | Mistral 5 Nano LookAtMyQuant (24GB tier3_mac24) (`mistral5-nano-lamq-24gb`) | LAMQ | 82.09% | 0.1973 | 23.9 GiB | 23.9 GiB | 2.15 | shinmegamiboson/Mistral-5-Nano-LookAtMyQuant-24GB |
+| <=32GB | Mistral 5 Nano EXLR8 (k2) (`mistral5-nano-exlr8-k2`) | EXLR8 | 93.58% | 0.0664 | 29.7 GiB | 29.7 GiB | 2.68 | kindlingai/mistral-5-nano-95b-exlr8 |
+| <=48GB | Mistral 5 Nano EXLR8 (k3) (`mistral5-nano-exlr8-k3`) | EXLR8 | 98.21% | 0.0180 | 40.2 GiB | 40.2 GiB | 3.63 | kindlingai/mistral-5-nano-95b-exlr8 |
+| <=64GB | Mistral 5 Nano Unsloth (UD-Q8_K_XL) (`mistral5-nano-unsloth-ud-q8-k-xl`) | GGUF | 99.81% | 0.0019 | 54.0 GiB | 54.0 GiB | 4.88 | unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF |
+
+Best by format: EXLR8: `mistral5-nano-exlr8-dense-k4` (98.95%, 49.9 GiB) | FITQ: `mistral5-nano-oxil-q2p5-fitq-mtp` (93.00%, 33.3 GiB) | GGUF: `mistral5-nano-unsloth-ud-q8-k-xl` (99.81%, 54.0 GiB) | LAMQ: `mistral5-nano-lamq-38gb` (96.85%, 37.2 GiB).
+
 ### Qwen3.8-27B (`qwen38`)
 Teacher: `Qwen/Qwen3.8-27B` (Native BF16) | API: https://kindlingai.github.io/quantmark/api/v1/models/qwen38.json
 
@@ -108,18 +120,6 @@ Teacher: `Qwen/Qwen3.8-27B` (Native BF16) | API: https://kindlingai.github.io/qu
 | <=32GB | Qwen3.8-27B Unsloth (Q8_0) (`qwen38-unsloth-q8-0`) | GGUF | 99.93% | 0.0007 | 27.1 GiB | 27.1 GiB | 8.47 | unsloth/Qwen3.8-27B-GGUF |
 
 Best by format: EXLR8: `qwen38-exlr8-bit235` (90.51%, 11.6 GiB) | FP8: `qwen38-official-fp8` (99.72%, 28.3 GiB) | GGUF: `qwen38-unsloth-q8-0` (99.93%, 27.1 GiB).
-
-### Mistral-5-Nano-95B (`mistral5-nano`)
-Teacher: `mistralai/NemoChonk-Nano-95B-A7B-Preview` (Native FP8 + MXFP4 (BF16 compute)) | API: https://kindlingai.github.io/quantmark/api/v1/models/mistral5-nano.json
-
-| VRAM Tier | Best Quant | Format | Fidelity | Macro KL | VRAM | Total | BPW | Repo |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| <=24GB | Mistral 5 Nano LookAtMyQuant (24GB tier3_mac24) (`mistral5-nano-lamq-24gb`) | LAMQ | 82.09% | 0.1973 | 23.9 GiB | 23.9 GiB | 2.15 | shinmegamiboson/Mistral-5-Nano-LookAtMyQuant-24GB |
-| <=32GB | Mistral 5 Nano EXLR8 (k2) (`mistral5-nano-exlr8-k2`) | EXLR8 | 93.58% | 0.0664 | 29.7 GiB | 29.7 GiB | 2.68 | kindlingai/mistral-5-nano-95b-exlr8 |
-| <=48GB | Mistral 5 Nano EXLR8 (k3) (`mistral5-nano-exlr8-k3`) | EXLR8 | 98.21% | 0.0180 | 40.2 GiB | 40.2 GiB | 3.63 | kindlingai/mistral-5-nano-95b-exlr8 |
-| <=64GB | Mistral 5 Nano Unsloth (UD-Q8_K_XL) (`mistral5-nano-unsloth-ud-q8-k-xl`) | GGUF | 99.81% | 0.0019 | 54.0 GiB | 54.0 GiB | 4.88 | unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF |
-
-Best by format: EXLR8: `mistral5-nano-exlr8-dense-k4` (98.95%, 49.9 GiB) | FITQ: `mistral5-nano-oxil-q2p5-fitq-mtp` (93.00%, 33.3 GiB) | GGUF: `mistral5-nano-unsloth-ud-q8-k-xl` (99.81%, 54.0 GiB) | LAMQ: `mistral5-nano-lamq-38gb` (96.85%, 37.2 GiB).
 
 ### Gemma-4-26B-A4B (`gemma4-26b`)
 Teacher: `google/gemma-4-26B-A4B-it` (Native BF16) | API: https://kindlingai.github.io/quantmark/api/v1/models/gemma4-26b.json
