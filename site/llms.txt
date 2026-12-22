@@ -2,7 +2,7 @@
 
 > QuantMark measures exact FP64 full-vocabulary KL divergence of quantized LLMs against unmodified native-precision base teachers (BF16 or native FP8/FP4 with BF16 compute) across 10 domains (6 core + 4 held-out canary), 32K long-context, deterministic Layer-2 procedural splits, and a held-out Benchmax overfitting check. Higher Fidelity % (100 * exp(-Macro KL)) and lower Macro KL mean closer agreement with the full-precision teacher.
 
-Snapshot: 2026-12-22T04:48:33Z | 8 active model families | 269 active quants (quarantined arms excluded).
+Snapshot: 2026-12-22T05:32:45Z | 8 active model families | 272 active quants (quarantined arms excluded).
 
 ## Quick Machine-Readable Endpoints (Zero JS, 1 Fetch)
 
@@ -33,11 +33,11 @@ quantmark best --list-models --json
 ## Active Model Families and Per-Model Endpoints
 
 - `qwen4` (Qwen4-35B-A3B, teacher `Qwen/Qwen4-35B-A3B`, 90 quants, formats: exl3, exlr8, fitq, fitq2, fp8, gguf, nvfp4): top overall `Qwen4 Unsloth (Q8_0) (97.56%, 35.6 GiB VRAM)` | JSON: https://kindlingai.github.io/quantmark/api/v1/models/qwen4.json | Page: https://kindlingai.github.io/quantmark/models/qwen4/
+- `muse-glimmer-30b` (Muse-Glimmer-1.5-30B, teacher `meta-models/Muse-Glimmer-1.5-30B`, 35 quants, formats: exlr8, fitq2, gguf, int4, nvfp4): top overall `Muse-Glimmer-1.5-30B Unsloth (Q8_0) (99.94%, 27.6 GiB VRAM)` | JSON: https://kindlingai.github.io/quantmark/api/v1/models/muse-glimmer-30b.json | Page: https://kindlingai.github.io/quantmark/models/muse-glimmer-30b/
 - `glm53` (GLM-5.3-Flash, teacher `zai-org/GLM-5.3-Flash-BF16`, 33 quants, formats: exlr8, gguf): top overall `Unsloth Q8_0 (99.06%, 317.6 GiB VRAM)` | JSON: https://kindlingai.github.io/quantmark/api/v1/models/glm53.json | Page: https://kindlingai.github.io/quantmark/models/glm53/
-- `muse-glimmer-30b` (Muse-Glimmer-1.5-30B, teacher `meta-models/Muse-Glimmer-1.5-30B`, 33 quants, formats: exlr8, fitq2, gguf, int4, nvfp4): top overall `Muse-Glimmer-1.5-30B Unsloth (Q8_0) (99.94%, 27.6 GiB VRAM)` | JSON: https://kindlingai.github.io/quantmark/api/v1/models/muse-glimmer-30b.json | Page: https://kindlingai.github.io/quantmark/models/muse-glimmer-30b/
 - `qwen38` (Qwen3.8-27B, teacher `Qwen/Qwen3.8-27B`, 24 quants, formats: exlr8, fp8, gguf): top overall `Qwen3.8-27B Unsloth (Q8_0) (99.93%, 27.1 GiB VRAM)` | JSON: https://kindlingai.github.io/quantmark/api/v1/models/qwen38.json | Page: https://kindlingai.github.io/quantmark/models/qwen38/
 - `mistral5-nano` (Mistral-5-Nano-95B, teacher `mistralai/NemoChonk-Nano-95B-A7B-Preview`, 24 quants, formats: exlr8, fitq, gguf, lamq): top overall `Mistral 5 Nano Unsloth (UD-Q8_K_XL) (99.81%, 54.0 GiB VRAM)` | JSON: https://kindlingai.github.io/quantmark/api/v1/models/mistral5-nano.json | Page: https://kindlingai.github.io/quantmark/models/mistral5-nano/
-- `ds41` (DeepSeek-V4.1-Flash-1214, teacher `deepseek-ai/DeepSeek-V4.1-Flash-1214`, 22 quants, formats: exl3, exlr8, gguf): top overall `Unsloth UD-Q4_K_XL (98.13%, 277.2 GiB VRAM)` | JSON: https://kindlingai.github.io/quantmark/api/v1/models/ds41.json | Page: https://kindlingai.github.io/quantmark/models/ds41/
+- `ds41` (DeepSeek-V4.1-Flash-1214, teacher `deepseek-ai/DeepSeek-V4.1-Flash-1214`, 23 quants, formats: exl3, exlr8, gguf): top overall `Unsloth UD-Q4_K_XL (98.13%, 277.2 GiB VRAM)` | JSON: https://kindlingai.github.io/quantmark/api/v1/models/ds41.json | Page: https://kindlingai.github.io/quantmark/models/ds41/
 - `gemma4-26b` (Gemma-4-26B-A4B, teacher `google/gemma-4-26B-A4B-it`, 22 quants, formats: gguf): top overall `Gemma-4-26B-A4B ggml-org (Q8_0) (99.20%, 25.0 GiB VRAM)` | JSON: https://kindlingai.github.io/quantmark/api/v1/models/gemma4-26b.json | Page: https://kindlingai.github.io/quantmark/models/gemma4-26b/
 - `gemma4-31b` (Gemma-4-31B, teacher `google/gemma-4-31B-it`, 21 quants, formats: gguf): top overall `Gemma-4-31B-Dense ggml-org (Q8_0) (99.82%, 30.4 GiB VRAM)` | JSON: https://kindlingai.github.io/quantmark/api/v1/models/gemma4-31b.json | Page: https://kindlingai.github.io/quantmark/models/gemma4-31b/
 
@@ -59,18 +59,6 @@ Total-footprint (unified memory / VRAM+RAM) winners: <=24GB: `qwen4-omko-iq2-s` 
 
 Best by format: EXL3: `qwen4-rexl3-5.64bpw` (97.51%, 25.6 GiB) | EXLR8: `qwen4-exlr8-v2-k6` (97.54%, 26.2 GiB) | FITQ: `qwen4-fitq-launch80` (96.27%, 20.6 GiB) | FITQ2: `qwen4-fitq2-wrldsuksgo2mars-4bpw` (95.72%, 18.1 GiB) | FP8: `qwen4-official-fp8` (97.33%, 36.9 GiB) | GGUF: `qwen4-unsloth-q8-0` (97.56%, 35.6 GiB) | NVFP4: `qwen4-nvidia-nvfp4` (92.15%, 24.5 GiB).
 
-### GLM-5.3-Flash (`glm53`)
-Teacher: `zai-org/GLM-5.3-Flash-BF16` (Native BF16) | API: https://kindlingai.github.io/quantmark/api/v1/models/glm53.json
-
-| VRAM Tier | Best Quant | Format | Fidelity | Macro KL | VRAM | Total | BPW | Repo |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| <=96GB | GLM-5.3-Flash EXLR8 (2.01 bpw) (`glm53-exlr8-bit201`) | EXLR8 | 88.61% | 0.1210 | 78.8 GiB | 78.8 GiB | 2.11 | kindlingai/glm-5.3-flash-exlr8-k2-k3-k4 |
-| <=128GB | GLM-5.3-Flash EXLR8 (3.00 bpw) (`glm53-exlr8-bit300`) | EXLR8 | 95.13% | 0.0500 | 113.8 GiB | 113.8 GiB | 3.05 | kindlingai/glm-5.3-flash-exlr8-k2-k3-k4 |
-| <=256GB | Unsloth UD-Q5_K_XL (`glm53-unsloth-ud-q5-k-xl`) | GGUF | 98.70% | 0.0131 | 223.8 GiB | 223.8 GiB | 5.99 | unsloth/GLM-5.3-Flash-GGUF |
-| Unbounded | Unsloth Q8_0 (`glm53-unsloth-q8-0`) | GGUF | 99.06% | 0.0095 | 317.6 GiB | 317.6 GiB | 8.50 | unsloth/GLM-5.3-Flash-GGUF |
-
-Best by format: EXLR8: `glm53-exlr8-bit429` (97.89%, 163.3 GiB) | GGUF: `glm53-unsloth-q8-0` (99.06%, 317.6 GiB).
-
 ### Muse-Glimmer-1.5-30B (`muse-glimmer-30b`)
 Teacher: `meta-models/Muse-Glimmer-1.5-30B` (Native BF16) | API: https://kindlingai.github.io/quantmark/api/v1/models/muse-glimmer-30b.json
 
@@ -82,6 +70,18 @@ Teacher: `meta-models/Muse-Glimmer-1.5-30B` (Native BF16) | API: https://kindlin
 | <=32GB | Muse-Glimmer-1.5-30B Unsloth (Q8_0) (`muse-glimmer-30b-unsloth-q8-0`) | GGUF | 99.94% | 0.0006 | 27.6 GiB | 27.6 GiB | 8.50 | unsloth/Muse-Glimmer-1.5-30B-GGUF |
 
 Best by format: EXLR8: `muse-glimmer-30b-exlr8-k4` (99.09%, 16.7 GiB) | FITQ2: `muse-glimmer-30b-fitq2-wrldsuksgo2mars-k6` (99.89%, 22.6 GiB) | GGUF: `muse-glimmer-30b-unsloth-q8-0` (99.94%, 27.6 GiB) | INT4: `muse-glimmer-30b-official-int4` (96.00%, 13.4 GiB) | NVFP4: `muse-glimmer-30b-official-nvfp4` (96.27%, 14.6 GiB).
+
+### GLM-5.3-Flash (`glm53`)
+Teacher: `zai-org/GLM-5.3-Flash-BF16` (Native BF16) | API: https://kindlingai.github.io/quantmark/api/v1/models/glm53.json
+
+| VRAM Tier | Best Quant | Format | Fidelity | Macro KL | VRAM | Total | BPW | Repo |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| <=96GB | GLM-5.3-Flash EXLR8 (2.01 bpw) (`glm53-exlr8-bit201`) | EXLR8 | 88.61% | 0.1210 | 78.8 GiB | 78.8 GiB | 2.11 | kindlingai/glm-5.3-flash-exlr8-k2-k3-k4 |
+| <=128GB | GLM-5.3-Flash EXLR8 (3.00 bpw) (`glm53-exlr8-bit300`) | EXLR8 | 95.13% | 0.0500 | 113.8 GiB | 113.8 GiB | 3.05 | kindlingai/glm-5.3-flash-exlr8-k2-k3-k4 |
+| <=256GB | Unsloth UD-Q5_K_XL (`glm53-unsloth-ud-q5-k-xl`) | GGUF | 98.70% | 0.0131 | 223.8 GiB | 223.8 GiB | 5.99 | unsloth/GLM-5.3-Flash-GGUF |
+| Unbounded | Unsloth Q8_0 (`glm53-unsloth-q8-0`) | GGUF | 99.06% | 0.0095 | 317.6 GiB | 317.6 GiB | 8.50 | unsloth/GLM-5.3-Flash-GGUF |
+
+Best by format: EXLR8: `glm53-exlr8-bit429` (97.89%, 163.3 GiB) | GGUF: `glm53-unsloth-q8-0` (99.06%, 317.6 GiB).
 
 ### Qwen3.8-27B (`qwen38`)
 Teacher: `Qwen/Qwen3.8-27B` (Native BF16) | API: https://kindlingai.github.io/quantmark/api/v1/models/qwen38.json
