@@ -630,31 +630,13 @@ def test_quantmark_best_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) 
 
 
 def test_build_leaderboard_auto_generates_seo_and_agent_files(tmp_path: Path) -> None:
-    """End-to-end check that `build_leaderboard` fails closed on divergent public_receipts teachers and auto-generates SEO & agent files when quarantined."""
+    """End-to-end check that real public_receipts pass strict teacher gate with 0 quarantined arms, and synthetic divergence still fails closed."""
     receipts_dir = REPO_ROOT / "public_receipts"
     subs_dir = REPO_ROOT / "submissions"
     if not receipts_dir.is_dir():
         pytest.skip("public_receipts directory not present")
 
-    # Grumpy M1 regression: default strict mode (quarantine_divergent_teachers=False) MUST fail closed
-    # on any remaining divergent DS41 fast_core-only arms in public_receipts/ (NEVER skipped due to trust_tier="community"!)
-    with pytest.raises(ValueError, match="TEACHER CONSISTENCY GATE FAILED") as exc_info:
-        bl.build_leaderboard(
-            results_dir=receipts_dir,
-            submissions_dir=subs_dir if subs_dir.is_dir() else None,
-            out_dir=tmp_path / "strict_fail",
-            public=True,
-            skip_cards=True,
-            validate_invariants=True,
-            quarantine_divergent_teachers=False,
-        )
-    msg = str(exc_info.value)
-    for bad_slug in ("ds41-exlr8-bit285", "ds41-exlr8-bit293"):
-        assert bad_slug in msg, f"Expected {bad_slug} in strict teacher-gate failure: {msg}"
-    for clean_slug in ("ds41-exlr8-k4", "ds41-exlr8-k3"):
-        assert clean_slug not in msg, f"{clean_slug} was re-scored clean and should no longer be quarantined: {msg}"
-
-    # Explicit quarantine mode isolates the remaining divergent DS41 arms and generates all SEO & agent artifacts cleanly
+    # Strict default mode (quarantine_divergent_teachers=False) MUST pass cleanly on live public_receipts/ (0 quarantined!)
     out_dir = tmp_path / "built_site"
     payload = bl.build_leaderboard(
         results_dir=receipts_dir,
@@ -663,19 +645,16 @@ def test_build_leaderboard_auto_generates_seo_and_agent_files(tmp_path: Path) ->
         public=True,
         skip_cards=True,
         validate_invariants=True,
-        quarantine_divergent_teachers=True,
+        quarantine_divergent_teachers=False,
     )
-    assert payload["arms_count"] >= 230
-    q_slugs = {q["slug"] for q in payload["quarantined_arms"]}
-    assert {"ds41-exlr8-bit285", "ds41-exlr8-bit293"}.issubset(q_slugs)
-    for clean_slug in ("ds41-exlr8-k4", "ds41-exlr8-k3"):
-        assert clean_slug not in q_slugs
+    assert payload["arms_count"] >= 260
+    assert payload["quarantined_arms"] == [], f"Expected 0 quarantined arms, got: {payload['quarantined_arms']}"
     assert (out_dir / "robots.txt").is_file()
     assert (out_dir / "sitemap.xml").is_file()
     assert (out_dir / "llms.txt").is_file()
     assert (out_dir / "api" / "v1" / "best.json").is_file()
     best_doc = json.loads((out_dir / "api" / "v1" / "best.json").read_text(encoding="utf-8"))
-    assert best_doc["models_count"] >= 7
+    assert best_doc["models_count"] >= 8
     for fk in best_doc["models"]:
         assert (out_dir / "api" / "v1" / "models" / f"{fk}.json").is_file()
         assert (out_dir / "models" / fk / "index.html").is_file()
@@ -684,6 +663,38 @@ def test_build_leaderboard_auto_generates_seo_and_agent_files(tmp_path: Path) ->
     assert "<noscript>" in idx_text
     assert "For AI Agents" in idx_text
     assert "AC-AFC80809" in idx_text
+
+    # Grumpy M1 regression: synthetic divergent fast_core-only arm MUST still fail closed in strict mode
+    import shutil
+    synth_dir = tmp_path / "synth_receipts"
+    synth_dir.mkdir()
+    for src_arm in sorted(receipts_dir.iterdir()):
+        if not src_arm.is_dir() or not src_arm.name.startswith("ds41-"):
+            continue
+        dst_arm = synth_dir / src_arm.name
+        if src_arm.name == "ds41-exlr8-bit285":
+            shutil.copytree(src_arm, dst_arm)
+            fc_p = dst_arm / "scores" / "fast_core.json"
+            fc_d = json.loads(fc_p.read_text(encoding="utf-8"))
+            rte = fc_d.get("row_teacher_entropy")
+            if isinstance(rte, list) and rte:
+                rte[0] = float(rte[0]) + 0.075
+            elif isinstance(rte, dict) and rte:
+                k0 = next(iter(rte))
+                rte[k0] = float(rte[k0]) + 0.075
+            fc_p.write_text(json.dumps(fc_d, indent=2), encoding="utf-8")
+        else:
+            dst_arm.symlink_to(src_arm)
+    with pytest.raises(ValueError, match="TEACHER CONSISTENCY GATE FAILED") as exc_info:
+        bl.build_leaderboard(
+            results_dir=synth_dir,
+            out_dir=tmp_path / "strict_fail",
+            public=True,
+            skip_cards=True,
+            validate_invariants=True,
+            quarantine_divergent_teachers=False,
+        )
+    assert "ds41-exlr8-bit285" in str(exc_info.value)
 
 
 def test_playwright_index_and_model_page_zero_errors_zero_404s(tmp_path: Path) -> None:
