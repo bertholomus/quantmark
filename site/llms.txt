@@ -2,7 +2,7 @@
 
 > QuantMark measures exact FP64 full-vocabulary KL divergence of quantized LLMs against unmodified native-precision base teachers (BF16 or native FP8/FP4 with BF16 compute) across 10 domains (6 core + 4 held-out canary), 32K long-context, deterministic Layer-2 procedural splits, and a held-out Benchmax overfitting check. Higher Fidelity % (100 * exp(-Macro KL)) and lower Macro KL mean closer agreement with the full-precision teacher.
 
-Snapshot: 2026-12-22T20:22:26Z | 8 active model families | 336 active quants (quarantined arms excluded).
+Snapshot: 2026-12-22T20:49:07Z | 8 active model families | 338 active quants (quarantined arms excluded).
 
 ## Quick Machine-Readable Endpoints (Zero JS, 1 Fetch)
 
@@ -32,8 +32,8 @@ quantmark best --list-models --json
 
 ## Active Model Families and Per-Model Endpoints
 
-- `qwen4` (Qwen4-35B-A3B, teacher `Qwen/Qwen4-35B-A3B`, 126 quants, formats: exl3, exlr8, fitq, fitq2, fp8, gguf, nvfp4, utq): top overall `Qwen4 netprojects (Q8_0) (97.58%, 35.6 GiB VRAM)` | JSON: https://kindlingai.github.io/quantmark/api/v1/models/qwen4.json | Page: https://kindlingai.github.io/quantmark/models/qwen4/
-- `ds41` (DeepSeek-V4.1-Flash-1214, teacher `deepseek-ai/DeepSeek-V4.1-Flash-1214`, 41 quants, formats: exl3, exlr8, gguf): top overall `Unsloth UD-Q4_K_XL (98.13%, 277.2 GiB VRAM)` | JSON: https://kindlingai.github.io/quantmark/api/v1/models/ds41.json | Page: https://kindlingai.github.io/quantmark/models/ds41/
+- `qwen4` (Qwen4-35B-A3B, teacher `Qwen/Qwen4-35B-A3B`, 127 quants, formats: exl3, exlr8, fitq, fitq2, fp8, gguf, nvfp4, utq): top overall `Qwen4 Beinsezii (HALO Q8_0) (97.68%, 36.1 GiB VRAM)` | JSON: https://kindlingai.github.io/quantmark/api/v1/models/qwen4.json | Page: https://kindlingai.github.io/quantmark/models/qwen4/
+- `ds41` (DeepSeek-V4.1-Flash-1214, teacher `deepseek-ai/DeepSeek-V4.1-Flash-1214`, 42 quants, formats: exl3, exlr8, gguf): top overall `Unsloth UD-Q4_K_XL (98.13%, 277.2 GiB VRAM)` | JSON: https://kindlingai.github.io/quantmark/api/v1/models/ds41.json | Page: https://kindlingai.github.io/quantmark/models/ds41/
 - `muse-glimmer-30b` (Muse-Glimmer-1.5-30B, teacher `meta-models/Muse-Glimmer-1.5-30B`, 38 quants, formats: exlr8, fitq2, gguf, int4, nvfp4): top overall `Muse-Glimmer-1.5-30B Unsloth (Q8_0) (99.94%, 27.6 GiB VRAM)` | JSON: https://kindlingai.github.io/quantmark/api/v1/models/muse-glimmer-30b.json | Page: https://kindlingai.github.io/quantmark/models/muse-glimmer-30b/
 - `glm53` (GLM-5.3-Flash, teacher `zai-org/GLM-5.3-Flash-BF16`, 33 quants, formats: exlr8, gguf): top overall `Unsloth Q8_0 (99.06%, 317.6 GiB VRAM)` | JSON: https://kindlingai.github.io/quantmark/api/v1/models/glm53.json | Page: https://kindlingai.github.io/quantmark/models/glm53/
 - `mistral5-nano` (Mistral-5-Nano-95B, teacher `mistralai/NemoChonk-Nano-95B-A7B-Preview`, 29 quants, formats: exlr8, fitq, gguf, lamq): top overall `Mistral 5 Nano Unsloth (UD-Q8_K_XL) (99.81%, 54.0 GiB VRAM)` | JSON: https://kindlingai.github.io/quantmark/api/v1/models/mistral5-nano.json | Page: https://kindlingai.github.io/quantmark/models/mistral5-nano/
@@ -53,11 +53,11 @@ Teacher: `Qwen/Qwen4-35B-A3B` (Native BF16) | API: https://kindlingai.github.io/
 | <=16GB | Qwen4 EXLR8 v2 (3.25 bpw) (`qwen4-exlr8-v2-bit325`) | EXLR8 | 94.14% | 0.0603 | 15.9 GiB | 54.1 GiB | 3.91 | kindlingai/Qwen4-35B-A3B-exlr8-k2-k3-k4 |
 | <=24GB | Qwen4 EXLR8 v2 (k5) (`qwen4-exlr8-v2-k5`) | EXLR8 | 97.26% | 0.0278 | 22.4 GiB | 60.6 GiB | 5.50 | kindlingai/Qwen4-35B-A3B-exlr8-k2-k3-k4 |
 | <=32GB | Qwen4 EXLR8 v2 (k6) (`qwen4-exlr8-v2-k6`) | EXLR8 | 97.54% | 0.0249 | 26.2 GiB | 64.3 GiB | 6.42 | kindlingai/Qwen4-35B-A3B-exlr8-k2-k3-k4 |
-| <=48GB | Qwen4 netprojects (Q8_0) (`qwen4-netprojects-q8-0`) | GGUF | 97.58% | 0.0245 | 35.6 GiB | 55.9 GiB | 8.72 | netprojects/Qwen4-35B-A3B-GGUF |
+| <=48GB | Qwen4 Beinsezii (HALO Q8_0) (`qwen4-beinsezii-halo`) | GGUF | 97.68% | 0.0235 | 36.1 GiB | 56.4 GiB | 8.85 | Beinsezii/Qwen4-35B-A3B-GGUF-HALO |
 
-Total-footprint (unified memory / VRAM+RAM) winners: <=24GB: `qwen4-omko-iq2-s` (87.69%, 23.8 GiB total); <=32GB: `qwen4-fitq-launch80` (96.27%, 30.5 GiB total); <=48GB: `qwen4-netprojects-q6-k-xl` (97.33%, 41.5 GiB total); <=64GB: `qwen4-netprojects-q8-0` (97.58%, 55.9 GiB total).
+Total-footprint (unified memory / VRAM+RAM) winners: <=24GB: `qwen4-omko-iq2-s` (87.69%, 23.8 GiB total); <=32GB: `qwen4-fitq-launch80` (96.27%, 30.5 GiB total); <=48GB: `qwen4-netprojects-q6-k-xl` (97.33%, 41.5 GiB total); <=64GB: `qwen4-beinsezii-halo` (97.68%, 56.4 GiB total).
 
-Best by format: EXL3: `qwen4-rexl3-5.64bpw` (97.51%, 25.6 GiB) | EXLR8: `qwen4-exlr8-v2-k6` (97.54%, 26.2 GiB) | FITQ: `qwen4-fitq-launch80` (96.27%, 20.6 GiB) | FITQ2: `qwen4-fitq2-wrldsuksgo2mars-4bpw` (95.72%, 18.1 GiB) | FP8: `qwen4-official-fp8` (97.33%, 36.9 GiB) | GGUF: `qwen4-netprojects-q8-0` (97.58%, 35.6 GiB) | NVFP4: `qwen4-nvidia-nvfp4` (92.15%, 24.5 GiB) | UTQ: `qwen4-swbiggart-utq-4.0bpw-19g` (95.51%, 19.0 GiB).
+Best by format: EXL3: `qwen4-rexl3-5.64bpw` (97.51%, 25.6 GiB) | EXLR8: `qwen4-exlr8-v2-k6` (97.54%, 26.2 GiB) | FITQ: `qwen4-fitq-launch80` (96.27%, 20.6 GiB) | FITQ2: `qwen4-fitq2-wrldsuksgo2mars-4bpw` (95.72%, 18.1 GiB) | FP8: `qwen4-official-fp8` (97.33%, 36.9 GiB) | GGUF: `qwen4-beinsezii-halo` (97.68%, 36.1 GiB) | NVFP4: `qwen4-nvidia-nvfp4` (92.15%, 24.5 GiB) | UTQ: `qwen4-swbiggart-utq-4.0bpw-19g` (95.51%, 19.0 GiB).
 
 ### DeepSeek-V4.1-Flash-1214 (`ds41`)
 Teacher: `deepseek-ai/DeepSeek-V4.1-Flash-1214` (Native FP8/FP4 (BF16 compute)) | API: https://kindlingai.github.io/quantmark/api/v1/models/ds41.json
