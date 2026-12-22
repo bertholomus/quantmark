@@ -1315,6 +1315,25 @@ def summarize_score_payload(
     return out
 
 
+CATASTROPHIC_KL_THRESHOLD = 2.0
+CATASTROPHIC_TOP1_THRESHOLD = 0.10
+
+
+def _extract_top1_match_rate(full_summary: dict[str, Any], clean_meta: dict[str, Any]) -> float | None:
+    t1 = full_summary.get("top1_match_rate")
+    if isinstance(t1, (int, float)) and np.isfinite(float(t1)):
+        return float(t1)
+    meta_t1 = clean_meta.get("top1_match_rate")
+    if isinstance(meta_t1, (int, float)) and np.isfinite(float(meta_t1)):
+        return float(meta_t1)
+    if isinstance(meta_t1, dict):
+        for key in ("full_release", "full_standard", "fast_core"):
+            v = meta_t1.get(key)
+            if isinstance(v, (int, float)) and np.isfinite(float(v)):
+                return float(v)
+    return None
+
+
 def emit_single_pass_scores(
     *,
     packed_dir: Path,
@@ -1336,6 +1355,7 @@ def emit_single_pass_scores(
     proc_long_row_aux: dict[str, np.ndarray] | None = None,
     n_boot: int = 5_000,
     seed: int = 20261216,
+    allow_catastrophic_kl: bool = False,
 ) -> dict[str, Any]:
     """Emit bound `full_release.json`, `fast_core.json`, optional `procedural.json`, and `summary.json`."""
     clean_meta, meta_errs = validate_run_metadata(metadata or {}, strict=strict_meta)
@@ -1429,6 +1449,37 @@ def emit_single_pass_scores(
         fast_payload, packed_dir, label="fast_core", slices=("fast_core",)
     )
 
+    full_summary = summarize_score_payload(full_payload, n_boot=n_boot, seed=seed)
+    fast_summary = summarize_score_payload(fast_payload, n_boot=n_boot, seed=seed)
+
+    # Fail-closed catastrophic-KL / random-noise quarantine guard (prevents emitting benchmax=OK on broken dequantizers)
+    if not allow_catastrophic_kl:
+        macro_kl = full_summary.get("macro_all_kl")
+        top1_rate = _extract_top1_match_rate(full_summary, clean_meta)
+        q_reasons: list[str] = []
+        if macro_kl is None or not np.isfinite(float(macro_kl)) or float(macro_kl) > CATASTROPHIC_KL_THRESHOLD:
+            q_reasons.append(f"macro_all_kl={macro_kl} > {CATASTROPHIC_KL_THRESHOLD}")
+        if top1_rate is not None and float(top1_rate) < CATASTROPHIC_TOP1_THRESHOLD:
+            q_reasons.append(f"top1_match_rate={top1_rate:.4f} < {CATASTROPHIC_TOP1_THRESHOLD}")
+        if q_reasons:
+            out_dir.mkdir(parents=True, exist_ok=True)
+            _write_json(
+                out_dir / "QUARANTINED_CATASTROPHIC_KL.json",
+                {
+                    "status": "QUARANTINED",
+                    "arm": clean_meta.get("arm"),
+                    "reasons": q_reasons,
+                    "macro_all_kl": macro_kl,
+                    "fidelity_pct": full_summary.get("fidelity_pct"),
+                    "top1_match_rate": top1_rate,
+                },
+            )
+            raise ValueError(
+                "QUARANTINED (fail-closed): refusing to emit scores/summary.json for catastrophic result ("
+                + "; ".join(q_reasons)
+                + "). Possible evaluator/dequantizer bug; pass --allow-catastrophic-kl to override."
+            )
+
     out_dir.mkdir(parents=True, exist_ok=True)
     full_path = out_dir / "full_release.json"
     fast_path = out_dir / "fast_core.json"
@@ -1440,8 +1491,8 @@ def emit_single_pass_scores(
         "packed_dir_binding": binding,
         "fast_core_binding": fast_binding,
         "metadata": clean_meta,
-        "full_release": summarize_score_payload(full_payload, n_boot=n_boot, seed=seed),
-        "fast_core": summarize_score_payload(fast_payload, n_boot=n_boot, seed=seed),
+        "full_release": full_summary,
+        "fast_core": fast_summary,
     }
 
     if proc_packed_dir is not None and proc_fast_kl is not None:
@@ -1512,6 +1563,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out-dir", type=Path, required=True, help="Output directory for score JSONs and summary.json")
     ap.add_argument("--bootstrap", type=int, default=5_000)
     ap.add_argument("--seed", type=int, default=20261216)
+    ap.add_argument(
+        "--allow-catastrophic-kl",
+        action="store_true",
+        help="Override fail-closed quarantine guard (macro_all_kl > 2.0 or top1 < 0.10)",
+    )
     args = ap.parse_args(argv)
 
     meta = json.loads(args.meta.read_text(encoding="utf-8")) if args.meta and args.meta.exists() else {}
@@ -1531,6 +1587,7 @@ def main(argv: list[str] | None = None) -> int:
         proc_long_row_aux=_load_optional_aux_npz(args.proc_long_aux, args.proc_long_kl),
         n_boot=args.bootstrap,
         seed=args.seed,
+        allow_catastrophic_kl=args.allow_catastrophic_kl,
     )
     fr = summary["full_release"]
     fc = summary["fast_core"]

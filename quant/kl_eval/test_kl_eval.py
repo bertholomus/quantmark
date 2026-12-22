@@ -2351,6 +2351,46 @@ class TestQuantMarkV1Upgrades(unittest.TestCase):
                     metadata=meta,
                 )
 
+    def test_emit_scores_fail_closed_catastrophic_kl_quarantine(self) -> None:
+        """Fail-closed guard refuses to emit scores/summary.json when macro_all_kl > 2.0 or top1 < 0.10."""
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            pdir = _make_synth_packed_dir(d / "packed_cat", seq_std=256, seq_long=512, n_fast=140, n_ext=140, n_long=8)
+            fs_sm = np.load(pdir / "full_standard_score_mask.npy")
+            l_sm = np.load(pdir / "long_32k_score_mask.npy")
+            bad_fs = np.full(fs_sm.shape, 11.76, dtype=np.float32)
+            bad_l = np.full(l_sm.shape, 11.90, dtype=np.float32)
+            out_dir = d / "scores_quarantined"
+            with self.assertRaisesRegex(ValueError, "QUARANTINED \\(fail-closed\\)"):
+                emit_single_pass_scores(
+                    packed_dir=pdir,
+                    full_standard_kl=bad_fs,
+                    long_32k_kl=bad_l,
+                    out_dir=out_dir,
+                    metadata={"arm": "synth_broken_nvfp4", "top1_match_rate": {"full_release": 0.0001}},
+                    n_boot=100,
+                )
+            self.assertFalse((out_dir / "summary.json").exists())
+            self.assertTrue((out_dir / "QUARANTINED_CATASTROPHIC_KL.json").is_file())
+            q = json.loads((out_dir / "QUARANTINED_CATASTROPHIC_KL.json").read_text(encoding="utf-8"))
+            self.assertEqual(q["status"], "QUARANTINED")
+            self.assertGreater(q["macro_all_kl"], 2.0)
+            self.assertLess(q["top1_match_rate"], 0.10)
+
+            # Explicit override allows emission for diagnostic analysis
+            out_ok = d / "scores_override"
+            summary = emit_single_pass_scores(
+                packed_dir=pdir,
+                full_standard_kl=bad_fs,
+                long_32k_kl=bad_l,
+                out_dir=out_ok,
+                metadata={"arm": "synth_broken_nvfp4", "top1_match_rate": {"full_release": 0.0001}},
+                n_boot=100,
+                allow_catastrophic_kl=True,
+            )
+            self.assertTrue((out_ok / "summary.json").is_file())
+            self.assertGreater(summary["full_release"]["macro_all_kl"], 2.0)
+
 
 if __name__ == "__main__":
     unittest.main()
