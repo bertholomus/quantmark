@@ -2782,25 +2782,34 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
     if "fitq" in fmt:
         if fmt == "fitq2" or "fitq2" in repo.lower():
             recipes = []
+            is_muse = fam == "muse-glimmer-30b"
             if repo_url:
                 recipes.append(
                     _recipe(
-                        rid="qwen4-cuteafd-fitq2-card",
+                        rid="muse-glimmer-30b-cuteafd-fitq2-card" if is_muse else "qwen4-cuteafd-fitq2-card",
                         title="FITQ 2.0 Checkpoint & Format Manifest",
                         engine="CuteAFD",
                         hardware="NVIDIA RTX / DGX Spark",
-                        summary="FITQ 2.0 safetensors package (fitq_manifest.json + cuteafd.json) with fq6 core and host FP8 PLE offload.",
+                        summary=(
+                            "FITQ 2.0 safetensors package (fitq_manifest.json) with fq6 core weights and BF16 embeddings/lm_head (no host PLE offload)."
+                            if is_muse
+                            else "FITQ 2.0 safetensors package (fitq_manifest.json + cuteafd.json) with fq6 core and host FP8 PLE offload."
+                        ),
                         url=repo_url,
                         cmd=f"hf download {repo}",
                     )
                 )
             recipes.append(
                 _recipe(
-                    rid="qwen4-cuteafd-engine-fitq2",
+                    rid="muse-glimmer-30b-cuteafd-engine-fitq2" if is_muse else "qwen4-cuteafd-engine-fitq2",
                     title="CuteAFD Runtime (FITQ 2.0 Loader)",
                     engine="CuteAFD",
                     hardware="NVIDIA RTX / DGX Spark",
-                    summary="Reference CuteAFD serving engine with native FITQ 2.0 loader and host PLE offload.",
+                    summary=(
+                        "Reference CuteAFD serving engine with native FITQ 2.0 loader."
+                        if is_muse
+                        else "Reference CuteAFD serving engine with native FITQ 2.0 loader and host PLE offload."
+                    ),
                     url="https://github.com/tpurtell/cuteafd",
                     cmd="git clone -b dev https://github.com/tpurtell/cuteafd",
                 )
