@@ -15,11 +15,13 @@ Example:
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import hashlib
 import json
 import math
 import os
 import re
+import shutil
 import sys
 import time
 from datetime import datetime, timezone
@@ -332,30 +334,114 @@ def score_rows_exact_with_logit_fn(
     return receipts
 
 
+@contextmanager
+def _fast_hf_materialize_ctx():
+    """Work around transformers v5 tmpfs/mmap -> CUDA stall and regex cache thrashing.
+
+    On Linux unified-memory GPUs (e.g. GB10 Spark) + safetensors on tmpfs, calling
+    ``tensor[...].to(device=dev, dtype=dt)`` directly on a read-only mmap slice triggers
+    severe CUDA page-migration stalls (>20s/shard). Cloning the slice into anonymous RAM
+    first and separating ``.to(device)`` from ``.to(dtype)`` restores full-speed loading.
+    """
+    prev_cache = getattr(re, "_MAXCACHE", 512)
+    try:
+        re._MAXCACHE = max(int(prev_cache), 16384)
+    except Exception:
+        pass
+    cml = None
+    orig_fn = None
+    try:
+        import transformers.core_model_loading as cml  # type: ignore
+
+        orig_fn = getattr(cml, "_materialize_copy", None)
+        if callable(orig_fn):
+            def _fast_materialize_copy(tensor: Any, device: Any = None, dtype: Any = None) -> Any:
+                out = tensor[...].clone()
+                if device is not None:
+                    out = out.to(device=device)
+                if dtype is not None and getattr(out, "dtype", None) != dtype:
+                    out = out.to(dtype=dtype)
+                return out
+
+            cml._materialize_copy = _fast_materialize_copy
+    except Exception:
+        cml = None
+        orig_fn = None
+    try:
+        yield
+    finally:
+        if cml is not None and orig_fn is not None:
+            cml._materialize_copy = orig_fn
+
+
+def _has_c_compiler() -> bool:
+    if os.environ.get("CC"):
+        return True
+    return any(shutil.which(c) is not None for c in ("cc", "gcc", "clang"))
+
+
 def make_hf_row_logit_fn(
     model_id_or_path: str,
     *,
     revision: str | None = None,
     device: str = "auto",
-    dtype_str: str = "bf16",
+    dtype_str: str = "auto",
     trust_remote_code: bool = False,
 ) -> tuple[Callable[[np.ndarray, np.ndarray], Any], Callable[[], None]]:
     """Build a full-vocab logit callable backed by HuggingFace `AutoModelForCausalLM`."""
     import torch
-    from transformers import AutoModelForCausalLM
+    from transformers import AutoConfig, AutoModelForCausalLM
 
-    torch_dtype = {"bf16": torch.bfloat16, "fp16": torch.float16, "fp32": torch.float32}.get(
-        dtype_str.lower(), torch.bfloat16
-    )
+    dtype_map: dict[str, Any] = {
+        "auto": "auto",
+        "bf16": torch.bfloat16,
+        "fp16": torch.float16,
+        "fp32": torch.float32,
+    }
+    req_dtype = dtype_map.get(dtype_str.lower(), "auto")
     kwargs: dict[str, Any] = {
-        "torch_dtype": torch_dtype,
+        "dtype": req_dtype,
         "trust_remote_code": trust_remote_code,
     }
     if revision:
         kwargs["revision"] = revision
     if device == "auto":
         kwargs["device_map"] = "auto"
-    model = AutoModelForCausalLM.from_pretrained(model_id_or_path, **kwargs)
+
+    # When no C compiler is installed, Triton JIT kernels (e.g. kernels-community/fla and
+    # FineGrainedFP8 block matmul) fail at runtime. Fall back cleanly to pure-PyTorch GPU ops.
+    if not _has_c_compiler():
+        kwargs["use_kernels"] = False
+        try:
+            cfg = AutoConfig.from_pretrained(
+                model_id_or_path,
+                revision=revision,
+                trust_remote_code=trust_remote_code,
+            )
+            qcfg = getattr(cfg, "quantization_config", None)
+            qmethod = (
+                qcfg.get("quant_method") if isinstance(qcfg, dict) else getattr(qcfg, "quant_method", None)
+            )
+            if str(qmethod or "").lower() == "fp8":
+                from transformers import FineGrainedFP8Config  # type: ignore
+
+                kwargs["quantization_config"] = FineGrainedFP8Config(dequantize=True)
+        except Exception:
+            pass
+
+    with _fast_hf_materialize_ctx():
+        try:
+            model = AutoModelForCausalLM.from_pretrained(model_id_or_path, **kwargs)
+        except TypeError as exc:
+            # Compatibility with transformers v4 where `dtype`/`use_kernels` may be unsupported
+            if "dtype" in str(exc) or "use_kernels" in str(exc):
+                kwargs.pop("use_kernels", None)
+                d = kwargs.pop("dtype", None)
+                if d is not None:
+                    kwargs["torch_dtype"] = d
+                model = AutoModelForCausalLM.from_pretrained(model_id_or_path, **kwargs)
+            else:
+                raise
     if device != "auto":
         model = model.to(device)
     model.eval()

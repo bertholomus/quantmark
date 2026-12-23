@@ -396,3 +396,48 @@ def test_format_hf_requires_quant_format(tmp_path: Path) -> None:
         ])
     assert excinfo.value.code == 2
 
+
+def test_fast_hf_materialize_ctx_clones_and_restores(monkeypatch) -> None:
+    import sys
+    import types
+
+    calls: list[str] = []
+
+    class _FakeTensor:
+        dtype = "bf16"
+
+        def clone(self):
+            calls.append("clone")
+            return self
+
+        def to(self, *, device=None, dtype=None):
+            if device is not None:
+                calls.append(f"dev:{device}")
+            if dtype is not None:
+                calls.append(f"dtype:{dtype}")
+                self.dtype = dtype
+            return self
+
+    class _FakeSlice:
+        def __getitem__(self, key):
+            calls.append("slice")
+            return _FakeTensor()
+
+    orig_sentinel = lambda t, device=None, dtype=None: ("orig", t)  # noqa: E731
+    fake_cml = types.SimpleNamespace(_materialize_copy=orig_sentinel)
+    fake_transformers = types.SimpleNamespace(core_model_loading=fake_cml)
+    monkeypatch.setitem(sys.modules, "transformers", fake_transformers)
+    monkeypatch.setitem(sys.modules, "transformers.core_model_loading", fake_cml)
+
+    with er._fast_hf_materialize_ctx():
+        assert fake_cml._materialize_copy is not orig_sentinel
+        res = fake_cml._materialize_copy(_FakeSlice(), device="cuda:0", dtype="bf16")
+        assert isinstance(res, _FakeTensor)
+        # Same dtype skipped; device copy ran after clone
+        assert calls == ["slice", "clone", "dev:cuda:0"]
+        res2 = fake_cml._materialize_copy(_FakeSlice(), device="cuda:0", dtype="fp32")
+        assert res2.dtype == "fp32"
+        assert calls[-4:] == ["slice", "clone", "dev:cuda:0", "dtype:fp32"]
+
+    assert fake_cml._materialize_copy is orig_sentinel
+
