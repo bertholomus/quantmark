@@ -29,7 +29,7 @@ import shutil
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 
 import numpy as np
 
@@ -50,6 +50,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_RESULTS_DIR = REPO_ROOT / "results"
 DEFAULT_OUT_DIR = DEFAULT_RESULTS_DIR / "hub-leaderboard"
 DEFAULT_ASSETS_SRC = REPO_ROOT / "sites" / "kindling" / "assets"
+PUBLISHED_BOARD = REPO_ROOT / "site" / "data" / "leaderboard.json"
 
 FAMILY_BUCKET_MAP = {
     "qwen4": ("qwen4", "Qwen4-35B-A3B", "Qwen4-35B-A3B"),
@@ -3044,6 +3045,34 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
     return recipes[:5]
 
 
+def stamp_added_dates(arms: list[dict[str, Any]], seen: dict[str, dict[str, Any]], now: str) -> None:
+    """Set `added_at_utc`: when each arm first appeared on the published board.
+
+    `seen` maps slug -> previously published arm. Known slugs keep their date. A new slug that
+    replaces a removed one for the same single-quant repo@revision is a rename and inherits its
+    date (GGUF repos hold many quants per revision, so they never match this way).
+    """
+
+    def by_repo(items: Iterable[dict[str, Any]]) -> dict[tuple[str, str], list[dict[str, Any]]]:
+        out: dict[tuple[str, str], list[dict[str, Any]]] = {}
+        for a in items:
+            k = (str(a.get("hf_repo") or ""), str(a.get("revision") or ""))
+            if all(k) and a.get("format") != "gguf":
+                out.setdefault(k, []).append(a)
+        return out
+
+    slugs = {a["slug"] for a in arms}
+    removed = by_repo(old for slug, old in seen.items() if slug not in slugs)
+    renamed = {
+        new[0]["slug"]: removed[k][0]
+        for k, new in by_repo(arms).items()
+        if len(new) == 1 and len(removed.get(k, [])) == 1
+    }
+    for a in arms:
+        old = seen.get(a["slug"]) or renamed.get(a["slug"])
+        a["added_at_utc"] = old.get("added_at_utc") if old else now
+
+
 def annotate_repo_links_and_recipes(arm_records: list[dict[str, Any]]) -> None:
     """Attach verified HuggingFace links and top 3-5 serving recipes to every arm record."""
     for rec in arm_records:
@@ -4252,6 +4281,22 @@ ac('trackPageview');
     .lede { color: var(--muted); font-size: 14px; max-width: 66ch; margin: 0; line-height: 1.45; }
 
     .aperture { position: relative; min-width: 0; }
+    .recent { margin-top: 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-1); overflow: hidden; }
+    .recent-head { display: flex; align-items: baseline; justify-content: space-between; padding: 7px 12px; border-bottom: 1px solid var(--line); }
+    .recent-head h2 { margin: 0; font-size: 12px; font-weight: 600; color: var(--paper); }
+    .recent-count { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); }
+    .recent-list { height: 132px; overflow-y: auto; scrollbar-width: thin; }
+    .recent-row {
+      display: grid; grid-template-columns: 56px minmax(0, 1fr) auto 52px; align-items: center; gap: 10px; width: 100%; height: 30px;
+      padding: 0 12px; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--paper);
+      font-family: inherit; font-size: 12.5px; text-align: left; cursor: pointer;
+    }
+    .recent-row:hover, .recent-row:focus-visible { background: var(--hover-row); }
+    .recent-row:focus-visible { outline: 2px solid var(--ember); outline-offset: -2px; }
+    .recent-when, .recent-fid { font-family: var(--font-mono); font-size: 11px; color: var(--muted); white-space: nowrap; }
+    .recent-fid { text-align: right; color: var(--paper); }
+    .recent-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .recent-name span { color: var(--muted); }
     .chamfer {
       --c: 10px; position: relative;
       background: linear-gradient(160deg, var(--surface-2), var(--surface-1));
@@ -5638,6 +5683,10 @@ __PRIVATE_BANNER__
               <div class="kpi"><div class="kpi-label">Benchmax</div><div class="kpi-val">...</div></div>
             </div>
           </div>
+          <section class="recent" aria-labelledby="recent-title">
+            <div class="recent-head"><h2 id="recent-title">Recently Added</h2><span class="recent-count" id="recent-count"></span></div>
+            <div class="recent-list" id="recent-list" role="region" aria-labelledby="recent-title" tabindex="0"></div>
+          </section>
         </div>
       </div>
     </section>
@@ -10039,6 +10088,56 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       renderReceipts();
       renderFeatureStats();
     }
+    const RECENT_STEP = 25;
+    function fmtAdded(iso) {
+      const d = new Date(iso);
+      if (!iso || isNaN(d)) return "-";
+      const mins = Math.max(0, Math.floor((Date.now() - d) / 60000));
+      if (mins < 60) return `${mins}m ago`;
+      if (mins < 1440) return `${Math.floor(mins / 60)}h ago`;
+      return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    }
+    function recentName(a) {
+      // The row shows model and format separately, so drop them from the front of the label.
+      let name = a.display_label || a.arm;
+      for (const word of [a.family_short, a.format_label]) {
+        if (word && name.toLowerCase().startsWith(`${word} `.toLowerCase())) name = name.slice(word.length + 1);
+      }
+      return name;
+    }
+    function renderRecentFeed() {
+      const list = document.getElementById("recent-list");
+      const count = document.getElementById("recent-count");
+      const arms = [...(RAW.arms || [])].sort((a, b) =>
+        String(b.added_at_utc || "").localeCompare(String(a.added_at_utc || "")) || a.slug.localeCompare(b.slug));
+      let shown = 0;
+      const more = document.createElement("div");
+      more.style.height = "1px";
+      list.replaceChildren(more);
+      const addRows = () => {
+        more.insertAdjacentHTML("beforebegin", arms.slice(shown, shown + RECENT_STEP).map(a => {
+          const label = a.display_label || a.arm;
+          const fid = (a.full || a.fast || {}).fidelity_pct;
+          const added = a.added_at_utc ? `Added ${new Date(a.added_at_utc).toLocaleString()}` : "";
+          return `<button class="recent-row" type="button" data-slug="${esc(a.slug)}" title="${esc(`${label} (${a.family_short}) ${added}`)}">
+            <span class="recent-when">${esc(fmtAdded(a.added_at_utc))}</span>
+            <span class="recent-name">${esc(recentName(a))} <span>${esc(a.family_short)}</span></span>
+            <span class="${fmtBadgeClass(a.format_label)}">${esc(a.format_label)}</span>
+            <span class="recent-fid">${fmtFid(fid)}</span>
+          </button>`;
+        }).join(""));
+        shown = Math.min(shown + RECENT_STEP, arms.length);
+        count.textContent = `${shown} of ${arms.length}`;
+        if (shown >= arms.length) { watcher.disconnect(); more.remove(); }
+      };
+      const watcher = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) addRows(); }, { root: list });
+      addRows();
+      if (shown < arms.length) watcher.observe(more);
+      list.addEventListener("click", (e) => {
+        const row = e.target.closest("[data-slug]");
+        if (row) openDrawer(row.dataset.slug, "domains");
+      });
+    }
     function scrollToEl(id) {
       const el = document.getElementById(id);
       if (el) el.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
@@ -10388,6 +10487,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         if (scBoot.all > 0 && scBoot.sweet === 0) state.scopeMode = "all";
         if (found && !inSweetSpot(found, modelMetaByKey(found.family_key))) state.scopeMode = "all";
         renderAll();
+        renderRecentFeed();
         if (found) openDrawer(found.slug, openTab, hVs || null);
       } catch (err) {
         document.getElementById("table-body").innerHTML =
@@ -11695,6 +11795,10 @@ def build_leaderboard(
 
     # Build and validate payload invariants BEFORE creating/modifying/cleaning out_dir!
     annotate_repo_links_and_recipes(arm_records)
+    build_time = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    if PUBLISHED_BOARD.is_file():
+        published = json.loads(PUBLISHED_BOARD.read_text(encoding="utf-8"))
+        stamp_added_dates(arm_records, {a["slug"]: a for a in published.get("arms") or []}, build_time)
     models_index = build_models_index(
         arm_records,
         family_anchors=family_anchors,
@@ -11718,7 +11822,7 @@ def build_leaderboard(
 
     payload = {
         "schema_version": "quantmark-leaderboard-v1.0",
-        "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "generated_at_utc": build_time,
         "public_mode": public,
         "arms_count": len(arm_records),
         "quarantined_arms_count": len(quarantined_arms),

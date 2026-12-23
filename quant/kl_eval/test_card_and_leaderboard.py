@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -2213,6 +2214,27 @@ def test_kindling_recipe_urls_are_schema_v2_only() -> None:
                     assert "/" not in tail, f"Legacy v1 recipe URL in live leaderboard.json: {url}"
                     assert tail in valid_v2_models, f"Unknown v2 recipe slug in live leaderboard.json: {url}"
                 assert not bl._LEGACY_V1_RECIPE_CMD_RE.search(cmd), f"Legacy v1 CLI in live leaderboard.json: {cmd}"
+
+
+def test_added_dates_survive_rebuilds_and_renames() -> None:
+    def arm(slug: str, repo: str, fmt: str = "exl3", **kw: str) -> dict:
+        return {"slug": slug, "hf_repo": repo, "revision": "abc", "format": fmt, **kw}
+
+    seen = {
+        a["slug"]: a
+        for a in (
+            arm("kept", "o/kept", added_at_utc="T1"),
+            arm("old-name", "o/renamed", added_at_utc="T2"),
+            arm("gone-q4", "o/many-gguf", "gguf", added_at_utc="T3"),
+        )
+    }
+    arms = [arm("kept", "o/kept"), arm("new-name", "o/renamed"), arm("new-q5", "o/many-gguf", "gguf"), arm("new", "o/new")]
+    bl.stamp_added_dates(arms, seen, "NOW")
+    assert {a["slug"]: a["added_at_utc"] for a in arms} == {"kept": "T1", "new-name": "T2", "new-q5": "NOW", "new": "NOW"}
+
+    # The checked-in board must keep a real date on every arm (front-page Recently Added feed)
+    board = json.loads(bl.PUBLISHED_BOARD.read_text(encoding="utf-8"))
+    assert all(re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", a.get("added_at_utc") or "") for a in board["arms"])
 
 
 def test_only_gguf_arms_get_gguf_run_commands() -> None:
