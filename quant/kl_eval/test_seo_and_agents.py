@@ -1205,7 +1205,9 @@ def test_r4_m1_fail_closed_missing_or_empty_results_preserves_populated_site(
             assert rc_fresh_ok == 0
             _ = capsys.readouterr()
             fresh_lb = json.loads((fresh_sub_only / "data" / "leaderboard.json").read_text(encoding="utf-8"))
-            assert fresh_lb["arms_count"] == 14
+            # Every checked-in submission becomes an arm here (no verified receipts to supersede it)
+            n_subs = len(list((Path(__file__).resolve().parents[2] / "submissions").rglob("*.json")))
+            assert fresh_lb["arms_count"] == n_subs >= 14
         finally:
             bl.DEFAULT_RESULTS_DIR = orig_default_res
 

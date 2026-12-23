@@ -235,11 +235,15 @@ def test_checked_in_repo_pins_community_dedupe_and_corpus_tokens_sha() -> None:
     assert len(q4["corpus_tokens_sha256"]) == 64
     assert q4["corpus_provenance_note"]
 
-    q38_scopes = {a["footprint_scope"] for a in lb["arms"] if a["family_key"] == "qwen38"}
+    # Scope parity is a verified-arm invariant; community rows always carry the declared "full" footprint
+    q38_scopes = {
+        a["footprint_scope"] for a in lb["arms"] if a["family_key"] == "qwen38" and a["trust_tier"] == "verified"
+    }
     assert q38_scopes == {"text_decoder_only", "text_plus_vision_excl_mtp"}
 
     n_files, sub_errs = vs.validate_paths([root / "submissions"], check_hf=False)
-    assert n_files == 14 and sub_errs == []
+    n_expected = len(list((root / "submissions").rglob("*.json")))
+    assert n_files == n_expected >= 14 and sub_errs == []
 
 
 def test_m2_validity_receipt_enforces_unique_arms_and_signer_provenance(tmp_path: Path) -> None:
