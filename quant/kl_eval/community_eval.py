@@ -920,6 +920,14 @@ def convert_scores_summary_to_submission(
 
 
 def main(argv: list[str] | None = None) -> int:
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    if "--suite" in raw_argv or any(a.startswith("--suite=") for a in raw_argv):
+        if __package__:
+            from .exact_runner import run_exact_full_standard_cli
+        else:
+            from exact_runner import run_exact_full_standard_cli
+        return run_exact_full_standard_cli(raw_argv)
+
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--model", default="", help="Base HF teacher repo (e.g. Qwen/Qwen4-35B-A3B)")
     ap.add_argument("--quant", default="", help="Quant HF repo ID (e.g. unsloth/Qwen4-35B-A3B-GGUF)")

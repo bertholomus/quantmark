@@ -1,0 +1,347 @@
+"""Unit tests for QuantMark v1.1 exact full_standard teacher packs, runner, and verify-fast."""
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+import torch
+import torch.nn.functional as F
+
+from quant.kl_eval import exact_runner as er
+from quant.kl_eval import schema
+from quant.kl_eval import teacher_pack as tp
+from quant.kl_eval import verify_fast as vf
+from quant.kl_eval.pack_corpus import sha256_file
+
+
+def _make_synthetic_packed_dir(root: Path, *, vocab_size: int = 64, seq_len: int = 16, hidden_size: int = 8):
+    """Build a minimal valid packed corpus dir with fast_core + full_extension (public + private_vault)."""
+    from quant.kl_eval import pack_corpus as pc
+    from quant.kl_eval.loaders.base import file_digest
+
+    root.mkdir(parents=True, exist_ok=True)
+    rng = np.random.default_rng(1234)
+    files_manifest: dict[str, Any] = {}
+    public_binding: dict[str, Any] = {}
+    row_meta: dict[str, Any] = {}
+    all_masks: list[np.ndarray] = []
+
+    for sl, rows_per_dom_tier in (("fast_core", 1), ("full_extension", 2)):
+        n_rows = len(schema.DOMAINS) * rows_per_dom_tier * 2
+        ids = rng.integers(0, vocab_size, size=(n_rows, seq_len), dtype=np.int32)
+        score_mask = np.zeros((n_rows, seq_len - 1), dtype=bool)
+        score_mask[:, 2:10] = True
+        valid_mask = np.ones((n_rows, seq_len - 1), dtype=bool)
+        pos_buckets = np.zeros((n_rows, seq_len - 1), dtype=np.int8)
+        domain_ids = np.zeros((n_rows,), dtype=np.int32)
+        tier_ids = np.zeros((n_rows,), dtype=np.int32)
+        idx = 0
+        for d_i in range(len(schema.DOMAINS)):
+            for t_i in (0, 1):  # 0=public, 1=private_vault
+                for _ in range(rows_per_dom_tier):
+                    domain_ids[idx] = d_i
+                    tier_ids[idx] = t_i
+                    idx += 1
+        all_masks.append(score_mask)
+        b = dict(
+            ids=ids,
+            score_mask=score_mask,
+            valid_mask=valid_mask,
+            pos_buckets=pos_buckets,
+            domain_ids=domain_ids,
+            tier_ids=tier_ids,
+        )
+        files_manifest[sl] = pc._save_bundle(root, sl, b)
+        public_binding[sl] = pc._compute_public_binding_for_arrays(sl, b)
+        row_meta[sl] = [
+            dict(
+                row=i,
+                tier=schema.ID_TO_TIER[int(t)],
+                domain=schema.ID_TO_DOMAIN[int(d)],
+                scored_tokens=int(sm.sum()),
+                valid_tokens=int(vm.sum()),
+            )
+            for i, (t, d, sm, vm) in enumerate(zip(tier_ids, domain_ids, score_mask, valid_mask))
+        ]
+
+    (root / "row_meta.json").write_text(json.dumps(row_meta), encoding="utf-8")
+    tok_fp = hashlib.sha256(b"synthetic-tokenizer-v1").hexdigest()
+    pack_manifest = {
+        "corpus_version": schema.CORPUS_VERSION,
+        "vocab_size": vocab_size,
+        "teacher_repo": "Qwen/Qwen4-35B-A3B",
+        "teacher_revision": "c93e56b88723044caa5fb44d752795e41f7a0cc8",
+        "teacher_dtype": "bf16",
+        "tokenizer_fingerprint_sha256": tok_fp,
+        "row_meta_sha256": file_digest(root / "row_meta.json"),
+        "files": files_manifest,
+        "public_binding": public_binding,
+    }
+    (root / "pack_manifest.json").write_text(json.dumps(pack_manifest, indent=2), encoding="utf-8")
+
+    total_active = int(sum(int(m.sum()) for m in all_masks))
+    gen = torch.Generator().manual_seed(42)
+    teacher_hidden = torch.randn((total_active, hidden_size), generator=gen, dtype=torch.bfloat16)
+    lm_head = torch.randn((vocab_size, hidden_size), generator=gen, dtype=torch.bfloat16)
+    return pack_manifest, teacher_hidden, lm_head
+
+
+def _make_deterministic_student(teacher_hidden, lm_head, tokens_all, mask_all, noise_scale: float = 0.05, priv_noise: float = 0.05, tier_ids: list[str] | None = None):
+    """Build a synthetic student row_logit_fn keyed by token sequence bytes."""
+    flat_sm = mask_all.reshape(-1)
+    amap = np.full(flat_sm.shape, -1, dtype=np.int64)
+    amap[flat_sm > 0] = np.arange(int((flat_sm > 0).sum()), dtype=np.int64)
+    amap_2d = amap.reshape(mask_all.shape)
+
+    seq_to_row: dict[bytes, tuple[int, str]] = {}
+    for i in range(len(tokens_all)):
+        tier = tier_ids[i] if tier_ids else "public"
+        seq_to_row[tokens_all[i].tobytes()] = (i, tier)
+
+    def _fn(seq: np.ndarray, pos: np.ndarray) -> torch.Tensor:
+        r_idx, tier = seq_to_row[seq.tobytes()]
+        act_ids = [int(amap_2d[r_idx, p]) for p in pos.tolist()]
+        h = teacher_hidden[torch.tensor(act_ids, dtype=torch.long)]
+        logits = F.linear(h.float(), lm_head.float())
+        scale = priv_noise if tier != "public" else noise_scale
+        if scale > 0.0:
+            g = torch.Generator().manual_seed(1000 + r_idx)
+            logits = logits + scale * torch.randn(logits.shape, generator=g, dtype=torch.float32)
+        return logits
+
+    return _fn
+
+
+def test_public_exact_pack_export_excludes_private_and_self_kl_zero(tmp_path: Path):
+    packed_dir = tmp_path / "packed"
+    out_dir = tmp_path / "exact_pack"
+    pm, t_hidden, lm_head = _make_synthetic_packed_dir(packed_dir)
+
+    manifest = tp.export_public_full_standard_teacher_pack(
+        packed_dir=packed_dir,
+        out_dir=out_dir,
+        teacher_repo=pm["teacher_repo"],
+        teacher_revision=pm["teacher_revision"],
+        teacher_dtype=pm["teacher_dtype"],
+        teacher_full_standard_hidden=t_hidden,
+        teacher_lm_head=lm_head,
+        softcap=0.0,
+    )
+    assert manifest["schema_version"] == tp.PUBLIC_EXACT_PACK_SCHEMA
+    assert manifest["private_vault_excluded"] is True
+    assert manifest["tier"] == "public_only"
+    assert manifest["kl_mode"] == "exact_full_vocab"
+    assert manifest["public_rows"] == 30
+    assert manifest["excluded_private_rows"] == 30
+
+    m_ld, rows, toks, mask, h_pub, lm_pub = tp.load_public_exact_teacher_pack(out_dir)
+    assert m_ld["public_pack_sha256"] == manifest["public_pack_sha256"]
+    assert all(r["tier"] == "public" for r in rows)
+    assert "private" not in (out_dir / "public_rows.json").read_text(encoding="utf-8").lower()
+
+    # Self-KL must be 0.0 and top-1 agreement must be 100.0%
+    h0 = h_pub[: rows[0]["scored_tokens"]]
+    self_logits = F.linear(h0.float(), lm_pub.float())
+    res = tp.compute_exact_full_vocab_row_metrics(self_logits, h0, lm_pub, row_id=rows[0]["row_id"])
+    assert res["row_kl"] == 0.0
+    assert res["row_top1_pct"] == 100.0
+    assert len(res["row_logit_hash"]) == 64
+
+    # Tampering any artifact must fail-closed
+    (out_dir / "public_rows.json").write_text("[]", encoding="utf-8")
+    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        tp.load_public_exact_teacher_pack(out_dir)
+
+
+def test_exact_runner_and_verify_fast_pass_and_reject_tamper_and_benchmax(tmp_path: Path):
+    packed_dir = tmp_path / "packed"
+    pack_dir = tmp_path / "exact_pack"
+    pm, t_hidden, lm_head = _make_synthetic_packed_dir(packed_dir)
+
+    tp.export_public_full_standard_teacher_pack(
+        packed_dir=packed_dir,
+        out_dir=pack_dir,
+        teacher_repo=pm["teacher_repo"],
+        teacher_revision=pm["teacher_revision"],
+        teacher_dtype=pm["teacher_dtype"],
+        teacher_full_standard_hidden=t_hidden,
+        teacher_lm_head=lm_head,
+    )
+    m_pub, pub_rows, pub_toks, pub_mask, pub_hidden, pub_lm = tp.load_public_exact_teacher_pack(pack_dir)
+
+    # Save offline private teacher files for canary verification
+    acts_pt = tmp_path / "teacher_acts.pt"
+    lm_pt = tmp_path / "lm_head_bf16.pt"
+    torch.save({"full_standard": t_hidden}, acts_pt)
+    torch.save(lm_head, lm_pt)
+    priv_bundle = vf.load_offline_private_canary_slice(
+        packed_dir=packed_dir,
+        teacher_acts_path=acts_pt,
+        teacher_lm_head_path=lm_pt,
+        canary_rows=10,
+        seed=7,
+    )
+
+    all_rows, all_toks, all_mask, _, _ = tp._load_full_standard_pack_rows(packed_dir)
+    all_tiers = [r["tier"] for r in all_rows]
+
+    # 1) Honest student (same small noise on public & private) -> PASS
+    honest_fn = _make_deterministic_student(t_hidden, lm_head, all_toks, all_mask, noise_scale=0.15, priv_noise=0.15, tier_ids=all_tiers)
+    receipts = er.score_rows_exact_with_logit_fn(
+        manifest=m_pub,
+        rows=pub_rows,
+        tokens=pub_toks,
+        mask=pub_mask,
+        teacher_hidden=pub_hidden,
+        teacher_lm_head=pub_lm,
+        row_logit_fn=honest_fn,
+        verbose=False,
+    )
+    payload = er.build_v1_1_submission_payload(
+        manifest=m_pub,
+        model_family="qwen4",
+        slug="qwen4-test-honest",
+        display_label="Test Honest Q4",
+        provider="TestLab",
+        fmt="gguf",
+        hf_repo="TestLab/Qwen4-35B-A3B-GGUF",
+        commit_sha="a" * 40,
+        quant_file="model.gguf",
+        file_sha256="b" * 64,
+        disk_size_gib=22.5,
+        gpu_vram_gib=12.66,
+        ram_offload_gib=9.84,
+        effective_bpw=4.1,
+        routed_bpw=3.8,
+        runner="quantmark_exact_gguf_v1_1",
+        hardware="rtx4090-24g",
+        submitter="tester",
+        row_receipts=receipts,
+    )
+    assert vf.check_submission_receipt_integrity(payload) == []
+
+    ver_ok = vf.verify_submission_fast(
+        payload=payload,
+        teacher_pack_manifest=m_pub,
+        public_rows=pub_rows,
+        public_tokens=pub_toks,
+        public_mask=pub_mask,
+        public_teacher_hidden=pub_hidden,
+        teacher_lm_head=pub_lm,
+        row_logit_fn=honest_fn,
+        private_canary_bundle=priv_bundle,
+        sample_public_rows=6,
+        strict_logit_hash=True,
+        seed=99,
+        verbose=False,
+    )
+    assert ver_ok["status"] == "verified"
+    assert ver_ok["slug"] == payload["slug"]
+    assert ver_ok["run_digest_sha256"] == payload["run_digest_sha256"]
+    assert ver_ok["commit_sha_verified"] == payload["commit_sha"]
+    assert ver_ok["sampled_public_rows"] == 6
+    assert ver_ok["exact_logit_hash_matches"] == 6
+    assert ver_ok["max_abs_row_kl_diff"] < 1e-7
+    assert ver_ok["private_canary_rows"] == 10
+    assert ver_ok["canary_did_status"] == "PASS"
+    assert "private_canary_macro_kl" not in ver_ok
+    assert "canary_did_nats" not in ver_ok
+    assert "verification" not in payload
+    assert payload["suite_complete"] is False
+    assert ver_ok["verification_digest_sha256"] == vf.compute_verification_digest(ver_ok)
+
+    # 2) Forged/fudged row_kl (> 1e-4 delta, re-sealed digest) -> AUTO-REJECT
+    forged_receipts = [dict(r) for r in receipts]
+    for r in forged_receipts:
+        r["row_kl"] = max(0.0, round(r["row_kl"] - 0.002, 8))
+    forged_payload = er.build_v1_1_submission_payload(
+        manifest=m_pub,
+        model_family="qwen4",
+        slug="qwen4-test-forged",
+        display_label="Test Forged Q4",
+        provider="TestLab",
+        fmt="gguf",
+        hf_repo="TestLab/Qwen4-35B-A3B-GGUF",
+        commit_sha="a" * 40,
+        quant_file="model.gguf",
+        file_sha256="b" * 64,
+        disk_size_gib=22.5,
+        gpu_vram_gib=12.66,
+        ram_offload_gib=9.84,
+        effective_bpw=4.1,
+        routed_bpw=3.8,
+        runner="quantmark_exact_gguf_v1_1",
+        hardware="rtx4090-24g",
+        submitter="tester",
+        row_receipts=forged_receipts,
+    )
+    ver_forged = vf.verify_submission_fast(
+        payload=forged_payload,
+        teacher_pack_manifest=m_pub,
+        public_rows=pub_rows,
+        public_tokens=pub_toks,
+        public_mask=pub_mask,
+        public_teacher_hidden=pub_hidden,
+        teacher_lm_head=pub_lm,
+        row_logit_fn=honest_fn,
+        private_canary_bundle=priv_bundle,
+        sample_public_rows=6,
+        seed=99,
+        verbose=False,
+    )
+    assert ver_forged["status"] == "rejected"
+    assert any("KL mismatch" in r for r in ver_forged["rejection_reasons"])
+
+    # 3) Benchmaxed student (great on public rows, terrible on private_vault canary) -> AUTO-REJECT
+    benchmax_fn = _make_deterministic_student(t_hidden, lm_head, all_toks, all_mask, noise_scale=0.05, priv_noise=1.25, tier_ids=all_tiers)
+    bm_receipts = er.score_rows_exact_with_logit_fn(
+        manifest=m_pub,
+        rows=pub_rows,
+        tokens=pub_toks,
+        mask=pub_mask,
+        teacher_hidden=pub_hidden,
+        teacher_lm_head=pub_lm,
+        row_logit_fn=benchmax_fn,
+        verbose=False,
+    )
+    bm_payload = er.build_v1_1_submission_payload(
+        manifest=m_pub,
+        model_family="qwen4",
+        slug="qwen4-test-benchmax",
+        display_label="Test Benchmax Q4",
+        provider="TestLab",
+        fmt="gguf",
+        hf_repo="TestLab/Qwen4-35B-A3B-GGUF",
+        commit_sha="a" * 40,
+        quant_file="model.gguf",
+        file_sha256="b" * 64,
+        disk_size_gib=22.5,
+        gpu_vram_gib=12.66,
+        ram_offload_gib=9.84,
+        effective_bpw=4.1,
+        routed_bpw=3.8,
+        runner="quantmark_exact_gguf_v1_1",
+        hardware="rtx4090-24g",
+        submitter="tester",
+        row_receipts=bm_receipts,
+    )
+    ver_bm = vf.verify_submission_fast(
+        payload=bm_payload,
+        teacher_pack_manifest=m_pub,
+        public_rows=pub_rows,
+        public_tokens=pub_toks,
+        public_mask=pub_mask,
+        public_teacher_hidden=pub_hidden,
+        teacher_lm_head=pub_lm,
+        row_logit_fn=benchmax_fn,
+        private_canary_bundle=priv_bundle,
+        sample_public_rows=6,
+        seed=99,
+        verbose=False,
+    )
+    assert ver_bm["status"] == "rejected"
+    assert ver_bm["canary_did_status"] == "FAIL"
+    assert any("Private canary DiD FAIL" in r for r in ver_bm["rejection_reasons"])

@@ -2,7 +2,8 @@
 """Unified CLI entry point for QuantMark (`python3 -m quant.kl_eval <subcommand>`).
 
 Subcommands:
-  eval                 Score --format openai-api against --teacher-pack, or seal precomputed --from-summary receipts
+  eval                 Score --suite full_standard (exact full-vocab), --format openai-api, or seal --from-summary receipts
+  verify-fast          Fast Spark verifier: replay 5-8 sampled public rows + offline private canary slice (<1e-4 KL)
   validate             Validate community PR submission JSONs (schema, digest, hygiene, optional HF check)
   export-teacher-pack  Export a strictly public-only teacher pack (zero private_vault rows)
   leaderboard          Build the open QuantMark leaderboard HTML + JSON + @2x cards
@@ -24,7 +25,8 @@ def _usage() -> str:
     return (
         "Usage: python3 -m quant.kl_eval <subcommand> [args...]\n\n"
         "Subcommands:\n"
-        "  eval                 Score --format openai-api against --teacher-pack, or seal precomputed --from-summary receipts\n"
+        "  eval                 Score --suite full_standard (exact), --format openai-api, or seal --from-summary receipts\n"
+        "  verify-fast          Fast Spark verifier: replay 5-8 public rows + private canary (<1e-4 KL)\n"
         "  validate             Validate PR submission JSON(s) (schema, digest, hygiene, --check-hf)\n"
         "  export-teacher-pack  Export strictly public-only teacher pack (excludes private_vault)\n"
         "  leaderboard          Build the QuantMark leaderboard HTML + JSON + PNG cards\n"
@@ -48,6 +50,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if cmd == "eval":
         from quant.kl_eval.community_eval import main as sub_main
+        return sub_main(rest)
+    if cmd == "verify-fast":
+        from quant.kl_eval.verify_fast import main as sub_main
         return sub_main(rest)
     if cmd == "validate":
         from quant.kl_eval.validate_submission import main as sub_main
