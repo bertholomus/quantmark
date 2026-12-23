@@ -467,6 +467,24 @@ def make_exl3_row_logit_fn(
     return _run, _close
 
 
+_SPLIT_GGUF_RE = re.compile(r"^(.*-)(\d{5})-of-(\d{5})(\.gguf)$", re.IGNORECASE)
+
+
+def expand_split_gguf_filenames(quant_file: str) -> list[str]:
+    """Expand a split GGUF shard name (`*-00001-of-00002.gguf`) into all ordered parts.
+
+    Returns ``[quant_file]`` unchanged for single-file GGUFs.
+    """
+    m = _SPLIT_GGUF_RE.match(quant_file.strip())
+    if not m:
+        return [quant_file.strip()]
+    prefix, _idx_str, total_str, ext = m.groups()
+    total = int(total_str)
+    if total <= 1 or total > 64:
+        return [quant_file.strip()]
+    return [f"{prefix}{i:05d}-of-{total:05d}{ext}" for i in range(1, total + 1)]
+
+
 def resolve_local_or_hf_quant_artifact(
     *,
     quant: str,
@@ -475,7 +493,11 @@ def resolve_local_or_hf_quant_artifact(
     quant_file: str = "",
     local_path: Path | None = None,
 ) -> Path:
-    """Resolve a local path or download pinned HF file(s) for GGUF / EXL3 scoring."""
+    """Resolve a local path or download pinned HF file(s) for GGUF / EXL3 scoring.
+
+    For split GGUFs (`*-00001-of-0000N.gguf`), downloads ALL shard files into the
+    same pinned snapshot directory and returns the shard-1 path expected by llama.cpp.
+    """
     if local_path is not None and local_path.exists():
         return local_path
     p_cand = Path(quant)
@@ -487,7 +509,12 @@ def resolve_local_or_hf_quant_artifact(
     if fmt == "gguf":
         if not quant_file:
             raise ValueError("--file <quant.gguf> is required when downloading a GGUF from HuggingFace")
-        return Path(hf_hub_download(repo_id=quant, filename=quant_file, revision=commit_sha))
+        parts = expand_split_gguf_filenames(quant_file)
+        paths = [
+            Path(hf_hub_download(repo_id=quant, filename=part, revision=commit_sha))
+            for part in parts
+        ]
+        return paths[0]
     if fmt == "exl3":
         return Path(snapshot_download(repo_id=quant, revision=commit_sha))
     raise ValueError(f"Unsupported local artifact download format: {fmt!r}")
@@ -554,6 +581,8 @@ def run_exact_full_standard_cli(argv: list[str] | None = None) -> int:
     fmt_in = "gguf" if raw_fmt == "gguf" else ("exl3" if raw_fmt == "exl3" else "hf")
     if args.format and args.format.strip().lower() in ("gguf", "exl3", "hf"):
         fmt_in = args.format.strip().lower()
+    if fmt_in == "hf" and not args.quant_format.strip():
+        ap.error("--quant-format (e.g. fp8, nvfp4, mxfp4, awq, int4) is required when using --format hf")
 
     fam_key = resolve_family_key(args.model)
     commit_sha = resolve_pinned_commit_sha(args.quant, args.commit_sha)
@@ -634,7 +663,7 @@ def run_exact_full_standard_cli(argv: list[str] | None = None) -> int:
     finally:
         close_fn()
 
-    lb_fmt = (args.quant_format or ("fp8" if fmt_in == "hf" else fmt_in)).strip().lower()
+    lb_fmt = (args.quant_format or fmt_in).strip().lower()
     label = args.display_label or f"{args.quant.split('/')[-1]} {args.file}".strip()
     prov = args.provider or bl.infer_provider(f"{args.quant} {label}", lb_fmt, hf_repo=args.quant)
     slug = f"{fam_key}-{prov}-{args.file or args.quant.split('/')[-1]}"

@@ -345,3 +345,54 @@ def test_exact_runner_and_verify_fast_pass_and_reject_tamper_and_benchmax(tmp_pa
     assert ver_bm["status"] == "rejected"
     assert ver_bm["canary_did_status"] == "FAIL"
     assert any("Private canary DiD FAIL" in r for r in ver_bm["rejection_reasons"])
+
+
+def test_split_gguf_expansion_and_download(tmp_path: Path, monkeypatch) -> None:
+    parts = er.expand_split_gguf_filenames("UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf")
+    assert parts == [
+        "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+        "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf",
+    ]
+    # Also normalizes when user passes shard 2 of 3
+    assert er.expand_split_gguf_filenames("model-00002-of-00003.gguf") == [
+        "model-00001-of-00003.gguf",
+        "model-00002-of-00003.gguf",
+        "model-00003-of-00003.gguf",
+    ]
+    assert er.expand_split_gguf_filenames("Qwen3.8-27B-UD-Q4_K_XL.gguf") == ["Qwen3.8-27B-UD-Q4_K_XL.gguf"]
+
+    downloaded: list[tuple[str, str, str]] = []
+
+    def _fake_dl(*, repo_id: str, filename: str, revision: str) -> str:
+        downloaded.append((repo_id, filename, revision))
+        out = tmp_path / filename
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(b"gguf")
+        return str(out)
+
+    import huggingface_hub
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", _fake_dl)
+    res = er.resolve_local_or_hf_quant_artifact(
+        quant="unsloth/Qwen4-35B-A3B-GGUF",
+        fmt="gguf",
+        commit_sha="a" * 40,
+        quant_file="UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf",
+    )
+    assert res.name == "Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf"
+    assert [f for _, f, _ in downloaded] == parts
+
+
+def test_format_hf_requires_quant_format(tmp_path: Path) -> None:
+    out_json = tmp_path / "sub.json"
+    with pytest.raises(SystemExit) as excinfo:
+        er.run_exact_full_standard_cli([
+            "--suite", "full_standard",
+            "--model", "qwen4",
+            "--quant", "nvidia/Qwen4-35B-A3B-NVFP4",
+            "--format", "hf",
+            "--commit-sha", "a" * 40,
+            "--disk-size-gib", "20.0",
+            "--out", str(out_json),
+        ])
+    assert excinfo.value.code == 2
+
