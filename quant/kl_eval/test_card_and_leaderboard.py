@@ -2330,6 +2330,7 @@ def test_muse_glimmer_30b_family_provider_int4_and_recipes(tmp_path: Path) -> No
 
     # Validate submission registry includes muse-glimmer-30b and int4
     assert "int4" in vs.VALID_FORMATS
+    assert "mxfp4" in vs.VALID_FORMATS
     assert vs.TEACHERS["muse-glimmer-30b"] == (
         "meta-models/Muse-Glimmer-1.5-30B",
         "4bc2b4050e6e7ea0d989131dbe55d7eb5b1a72aa",

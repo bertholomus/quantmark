@@ -35,7 +35,7 @@ else:
     from schema import CORPUS_VERSION, DOMAINS, CANARY_DOMAINS
 
 SCHEMA_VERSION = "quantmark-submission-v1.0"
-VALID_FORMATS = {"gguf", "exl3", "nvfp4", "int4", "fp8", "awq", "mlx", "exlr8", "exlr8-v2", "fitq", "fitq2", "fitqp", "ftq", "lamq", "utq", "htr", "rad"}
+VALID_FORMATS = {"gguf", "exl3", "nvfp4", "int4", "fp8", "awq", "mlx", "exlr8", "exlr8-v2", "fitq", "fitq2", "fitqp", "ftq", "lamq", "utq", "htr", "rad", "mxfp4"}
 VALID_KL_MODE_RE = re.compile(r"^(exact_full_vocab|topk_api_k\d+)$")
 HF_REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 ABLITERATED_RE = re.compile(r"(abliterat|uncensored|heretic|derestricted)", re.IGNORECASE)
