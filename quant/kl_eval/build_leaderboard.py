@@ -4730,6 +4730,13 @@ ac('trackPageview');
       white-space: nowrap;
     }
     .pareto-pin-bar[hidden] { display: none; }
+    .approx-toggle {
+      display: inline-flex; align-items: center; gap: 7px; min-height: 32px; padding: 0 10px; border-radius: 9px; cursor: pointer;
+      border: 1px solid var(--line); background: var(--surface-0); color: var(--muted); font-size: 12.5px; font-weight: 600; white-space: nowrap;
+    }
+    .approx-toggle:hover, .approx-toggle:focus-within { border-color: var(--ember); color: var(--white-hot); }
+    .approx-toggle[hidden] { display: none; }
+    .approx-toggle input { width: 15px; height: 15px; margin: 0; accent-color: var(--ember); cursor: pointer; }
     .pareto-pin-clear {
       font-family: var(--font-mono); font-size: 11px; font-weight: 700;
       color: var(--ink); background: var(--amber); border: 0; border-radius: 999px;
@@ -5646,7 +5653,7 @@ ac('trackPageview');
     @media (pointer: coarse) {
       .copy-btn, .close-btn, .dtab, .fb-topic, .fb-btn, .nav-fb, .nav-btn, .pareto-pin-clear { min-height: 44px; }
       .m-opt { min-height: 52px; }
-      .maker-opt, .makers-act { min-height: 44px; }
+      .maker-opt, .makers-act, .approx-toggle { min-height: 44px; }
       .combo-foot { display: none; }
     }
     @media (max-width: 768px) {
@@ -5895,6 +5902,9 @@ __PRIVATE_BANNER__
               <span id="pareto-pin-count" data-tip="chart_pin">Pinned (0)</span>
               <button class="pareto-pin-clear" id="pareto-pin-clear" type="button" aria-label="Clear pinned quants from chart">Clear</button>
             </div>
+            <label class="approx-toggle" id="approx-toggle" data-tip="approx_dots" hidden>
+              <input type="checkbox" id="approx-check"><span id="approx-label">Community top-20 approx</span>
+            </label>
             <div class="seg-group" role="group" aria-label="X axis metric">
               <button class="seg-btn active" type="button" data-xmetric="vram" aria-pressed="true" data-tip="vram_bpw">GPU VRAM</button>
               <button class="seg-btn" type="button" data-xmetric="total" aria-pressed="false" data-tip="total_gib">Total GiB</button>
@@ -6429,6 +6439,11 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         b: "exact_full_vocab sums KL over every token in the entire vocabulary in FP64 (gold standard). Top-K LB uses API top-K logprobs and is only a lower bound, so it is ranked separately.",
         h: "Only exact_full_vocab runs with all 10 domains compete on the primary leaderboard."
       },
+      approx_dots: {
+        t: "Community top-20 approx",
+        b: "These community runs compare only the 20 most likely tokens from an API. That gives a lower bound on KL, so the quant can look closer to the teacher than it is.",
+        h: "Off by default: the chart shows exact full-vocab runs only. The table always lists both."
+      },
       teacher_prec: {
         t: "Teacher Precision",
         b: "Native precision of the unmodified base-model checkpoint used as the reference teacher (BF16, or native FP8/FP4 weights with BF16 compute when released natively in FP8/FP4).",
@@ -6553,7 +6568,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       browseMode: "model", hwBrowsePreset: "1x32", hwModelsSelected: new Set(),
       model: null, hwPreset: "any", customVram: null, customRam: null, unified: false, sizeMode: "vram",
       qualityMode: "macro", scopeMode: "sweet",
-      search: "", format: "ALL", makers: null, tier: "ALL", /* makers: null = all, else a Set of provider names */
+      search: "", format: "ALL", makers: null, approx: false, tier: "ALL", /* approx: plot top-K lower-bound runs; makers: null = all, else a Set of provider names */
       view: "split", xMetric: "vram", yMetric: "fidelity", sortKey: "kl", sortDir: "asc", showAll: false,
       activeSlug: null, drawerTab: "domains", compareSlug: null, comboItems: [], comboActive: -1,
       pinnedSlugs: new Set(),
@@ -7510,6 +7525,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       /* encodeURIComponent keeps parentheses, and chat apps cut a link at ")". */
       const enc = m => encodeURIComponent(m).replace(/[!'()*]/g, c => "%" + c.charCodeAt(0).toString(16).toUpperCase());
       return (state.scopeMode === "all" ? "&scope=all" : "")
+        + (state.approx ? "&approx=1" : "")
         + (state.makers && state.makers.size ? `&makers=${[...state.makers].map(enc).join(",")}` : "");
     }
     function browseHash() {
@@ -8731,15 +8747,24 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         }
         return state.yMetric === "kl" ? (isNum(s.macro_all_kl) ? Number(s.macro_all_kl) : null) : (isNum(s.fidelity_pct) ? Number(s.fidelity_pct) : null);
       };
-      const rows = filteredArms().filter(a => {
+      const plottable = filteredArms().filter(a => {
         const s = primarySlice(a);
         return s && isNum(xOf(a)) && isNum(yOf(s)) && isNum(qualityKlVal(s));
       });
+      /* A top-K run is a lower bound on KL, so its dot can sit above the exact frontier. Plot it only on request, or when it is pinned. */
+      const isApprox = a => (a.scoring_mode || "exact_full_vocab") !== "exact_full_vocab";
+      const rows = plottable.filter(a => state.approx || !isApprox(a) || state.pinnedSlugs.has(a.slug));
+      const nApprox = plottable.filter(isApprox).length;
+      document.getElementById("approx-toggle").hidden = !nApprox;
+      document.getElementById("approx-check").checked = state.approx;
+      document.getElementById("approx-label").textContent = `Community top-20 approx (${nApprox})`;
       const dock = document.getElementById("pareto-zoom-dock");
       if (!rows.length) {
         paretoGeom = null;
         if (dock) dock.hidden = true;
-        svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#A39A8C" font-size="13">No plottable quants for the current filter.</text>`;
+        svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#A39A8C" font-size="13">${nApprox
+          ? `Only approximate runs match.<tspan x="${W / 2}" dy="20">Tick "Community top-20 approx" to plot them.</tspan>`
+          : "No plottable quants for the current filter."}</text>`;
         leg.innerHTML = "";
         syncParetoZoomUi();
         return;
@@ -10397,6 +10422,13 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
           if (state.activeSlug) renderDrawer();
         });
       });
+      document.getElementById("approx-check").addEventListener("change", (e) => {
+        state.approx = e.target.checked;
+        paretoZoom = null;
+        syncBrowseUrl();
+        refreshShareLinks();
+        renderPareto();
+      });
       document.querySelectorAll("[data-ymetric]").forEach(btn => {
         btn.addEventListener("click", () => {
           state.yMetric = btn.dataset.ymetric;
@@ -10646,6 +10678,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
             setSegActive("[data-xmetric]", "xmetric", state.xMetric);
           }
         }
+        state.approx = urlParam("approx") === "1";
         if (scopeRaw === "all") state.scopeMode = "all";
         else if (scopeRaw === "sweet") state.scopeMode = "sweet";
         const scBoot = modelScopeCounts();
