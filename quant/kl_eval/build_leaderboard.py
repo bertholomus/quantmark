@@ -4614,6 +4614,33 @@ ac('trackPageview');
       padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line-strong);
       background: var(--surface-0); color: var(--paper); font-size: 13px; cursor: pointer; max-width: 100%;
     }
+    .makers { position: relative; flex-shrink: 0; }
+    .makers-btn {
+      display: inline-flex; align-items: center; justify-content: space-between; gap: 12px; height: 42px; min-width: 164px; padding: 0 16px;
+      border: 0; border-radius: 9px; background: var(--ember); color: var(--ink); cursor: pointer; white-space: nowrap;
+      font-family: var(--font-display); font-size: 15.5px; font-weight: 700; box-shadow: 0 4px 18px -4px rgba(255, 107, 26, 0.7);
+      transition: background 0.14s;
+    }
+    .makers-btn:hover, .makers-btn[aria-expanded="true"] { background: var(--amber); }
+    .makers-btn .mf-caret { font-size: 13px; color: inherit; }
+    .makers-btn[aria-expanded="true"] .mf-caret { transform: rotate(180deg); }
+    .makers-bar { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
+    .makers-act {
+      min-height: 30px; padding: 0 14px; border-radius: 7px; border: 1px solid var(--line-strong);
+      background: var(--surface-0); color: var(--paper); font-size: 12.5px; font-weight: 600; cursor: pointer;
+    }
+    .makers-act:hover { border-color: var(--ember); color: var(--white-hot); }
+    .makers-hint { margin-left: auto; font-size: 11.5px; color: var(--muted); }
+    .maker-opt {
+      display: flex; align-items: center; gap: 9px; padding: 6px 10px; border-radius: 7px; cursor: pointer;
+      font-size: 13.5px; color: var(--paper);
+    }
+    .maker-opt:hover { background: rgba(255, 107, 26, 0.10); }
+    .maker-opt input { width: 16px; height: 16px; margin: 0; flex-shrink: 0; accent-color: var(--ember); cursor: pointer; }
+    .maker-opt.empty { opacity: 0.5; }
+    .maker-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .maker-count { font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
+    @media (min-width: 769px) { .makers-pop { width: 310px; } }
     .seg-group { display: inline-flex; background: var(--surface-0); padding: 3px; border-radius: 9px; border: 1px solid var(--line); }
     .seg-btn {
       border: 0; background: transparent; padding: 5px 11px; border-radius: 6px;
@@ -5536,6 +5563,8 @@ ac('trackPageview');
       .toolbar { gap: 6px; }
       .toolbar-top { display: flex; align-items: center; gap: 6px; width: 100%; flex-wrap: wrap; }
       .toolbar-top #scope-group { order: 3; flex: 1 1 100%; }
+      .toolbar-top .makers { flex: 1 1 100%; }
+      .makers-btn { width: 100%; height: 44px; }
       .toolbar-top #view-group { order: 4; flex: 1 1 100%; }
       .search-input { flex: 1 1 140px; min-width: 0; height: 36px; padding: 5px 10px; line-height: 1.2; }
       .mobile-filters-btn { padding: 0 10px; font-size: 12.5px; gap: 5px; }
@@ -5608,6 +5637,7 @@ ac('trackPageview');
     @media (pointer: coarse) {
       .copy-btn, .close-btn, .dtab, .fb-topic, .fb-btn, .nav-fb, .nav-btn, .pareto-pin-clear { min-height: 44px; }
       .m-opt { min-height: 52px; }
+      .maker-opt, .makers-act { min-height: 44px; }
       .combo-foot { display: none; }
     }
     @media (max-width: 768px) {
@@ -5750,6 +5780,25 @@ __PRIVATE_BANNER__
       <div class="controls-shell" id="controls-shell" aria-label="Search and filter controls">
         <div class="toolbar" aria-label="Filters">
           <div class="toolbar-top">
+            <div class="makers" id="makers">
+              <button class="makers-btn" id="makers-btn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="makers-pop">
+                <span id="makers-label">Makers: All</span>
+                <span class="mf-caret" aria-hidden="true">&#9662;</span>
+              </button>
+              <div class="combo-backdrop" id="makers-backdrop" hidden></div>
+              <div class="combo-pop makers-pop" id="makers-pop" role="dialog" aria-label="Choose makers" hidden>
+                <div class="combo-sheet-head">
+                  <span class="combo-sheet-title">Choose makers</span>
+                  <button type="button" class="combo-sheet-close" id="makers-close" aria-label="Close maker list">&times;</button>
+                </div>
+                <div class="makers-bar">
+                  <button class="makers-act" type="button" id="makers-all">All</button>
+                  <button class="makers-act" type="button" id="makers-none">None</button>
+                  <span class="makers-hint">Quants shown</span>
+                </div>
+                <div class="combo-list" id="makers-list"></div>
+              </div>
+            </div>
             <input class="search-input" id="search-input" type="search" placeholder="Search quants, models, providers, repos..." autocomplete="off" aria-label="Search quants">
             <div class="seg-group" id="scope-group" role="group" aria-label="Quant scope" data-tip="sweet_spot">
               <button class="seg-btn active" type="button" data-scope="sweet" id="scope-sweet-btn" aria-pressed="true">Sweet Spot</button>
@@ -5772,9 +5821,6 @@ __PRIVATE_BANNER__
             <span class="adv-filters-label">Advanced Filters</span>
             <select class="filter-select" id="format-select" aria-label="Filter by format">
               <option value="ALL">All formats</option>
-            </select>
-            <select class="filter-select" id="provider-select" aria-label="Filter by provider">
-              <option value="ALL">All providers</option>
             </select>
             <div class="seg-group" id="tier-group" role="group" aria-label="Trust tier">
               <button class="seg-btn active" type="button" data-tier="ALL" aria-pressed="true">All</button>
@@ -6491,7 +6537,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       browseMode: "model", hwBrowsePreset: "1x32", hwModelsSelected: new Set(),
       model: null, hwPreset: "any", customVram: null, customRam: null, unified: false, sizeMode: "vram",
       qualityMode: "macro", scopeMode: "sweet",
-      search: "", format: "ALL", provider: "ALL", tier: "ALL",
+      search: "", format: "ALL", makers: null, tier: "ALL", /* makers: null = all, else a Set of provider names */
       view: "split", xMetric: "vram", yMetric: "fidelity", sortKey: "kl", sortDir: "asc", showAll: false,
       activeSlug: null, drawerTab: "domains", compareSlug: null, comboItems: [], comboActive: -1,
       pinnedSlugs: new Set(),
@@ -6580,7 +6626,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       paretoZoom = null;
       syncBrowseUrl();
       renderScopeBar();
-      if (isHardwareMode()) renderHwContext();
+      refreshShareLinks();
       renderTable();
       renderPareto();
       if (state.activeSlug) renderDrawer();
@@ -6934,7 +6980,13 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       if (kl <= 0.14) return "var(--ember)";
       return "var(--bad)";
     }
+    function makersNamed() {
+      return Boolean(state.makers) && state.makers.size > 0 && state.makers.size <= MODEL_PALETTE.length;
+    }
     function providerColor(prov) {
+      /* A short maker selection gets one distinct color each; the hash below can give two makers the same color.
+         Start at 1: color 0 is the orange of the frontier line. */
+      if (makersNamed() && state.makers.has(prov)) return MODEL_PALETTE[([...state.makers].indexOf(prov) + 1) % MODEL_PALETTE.length];
       let h = 0;
       const s = String(prov || "");
       for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
@@ -6958,7 +7010,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       let h = `#quant=${encodeURIComponent(slug)}`;
       if (tab && tab !== "domains") h += `&tab=${encodeURIComponent(tab)}`;
       if (tab === "compare" && vsSlug) h += `&vs=${encodeURIComponent(vsSlug)}`;
-      return h;
+      return h + viewHash();
     }
     function syncDrawerHash() {
       if (!state.activeSlug) return;
@@ -7284,14 +7336,14 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       if (g !== 0) return g;
       return (metricVal(a, "kl") ?? 999) - (metricVal(b, "kl") ?? 999);
     }
-    function filteredArms(ignoreScope = false) {
+    function filteredArms(ignoreScope = false, ignoreMakers = false) {
       const q = state.search.trim().toLowerCase();
       const rig = rigSpec();
       const pool = activePoolArms();
       const rows = pool.filter(a => {
         if (!ignoreScope && state.scopeMode === "sweet" && !inSweetSpot(a, modelMetaByKey(a.family_key))) return false;
         if (state.format !== "ALL" && a.format_label !== state.format) return false;
-        if (state.provider !== "ALL" && a.provider !== state.provider) return false;
+        if (!ignoreMakers && state.makers && !state.makers.has(a.provider)) return false;
         if (state.tier !== "ALL" && a.trust_tier !== state.tier) return false;
         if (rig && rigFit(a, rig) === false) return false;
         if (q) {
@@ -7437,27 +7489,34 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       const queued = models.filter(m => !(m.arms_count > 0)).sort((a, b) => String(a.display_name).localeCompare(String(b.display_name)));
       return { active, queued };
     }
+    /* Scope and makers, in every link, so an opened link shows the same comparison. */
+    function viewHash() {
+      /* encodeURIComponent keeps parentheses, and chat apps cut a link at ")". */
+      const enc = m => encodeURIComponent(m).replace(/[!'()*]/g, c => "%" + c.charCodeAt(0).toString(16).toUpperCase());
+      return (state.scopeMode === "all" ? "&scope=all" : "")
+        + (state.makers && state.makers.size ? `&makers=${[...state.makers].map(enc).join(",")}` : "");
+    }
+    function browseHash() {
+      if (!isHardwareMode()) return state.model ? `#model=${encodeURIComponent(state.model)}${viewHash()}` : "";
+      const rig = rigSpec();
+      let h = `#hardware=${encodeURIComponent((rig && rig.slug) || "32gb")}${viewHash()}`;
+      if (state.customRam !== null && rig && !rig.unified) h += `&ram=${encodeURIComponent(String(state.customRam))}`;
+      return h;
+    }
     function syncBrowseUrl() {
-      const base = window.location.pathname;
-      if (isHardwareMode()) {
-        const rig = rigSpec();
-        const slug = (rig && rig.slug) ? rig.slug : "32gb";
-        let h = `#hardware=${encodeURIComponent(slug)}`;
-        if (state.scopeMode === "all") h += "&scope=all";
-        if (state.customRam !== null && rig && !rig.unified) h += `&ram=${encodeURIComponent(String(state.customRam))}`;
-        window.history.replaceState(null, "", base + h);
-      } else if (state.model) {
-        let h = `#model=${encodeURIComponent(state.model)}`;
-        if (state.scopeMode === "all") h += "&scope=all";
-        window.history.replaceState(null, "", base + h);
-      }
+      const h = browseHash();
+      if (h) window.history.replaceState(null, "", window.location.pathname + h);
+    }
+    function refreshShareLinks() {
+      if (isHardwareMode()) renderHwContext(); else renderModelSummary(currentModelMeta());
+      renderReceipts();
     }
     function selectModel(key) {
       if (!RAW || !(RAW.models || []).some(m => m.key === key)) return;
       state.browseMode = "model";
       state.model = key;
       state.format = "ALL";
-      state.provider = "ALL";
+      state.makers = null;
       state.showAll = false;
       paretoZoom = null;
       const sc = modelScopeCounts();
@@ -7469,7 +7528,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       const next = mode === "hardware" ? "hardware" : "model";
       state.browseMode = next;
       state.format = "ALL";
-      state.provider = "ALL";
+      state.makers = null;
       state.showAll = false;
       paretoZoom = null;
       if (next === "hardware") {
@@ -7585,7 +7644,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         : `<= ${rig.cap} GiB VRAM (reserves ${rig.kvGib} GiB KV headroom${rig.ram !== null ? `, <= ${rig.ram} GiB RAM` : ""})`;
       const hwShareHref = xIntentUrl(
         `QuantMark on ${rig.label}: ${scopedFit.length} quants across ${byModelScoped.size} models fit (${ruleTxt}).`,
-        `${shareBaseUrl()}#hardware=${encodeURIComponent(rig.slug || "32gb")}`
+        shareBaseUrl() + browseHash()
       );
       sumEl.innerHTML = `
         <div class="ms-line">
@@ -7673,7 +7732,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
             }).join("")}
           </ul>
         </div>` : "";
-      const famShareHref = xIntentUrl(familyShareText(cur, arms, fids), `${shareBaseUrl()}#model=${encodeURIComponent(cur.key)}`);
+      const famShareHref = xIntentUrl(familyShareText(cur, arms, fids), shareBaseUrl() + browseHash());
       const teacherTitle = `${cur.teacher_repo} (${cur.teacher_precision})${cur.explainer ? " - " + cur.explainer : ""}`;
       tEl.innerHTML = `
         <div class="ms-line">
@@ -7899,15 +7958,73 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
     function renderFilterDropdowns() {
       const arms = activePoolArms();
       const fmts = Array.from(new Set(arms.map(a => a.format_label))).sort();
-      const provs = Array.from(new Set(arms.map(a => a.provider))).sort();
       if (state.format !== "ALL" && !fmts.includes(state.format)) state.format = "ALL";
-      if (state.provider !== "ALL" && !provs.includes(state.provider)) state.provider = "ALL";
+      if (state.makers && state.makers.size && !arms.some(a => state.makers.has(a.provider))) state.makers = null;
       const fSel = document.getElementById("format-select");
       fSel.innerHTML = `<option value="ALL">All formats (${fmts.length})</option>` +
         fmts.map(f => `<option value="${esc(f)}" ${state.format === f ? "selected" : ""}>${esc(f)}</option>`).join("");
-      const pSel = document.getElementById("provider-select");
-      pSel.innerHTML = `<option value="ALL">All providers (${provs.length})</option>` +
-        provs.map(p => `<option value="${esc(p)}" ${state.provider === p ? "selected" : ""}>${esc(p)}</option>`).join("");
+    }
+    function poolMakers() { return [...new Set(activePoolArms().map(a => a.provider))]; }
+    function renderMakers() {
+      const list = document.getElementById("makers-list");
+      const counts = new Map(poolMakers().map(m => [m, 0]));
+      filteredArms(false, true).forEach(a => counts.set(a.provider, counts.get(a.provider) + 1));
+      const makers = [...counts.keys()].sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }));
+      const picked = makers.filter(m => !state.makers || state.makers.has(m));
+      const key = JSON.stringify([...counts]);
+      if (list.dataset.key !== key) {
+        /* Rebuild only when the makers or counts change, so ticking a box keeps focus and scroll position. */
+        list.dataset.key = key;
+        list.innerHTML = makers.map(m => `<label class="maker-opt${counts.get(m) ? "" : " empty"}">
+          <input type="checkbox" value="${esc(m)}"><span class="leg-dot"></span><span class="maker-name" title="${esc(m)}">${esc(m)}</span><span class="maker-count">${counts.get(m)}</span></label>`).join("");
+      }
+      list.querySelectorAll(".maker-opt").forEach(row => {
+        const box = row.querySelector("input"), dot = row.querySelector(".leg-dot");
+        box.checked = picked.includes(box.value);
+        dot.hidden = isHardwareMode();
+        dot.style.background = box.checked ? providerColor(box.value) : "var(--line-strong)";
+      });
+      document.getElementById("makers-label").textContent = !state.makers ? "Makers: All" : (picked.length ? `Makers (${picked.length})` : "Makers: None");
+    }
+    function setMakers(next) {
+      state.makers = next && poolMakers().every(m => next.has(m)) ? null : next;
+      state.showAll = false;
+      paretoZoom = null;
+      syncBrowseUrl();
+      refreshShareLinks();
+      updateMobileFiltersBadge();
+      renderTable();
+      renderPareto();
+    }
+    function makersOpen() { return !document.getElementById("makers-pop").hidden; }
+    function toggleMakers(open, returnFocus) {
+      const pop = document.getElementById("makers-pop");
+      pop.hidden = !open;
+      pop.style.left = "";
+      if (open && !isSheetLayout()) {
+        /* Keep the menu inside the window when the button sits near the right edge. */
+        const over = pop.getBoundingClientRect().right + 14 - document.documentElement.clientWidth;
+        if (over > 0) pop.style.left = `${-over}px`;
+      }
+      document.getElementById("makers-backdrop").hidden = !open;
+      document.getElementById("makers-btn").setAttribute("aria-expanded", String(open));
+      document.documentElement.classList.toggle("sheet-open", open && isSheetLayout());
+      if (returnFocus) document.getElementById("makers-btn").focus();
+    }
+    function wireMakers() {
+      document.getElementById("makers-btn").addEventListener("click", () => toggleMakers(!makersOpen()));
+      document.getElementById("makers-close").addEventListener("click", () => toggleMakers(false, true));
+      document.getElementById("makers-backdrop").addEventListener("click", () => toggleMakers(false));
+      document.getElementById("makers-all").addEventListener("click", () => setMakers(null));
+      document.getElementById("makers-none").addEventListener("click", () => setMakers(new Set()));
+      document.getElementById("makers-list").addEventListener("change", (e) => {
+        const next = new Set(state.makers || poolMakers());
+        if (e.target.checked) next.add(e.target.value); else next.delete(e.target.value);
+        setMakers(next);
+      });
+      document.addEventListener("mousedown", (e) => {
+        if (makersOpen() && !document.getElementById("makers").contains(e.target)) toggleMakers(false);
+      });
     }
     function setSegActive(selector, attr, value) {
       document.querySelectorAll(selector).forEach(b => {
@@ -7954,7 +8071,6 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
     function updateMobileFiltersBadge() {
       let n = 0;
       if (state.format !== "ALL") n++;
-      if (state.provider !== "ALL") n++;
       if (state.tier !== "ALL") n++;
       if (!isHardwareMode() && state.hwPreset !== "any") n++;
       if (!isHardwareMode() && state.sizeMode !== "vram") n++;
@@ -7966,7 +8082,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       const rst = document.getElementById("mobile-filters-reset");
       if (btn) btn.classList.toggle("has-active", n > 0);
       if (badge) { badge.textContent = String(n); badge.hidden = n === 0; }
-      if (rst) rst.hidden = n === 0;
+      if (rst) rst.hidden = n === 0 && !state.makers;
     }
     function updateSortIndicators() {
       document.querySelectorAll("thead th.sortable").forEach(th => {
@@ -8050,6 +8166,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
     }
     function renderTable() {
       updateSortIndicators();
+      renderMakers();
       const body = document.getElementById("table-body");
       const mCards = document.getElementById("mobile-cards");
       const foot = document.getElementById("table-foot");
@@ -8062,6 +8179,8 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         const rigNowEmpty = rigSpec();
         const msg = (!hwOn && allModelCount === 0)
           ? "Evaluations for this model are queued in the 24/7 run pipeline and will appear automatically as they complete."
+          : (state.makers && !state.makers.size)
+          ? "No makers are selected. Pick one or more from the Makers menu."
           : (allMatches > 0
             ? `No quants in Sweet Spot match your current filters (${allMatches} matching quant${allMatches === 1 ? "" : "s"} available under All).`
             : (hwOn && rigNowEmpty
@@ -9023,7 +9142,10 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         const vertLeg = (vertRef && vertRefX !== null)
           ? `<span class="leg-item"><span class="leg-ref-vert"></span>${esc(vertRef.label)} (${esc(vertRefValFmt)})</span>`
           : "";
-        leg.innerHTML = `<span class="leg-item"><span class="leg-line"></span>Frontier</span>`
+        const makerLeg = !makersNamed() ? "" : [...state.makers].map(m => [m, rows.filter(a => a.provider === m).length]).filter(([, n]) => n)
+          .map(([m, n]) => `<span class="leg-item" data-leg-maker="${esc(m)}"><span class="leg-dot" style="background:${providerColor(m)}"></span>${esc(m)} (${n})</span>`).join("");
+        leg.innerHTML = makerLeg
+          + `<span class="leg-item"><span class="leg-line"></span>Frontier</span>`
           + topLeg
           + vertLeg
           + (hasPins ? `<span class="leg-item"><span class="leg-pin-line"></span>Pinned (${pinnedRaw.length})</span>` : "");
@@ -9242,7 +9364,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       if (!drawer.classList.contains("open")) lastFocusedEl = document.activeElement;
       if (!isHardwareMode() && arm.family_key !== state.model) {
         state.model = arm.family_key;
-        state.format = "ALL"; state.provider = "ALL"; state.showAll = false;
+        state.format = "ALL"; state.makers = null; state.showAll = false;
         renderAll();
       }
       state.activeSlug = slug;
@@ -10160,7 +10282,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       if (mfReset) {
         mfReset.addEventListener("click", () => {
           state.format = "ALL";
-          state.provider = "ALL";
+          state.makers = null;
           state.tier = "ALL";
           state.hwPreset = "any";
           state.qualityMode = "macro";
@@ -10179,11 +10301,9 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
             state.hwModelsSelected.clear();
           }
           const fSel = document.getElementById("format-select");
-          const pSel = document.getElementById("provider-select");
           const vIn = document.getElementById("rig-vram-input");
           const rIn = document.getElementById("rig-ram-input");
           if (fSel) fSel.value = "ALL";
-          if (pSel) pSel.value = "ALL";
           if (vIn) vIn.value = "";
           if (rIn) rIn.value = "";
           setSegActive("#tier-group [data-tier]", "tier", "ALL");
@@ -10199,7 +10319,6 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       }
       document.getElementById("search-input").addEventListener("input", (e) => { state.search = e.target.value; refresh(); });
       document.getElementById("format-select").addEventListener("change", (e) => { state.format = e.target.value; refresh(); });
-      document.getElementById("provider-select").addEventListener("change", (e) => { state.provider = e.target.value; refresh(); });
       document.querySelectorAll("#tier-group [data-tier]").forEach(btn => {
         btn.addEventListener("click", () => {
           state.tier = btn.dataset.tier;
@@ -10364,6 +10483,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
           if (hideGTip()) return;
           if (pTipSlug) { hidePTip(); return; }
           if (comboOpen()) { closeCombo(true); return; }
+          if (makersOpen()) { toggleMakers(false, true); return; }
           if (overlayOpen()) closeOverlays();
           return;
         }
@@ -10432,6 +10552,13 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
     async function boot() {
       wireStaticControls();
       wireCombo();
+      wireMakers();
+      window.addEventListener("hashchange", () => {
+        /* A link pasted into this tab only changes the hash, so load it. A jump link (#methodology) must not drop the view from the URL. */
+        if (["model", "quant", "hardware", "hw", "makers"].some(k => hashParam(k) !== null)) window.location.reload();
+        else if (state.activeSlug) syncDrawerHash();
+        else syncBrowseUrl();
+      });
       try {
         const res = await fetch("./data/leaderboard.json", { cache: "no-store" });
         RAW = await res.json();
@@ -10486,6 +10613,9 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         const scBoot = modelScopeCounts();
         if (scBoot.all > 0 && scBoot.sweet === 0) state.scopeMode = "all";
         if (found && !inSweetSpot(found, modelMetaByKey(found.family_key))) state.scopeMode = "all";
+        const known = new Map(poolMakers().map(m => [m.toLowerCase(), m]));
+        const linked = (urlParam("makers") || "").split(",").map(m => known.get(m.trim().toLowerCase())).filter(Boolean);
+        if (linked.length) state.makers = new Set(linked);
         renderAll();
         renderRecentFeed();
         if (found) openDrawer(found.slug, openTab, hVs || null);
