@@ -261,6 +261,7 @@ PUBLIC_THIRD_PARTY_FITQ_REPOS: frozenset[str] = frozenset(
         "oxil-engine/nemochonk-nano-95b-a7b-oxil-q2.5-fitq-mtp",
         "bobclawblaw/qwen4-35b-a3b-fitq2-4bpw",
         "bobclawblaw/qwen4-35b-a3b-fitq2-3bpw-mixed",
+        "bobclawblaw/qwen4-35b-a3b-fitq2-3bpw-ios",
     }
 )
 _HF_OWNER_REPO_RE = re.compile(r"^[a-z0-9_.-]+/[a-z0-9_.-]+$")

@@ -78,6 +78,7 @@ _GGML_TYPE_FALLBACK: dict[int, tuple[str, int, int]] = {
     35: ("TQ2_0", 256, 66),
     39: ("MXFP4", 32, 17),
     40: ("NVFP4", 16, 9),
+    41: ("Q1_0", 128, 18),
     42: ("GGML_T42_2.25BPW", 32, 9),
     46: ("MXFP8", 32, 33),
 }
