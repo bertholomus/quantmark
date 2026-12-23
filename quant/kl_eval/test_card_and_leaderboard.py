@@ -756,6 +756,7 @@ def test_leaderboard_model_picker_teacher_explainer_filters_and_top10_ux(tmp_pat
         'id="format-select"',
         'id="makers-btn"',
         'id="makers-list"',
+        'id="makers-search"',
         'id="tier-group"',
         'id="view-group"',
         'id="submit-modal"',

@@ -4638,6 +4638,15 @@ ac('trackPageview');
     .maker-opt:hover { background: rgba(255, 107, 26, 0.10); }
     .maker-opt input { width: 16px; height: 16px; margin: 0; flex-shrink: 0; accent-color: var(--ember); cursor: pointer; }
     .maker-opt.empty { opacity: 0.5; }
+    .maker-opt[hidden] { display: none; }
+    .makers-search-wrap { position: relative; padding: 10px 10px 8px; background: var(--surface-2); }
+    .makers-search-wrap .combo-search { padding-right: 38px; }
+    .makers-clear {
+      position: absolute; top: 10px; right: 10px; bottom: 8px; width: 38px; border: 0; background: transparent;
+      color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer;
+    }
+    .makers-clear:hover { color: var(--white-hot); }
+    .makers-clear[hidden] { display: none; }
     .maker-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .maker-count { font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
     @media (min-width: 769px) { .makers-pop { width: 310px; } }
@@ -5652,6 +5661,8 @@ ac('trackPageview');
         border-radius: 16px 16px 0 0; border-left: 0; border-right: 0; border-bottom: 0;
         padding-bottom: env(safe-area-inset-bottom, 0px);
       }
+      /* Fixed height: a short search result must not slide the sheet down behind the keyboard. */
+      .makers-pop { height: 82vh; height: 82dvh; }
       .combo-pop[hidden] { display: none; }
       .combo-sheet-head {
         display: flex; align-items: center; justify-content: space-between; gap: 12px;
@@ -5791,12 +5802,17 @@ __PRIVATE_BANNER__
                   <span class="combo-sheet-title">Choose makers</span>
                   <button type="button" class="combo-sheet-close" id="makers-close" aria-label="Close maker list">&times;</button>
                 </div>
+                <div class="makers-search-wrap">
+                  <input type="text" id="makers-search" class="combo-search" aria-label="Search makers" placeholder="Search makers..." autocomplete="off" autocapitalize="off" spellcheck="false">
+                  <button class="makers-clear" type="button" id="makers-clear" aria-label="Clear search" hidden>&times;</button>
+                </div>
                 <div class="makers-bar">
                   <button class="makers-act" type="button" id="makers-all">All</button>
                   <button class="makers-act" type="button" id="makers-none">None</button>
                   <span class="makers-hint">Quants shown</span>
                 </div>
                 <div class="combo-list" id="makers-list"></div>
+                <div class="combo-empty" id="makers-empty" role="status" hidden>No makers match.</div>
               </div>
             </div>
             <input class="search-input" id="search-input" type="search" placeholder="Search quants, models, providers, repos..." autocomplete="off" aria-label="Search quants">
@@ -7984,7 +8000,24 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         dot.hidden = isHardwareMode();
         dot.style.background = box.checked ? providerColor(box.value) : "var(--line-strong)";
       });
+      filterMakerList();
       document.getElementById("makers-label").textContent = !state.makers ? "Makers: All" : (picked.length ? `Makers (${picked.length})` : "Makers: None");
+    }
+    /* Search only hides rows. Ticked makers stay ticked, and All / None still act on every maker. */
+    function filterMakerList() {
+      const raw = document.getElementById("makers-search").value, q = raw.trim().toLowerCase();
+      let shown = 0;
+      document.querySelectorAll("#makers-list .maker-opt").forEach(row => {
+        row.hidden = !row.querySelector("input").value.toLowerCase().includes(q);
+        if (!row.hidden) shown++;
+      });
+      document.getElementById("makers-clear").hidden = !raw;
+      document.getElementById("makers-empty").hidden = shown > 0;
+      document.getElementById("makers-list").hidden = shown === 0;
+    }
+    function clearMakerSearch() {
+      document.getElementById("makers-search").value = "";
+      filterMakerList();
     }
     function setMakers(next) {
       state.makers = next && poolMakers().every(m => next.has(m)) ? null : next;
@@ -8001,6 +8034,9 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       const pop = document.getElementById("makers-pop");
       pop.hidden = !open;
       pop.style.left = "";
+      clearMakerSearch();
+      /* No auto-focus on touch: it would open the keyboard over the list. */
+      if (open && !IS_TOUCH) document.getElementById("makers-search").focus();
       if (open && !isSheetLayout()) {
         /* Keep the menu inside the window when the button sits near the right edge. */
         const over = pop.getBoundingClientRect().right + 14 - document.documentElement.clientWidth;
@@ -8015,6 +8051,8 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       document.getElementById("makers-btn").addEventListener("click", () => toggleMakers(!makersOpen()));
       document.getElementById("makers-close").addEventListener("click", () => toggleMakers(false, true));
       document.getElementById("makers-backdrop").addEventListener("click", () => toggleMakers(false));
+      document.getElementById("makers-search").addEventListener("input", () => { filterMakerList(); document.getElementById("makers-list").scrollTop = 0; });
+      document.getElementById("makers-clear").addEventListener("click", () => { clearMakerSearch(); document.getElementById("makers-search").focus(); });
       document.getElementById("makers-all").addEventListener("click", () => setMakers(null));
       document.getElementById("makers-none").addEventListener("click", () => setMakers(new Set()));
       document.getElementById("makers-list").addEventListener("change", (e) => {
