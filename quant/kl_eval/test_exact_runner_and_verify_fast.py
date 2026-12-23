@@ -441,3 +441,88 @@ def test_fast_hf_materialize_ctx_clones_and_restores(monkeypatch) -> None:
 
     assert fake_cml._materialize_copy is orig_sentinel
 
+
+def test_validate_submission_v1_1_and_leaderboard_ingestion(tmp_path: Path) -> None:
+    from quant.kl_eval import build_leaderboard as bl
+    from quant.kl_eval import validate_submission as vs
+
+    # Build a valid synthetic v1.1 full_standard payload across all 10 canonical domains (21 rows/domain)
+    row_receipts = []
+    for dom in schema.DOMAINS:
+        for i in range(21):
+            row_receipts.append({
+                "row_id": f"{'fast_core' if i < 7 else 'full_extension'}:{dom}:{i}",
+                "domain": dom,
+                "slice": "fast_core" if i < 7 else "full_extension",
+                "scored_tokens": 100,
+                "row_kl": 0.05,
+                "row_top1_pct": 95.0,
+                "row_logit_hash": hashlib.sha256(f"{dom}:{i}".encode()).hexdigest(),
+            })
+    manifest = {
+        "teacher_repo": "Qwen/Qwen3.8-27B",
+        "teacher_dtype": "bf16",
+        "teacher_revision": "37561816e66b5b9153b1b64c10968c18c1e6f4a0",
+        "tokenizer_fingerprint_sha256": "a" * 64,
+        "public_pack_sha256": "b" * 64,
+        "split": "full_standard",
+        "logit_hash_spec": tp.LOGIT_HASH_SPEC,
+    }
+    payload = er.build_v1_1_submission_payload(
+        manifest=manifest,
+        model_family="qwen38",
+        slug="qwen38-test-fp8",
+        display_label="Qwen3.8 Test FP8",
+        provider="Qwen",
+        fmt="fp8",
+        hf_repo="Qwen/Qwen3.8-27B-FP8",
+        commit_sha="c3a462cc3d38cf351f3b26cbd763469eeb74ef81",
+        quant_file="",
+        file_sha256="",
+        disk_size_gib=28.75,
+        effective_bpw=8.89,
+        routed_bpw=None,
+        runner="quantmark_exact_hf_v1_1",
+        hardware="local-gpu",
+        submitter="kindlingai",
+        row_receipts=row_receipts,
+    )
+    assert vs.validate_submission_dict(payload, where="valid_v1_1.json") == []
+
+    # Valid verification block passes and does not invalidate run_digest_sha256
+    ver_blk = {
+        "status": "verified",
+        "verifier_version": vf.VERIFIER_VERSION,
+        "sample_rows": 6,
+    }
+    ver_blk["verification_digest_sha256"] = vf.compute_verification_digest(ver_blk)
+    payload_ver = dict(payload, verification=ver_blk)
+    assert vs.validate_submission_dict(payload_ver, where="verified_v1_1.json") == []
+
+    # Tampered row_receipts fails both row_receipts_sha256 and domain parity
+    tampered = json.loads(json.dumps(payload))
+    tampered["row_receipts"][0]["row_kl"] = 0.99
+    errs = vs.validate_submission_dict(tampered, where="tampered_v1_1.json")
+    assert any("row_receipts_sha256" in e for e in errs)
+    assert any("disagrees with row_receipts" in e for e in errs)
+
+    # Tampered verification digest fails closed
+    bad_ver = json.loads(json.dumps(payload_ver))
+    bad_ver["verification"]["status"] = "forged"
+    errs_v = vs.validate_submission_dict(bad_ver, where="bad_ver_v1_1.json")
+    assert any("verification_digest_sha256" in e for e in errs_v)
+
+    # Leaderboard ingests v1.1 full_standard submission cleanly with exact full_standard repro_cmd
+    sub_file = tmp_path / "qwen38-test-fp8.json"
+    sub_file.write_text(json.dumps(payload_ver), encoding="utf-8")
+    rec = bl.load_community_submission(sub_file, public=True)
+    assert rec is not None
+    assert rec["slice"] == "full_standard"
+    assert rec["has_full"] is True
+    assert rec["is_full_10_domain"] is True
+    assert rec["is_primary_ranked"] is True
+    assert rec["scoring_mode"] == "exact_full_vocab"
+    assert "--suite full_standard" in rec.get("repro_cmd", "")
+    assert "seal_receipt_cmd" not in rec
+
+

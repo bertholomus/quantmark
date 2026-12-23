@@ -35,6 +35,8 @@ else:
     from schema import CORPUS_VERSION, DOMAINS, CANARY_DOMAINS
 
 SCHEMA_VERSION = "quantmark-submission-v1.0"
+SCHEMA_VERSION_V1_1 = "quantmark-submission-v1.1"
+SUPPORTED_SCHEMA_VERSIONS = {SCHEMA_VERSION, SCHEMA_VERSION_V1_1}
 VALID_FORMATS = {"gguf", "exl3", "nvfp4", "int4", "fp8", "awq", "mlx", "exlr8", "exlr8-v2", "fitq", "fitq2", "fitqp", "ftq", "lamq", "utq", "htr", "rad", "mxfp4"}
 VALID_KL_MODE_RE = re.compile(r"^(exact_full_vocab|topk_api_k\d+)$")
 HF_REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
@@ -62,8 +64,8 @@ OFFLOADED_FAMILIES: dict[str, tuple[str, float, float]] = {
     "qwen4": ("PLE", 5.0, 42.0),
     "ds41": ("Engram", 40.0, 420.0),
 }
-# pack_corpus: seven public fast rows per domain and fourteen extension rows.
-MIN_ROWS = {"fast_core": 7, "full_release": 21}
+# pack_corpus: seven public fast rows per domain and fourteen extension rows (21 total in full_standard/full_release).
+MIN_ROWS = {"fast_core": 7, "full_standard": 21, "full_release": 21}
 SHA = re.compile(r"[0-9a-f]{64}")
 PRIVATE_TEXT = re.compile(
     r"[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:^|[\s:=])(?:[A-Z]:[/\\]|~/|/(?:Users|home|root|tmp|mnt|srv|var|opt)/)"
@@ -75,8 +77,9 @@ PRIVATE_TEXT = re.compile(
 
 
 def compute_run_digest(payload: dict[str, Any]) -> str:
-    """Bind the full submission except the digest itself. This is not an attestation."""
-    canonical = {k: v for k, v in payload.items() if k != "run_digest_sha256"}
+    """Bind the full submission except the digest itself (and post-hoc `verification` on v1.1)."""
+    exclude = ("run_digest_sha256", "verification") if payload.get("schema_version") == SCHEMA_VERSION_V1_1 else ("run_digest_sha256",)
+    canonical = {k: v for k, v in payload.items() if k not in exclude}
     raw = json.dumps(canonical, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode()
     return hashlib.sha256(raw).hexdigest()
 
@@ -123,8 +126,10 @@ def validate_submission_dict(
     if not isinstance(data, dict):
         return [f"{where}: root JSON must be an object"]
 
-    if data.get("schema_version") != SCHEMA_VERSION:
-        errs.append(f"{where}: schema_version must be {SCHEMA_VERSION!r}, got {data.get('schema_version')!r}")
+    schema_ver = data.get("schema_version")
+    is_v1_1 = schema_ver == SCHEMA_VERSION_V1_1
+    if schema_ver not in SUPPORTED_SCHEMA_VERSIONS:
+        errs.append(f"{where}: schema_version must be {SCHEMA_VERSION!r} or {SCHEMA_VERSION_V1_1!r}, got {schema_ver!r}")
 
     req_str = (
         "model_family", "teacher_revision", "teacher_dtype", "tokenizer_hash",
@@ -158,6 +163,8 @@ def validate_submission_dict(
         "mtp_excluded_gib", "visual_excluded_gib", "container_overhead_gib",
         "topk_coverage_rate", "topk_mass_coverage",
     }
+    if is_v1_1:
+        allowed |= {"logit_hash_spec", "row_receipts", "row_receipts_sha256", "verification"}
     if data.keys() - allowed or any(not isinstance(data[k], str) for k in opt_str & data.keys()):
         errs.append(f"{where}: unsupported submission fields or types")
     offload_note = data.get("offload_note")
@@ -188,7 +195,8 @@ def validate_submission_dict(
     if not re.fullmatch("[a-f0-9]{40}", commit_sha):
         errs.append(f"{where}: commit_sha must be a full 40-hex commit SHA (got {commit_sha!r})")
     split = str(data.get("slice"))
-    if split not in MIN_ROWS or data.get("suite_complete") is not (split == "full_release"):
+    valid_splits = ("fast_core", "full_standard", "full_release") if is_v1_1 else ("fast_core", "full_release")
+    if split not in valid_splits or data.get("suite_complete") is not (split == "full_release"):
         errs.append(f"{where}: invalid slice or suite completeness")
     fmt = str(data.get("format") or "").strip().lower()
     if fmt and fmt not in VALID_FORMATS:
@@ -313,6 +321,84 @@ def validate_submission_dict(
     exp_digest = compute_run_digest(data)
     if got_digest and got_digest != exp_digest:
         errs.append(f"{where}: run_digest_sha256 mismatch (got {got_digest[:12]}, expected {exp_digest[:12]})")
+
+    # v1.1 exact per-row receipt integrity + domain/top1 aggregation parity
+    if is_v1_1:
+        if kl_mode != "exact_full_vocab" or data.get("scoring_mode") != "exact_full_vocab":
+            errs.append(f"{where}: v1.1 submission requires exact_full_vocab kl_mode and scoring_mode")
+        lhs = data.get("logit_hash_spec")
+        if not isinstance(lhs, str) or not lhs.strip():
+            errs.append(f"{where}: v1.1 submission requires non-empty logit_hash_spec")
+        receipts = data.get("row_receipts")
+        got_rsha = str(data.get("row_receipts_sha256") or "")
+        if not isinstance(receipts, list) or not receipts:
+            errs.append(f"{where}: v1.1 submission requires non-empty row_receipts list")
+        else:
+            exp_rsha = hashlib.sha256(
+                json.dumps(receipts, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+            ).hexdigest()
+            if not SHA.fullmatch(got_rsha) or got_rsha != exp_rsha:
+                errs.append(f"{where}: row_receipts_sha256 mismatch (got {got_rsha[:12]}, expected {exp_rsha[:12]})")
+            req_rkeys = {"row_id", "domain", "slice", "scored_tokens", "row_kl", "row_top1_pct", "row_logit_hash"}
+            r_dom_kl: dict[str, float] = {}
+            r_dom_tok: dict[str, int] = {}
+            r_dom_cnt: dict[str, int] = {}
+            r_top1_num = 0.0
+            r_tok_tot = 0
+            seen_rids: set[str] = set()
+            for r in receipts:
+                if not isinstance(r, dict) or set(r.keys()) != req_rkeys:
+                    errs.append(f"{where}: invalid row_receipts entry schema")
+                    break
+                rid = str(r.get("row_id") or "")
+                if not rid or rid in seen_rids:
+                    errs.append(f"{where}: missing or duplicate row_id {rid!r} in row_receipts")
+                    continue
+                seen_rids.add(rid)
+                if not SHA.fullmatch(str(r.get("row_logit_hash") or "")):
+                    errs.append(f"{where}: invalid row_logit_hash for {rid!r}")
+                rtok = r.get("scored_tokens")
+                rkl = r.get("row_kl")
+                rt1 = r.get("row_top1_pct")
+                if (
+                    type(rtok) is not int or rtok <= 0
+                    or not _number(rkl, 0.0, 15.0)
+                    or not _number(rt1, 0.0, 100.0)
+                ):
+                    errs.append(f"{where}: out-of-bounds metrics on row_receipt {rid!r}")
+                    continue
+                rdom = str(r.get("domain") or "")
+                r_dom_kl[rdom] = r_dom_kl.get(rdom, 0.0) + float(rkl) * rtok
+                r_dom_tok[rdom] = r_dom_tok.get(rdom, 0) + rtok
+                r_dom_cnt[rdom] = r_dom_cnt.get(rdom, 0) + 1
+                r_top1_num += (float(rt1) / 100.0) * rtok
+                r_tok_tot += rtok
+            if isinstance(by_dom, dict) and set(by_dom.keys()) == set(r_dom_kl.keys()):
+                for dom, stats in by_dom.items():
+                    recomp = r_dom_kl[dom] / max(1, r_dom_tok[dom])
+                    if abs(recomp - float(stats["mean_kl"])) > 1e-5:
+                        errs.append(f"{where}: domain {dom!r} mean_kl disagrees with row_receipts ({recomp:.6f})")
+                    if int(stats["rows"]) != r_dom_cnt[dom] or int(stats["scored_tokens"]) != r_dom_tok[dom]:
+                        errs.append(f"{where}: domain {dom!r} row/token counts disagree with row_receipts")
+            elif r_dom_kl:
+                errs.append(f"{where}: row_receipts domains do not match by_domain")
+            if data.get("top1_match_rate") is not None and r_tok_tot > 0:
+                if abs((r_top1_num / r_tok_tot) - float(data["top1_match_rate"])) > 1e-4:
+                    errs.append(f"{where}: top1_match_rate disagrees with row_receipts")
+        ver_blk = data.get("verification")
+        if ver_blk is not None:
+            if not isinstance(ver_blk, dict):
+                errs.append(f"{where}: verification must be an object")
+            else:
+                got_vsha = str(ver_blk.get("verification_digest_sha256") or "")
+                exp_vsha = hashlib.sha256(
+                    json.dumps(
+                        {k: v for k, v in ver_blk.items() if k != "verification_digest_sha256"},
+                        sort_keys=True, separators=(",", ":"), ensure_ascii=True,
+                    ).encode("utf-8")
+                ).hexdigest()
+                if not SHA.fullmatch(got_vsha) or got_vsha != exp_vsha:
+                    errs.append(f"{where}: verification_digest_sha256 mismatch")
 
     # Public third-party FITQ / FITQ2 / FTQ gate: ONLY allow verified third-party HF repos (reject local/internal FITQ)
     fitq_blob = f"{fmt} {hf_repo} {data.get('display_label', '')} {data.get('slug', '')}"

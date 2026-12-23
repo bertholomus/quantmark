@@ -2073,6 +2073,30 @@ def _build_repro_cmd(
         parts.append(f"--out {shlex.quote(out_path)}")
         return " ".join(parts)
 
+    if slice_name == "full_standard" and _scoring_mode_from_kl_mode(kl_mode) == "exact_full_vocab":
+        gib_val = f"{disk_size_gib:.2f}" if disk_size_gib is not None else "<disk-size-gib>"
+        parts = [
+            "quantmark eval",
+            "--suite full_standard",
+            f"--model {shlex.quote(t)}",
+            f"--quant {shlex.quote(q)}",
+            f"--format {shlex.quote(qfmt)}",
+            f"--disk-size-gib {gib_val}",
+        ]
+        if manifest:
+            parts.append(f"--file {shlex.quote(manifest)}")
+        if clean_rev:
+            parts.append(f"--commit-sha {shlex.quote(clean_rev)}")
+        if gpu_vram_gib is not None and ram_offload_gib is not None:
+            parts.append(f"--gpu-vram-gib {gpu_vram_gib:.2f}")
+            parts.append(f"--ram-offload-gib {ram_offload_gib:.2f}")
+            if offload_note:
+                parts.append(f"--offload-note {shlex.quote(offload_note)}")
+        if effective_bpw is not None:
+            parts.append(f"--effective-bpw {effective_bpw:.3f}")
+        parts.append(f"--out {shlex.quote(out_path)}")
+        return " ".join(parts)
+
     parts = [
         "quantmark eval",
         f"--model {shlex.quote(t)}",
@@ -3667,7 +3691,7 @@ def load_community_submission(
         scoring_mode = derived_scoring_mode
 
     sub_slice = str(d.get("slice") or "fast_core").strip().lower()
-    if sub_slice not in ("fast_core", "full_release"):
+    if sub_slice not in ("fast_core", "full_standard", "full_release"):
         raise ValueError(f"Invalid submission slice {sub_slice!r} in {sub_path}")
 
     domains_count = len(by_dom_clean)
@@ -3676,17 +3700,17 @@ def load_community_submission(
     if raw_suite_complete is not None and not isinstance(raw_suite_complete, bool):
         raise ValueError(f"suite_complete must be boolean in {sub_path}, got {raw_suite_complete!r}")
     suite_complete = bool(raw_suite_complete) if raw_suite_complete is not None else all_10_present
-    is_full_10_domain = bool(all_10_present and suite_complete)
+    is_full_10_domain = bool(all_10_present and (suite_complete or sub_slice == "full_standard"))
     is_primary_ranked = bool(
         scoring_mode == "exact_full_vocab"
         and is_full_10_domain
-        and (sub_slice == "full_release" or "slice" not in d)
+        and (sub_slice in ("full_release", "full_standard") or "slice" not in d)
     )
     teacher_revision = _scrub_local_path(str(d.get("teacher_revision") or ""))
     tokenizer_hash = _scrub_local_path(str(d.get("tokenizer_hash") or ""))
     raw_topk_k = d.get("topk_k")
     topk_k = int(raw_topk_k) if isinstance(raw_topk_k, int) and not isinstance(raw_topk_k, bool) and raw_topk_k > 0 else None
-    has_full_sub = sub_slice == "full_release"
+    has_full_sub = sub_slice in ("full_release", "full_standard")
 
     rec = {
         "slug": slug,
