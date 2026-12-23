@@ -174,6 +174,22 @@ ac('trackPageview');
     .lede { color: var(--muted); font-size: 14px; max-width: 66ch; margin: 0; line-height: 1.45; }
 
     .aperture { position: relative; min-width: 0; }
+    .recent { margin-top: 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-1); overflow: hidden; }
+    .recent-head { display: flex; align-items: baseline; justify-content: space-between; padding: 7px 12px; border-bottom: 1px solid var(--line); }
+    .recent-head h2 { margin: 0; font-size: 12px; font-weight: 600; color: var(--paper); }
+    .recent-count { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); }
+    .recent-list { height: 132px; overflow-y: auto; scrollbar-width: thin; }
+    .recent-row {
+      display: grid; grid-template-columns: 56px minmax(0, 1fr) auto 52px; align-items: center; gap: 10px; width: 100%; height: 30px;
+      padding: 0 12px; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--paper);
+      font-family: inherit; font-size: 12.5px; text-align: left; cursor: pointer;
+    }
+    .recent-row:hover, .recent-row:focus-visible { background: var(--hover-row); }
+    .recent-row:focus-visible { outline: 2px solid var(--ember); outline-offset: -2px; }
+    .recent-when, .recent-fid { font-family: var(--font-mono); font-size: 11px; color: var(--muted); white-space: nowrap; }
+    .recent-fid { text-align: right; color: var(--paper); }
+    .recent-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .recent-name span { color: var(--muted); }
     .chamfer {
       --c: 10px; position: relative;
       background: linear-gradient(160deg, var(--surface-2), var(--surface-1));
@@ -1521,7 +1537,7 @@ ac('trackPageview');
   <link rel="canonical" href="https://kindlingai.github.io/quantmark/">
   <link rel="alternate" type="text/plain" title="QuantMark LLMs Guide" href="https://kindlingai.github.io/quantmark/llms.txt">
   <link rel="alternate" type="application/json" title="QuantMark Best Quants API v1" href="https://kindlingai.github.io/quantmark/api/v1/best.json">
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://kindlingai.github.io/quantmark/#website","name":"QuantMark","alternateName":"Kindling AI QuantMark","url":"https://kindlingai.github.io/quantmark/","description":"Open, reproducible token-level LLM quantization benchmark measuring exact full-vocabulary FP64 KL divergence against unmodified native-precision base teachers.","publisher":{"@type":"Organization","name":"Kindling AI","url":"https://github.com/kindlingai"}},{"@type":"Dataset","@id":"https://kindlingai.github.io/quantmark/#dataset","name":"QuantMark LLM Quantization Benchmark","description":"Exact full-vocabulary FP64 KL divergence, fidelity (100 * exp(-KL)), CVaR-5% tail risk, 32K long-context KL, procedural KL, memory footprint, and Benchmax anti-overfitting scores for quantized LLMs across: Qwen4-35B-A3B, GLM-5.3-Flash, DeepSeek-V4.1-Flash-1214, Muse-Glimmer-1.5-30B, Mistral-5-Nano-95B, Qwen3.8-27B, Gemma-4-26B-A4B, Gemma-4-31B.","url":"https://kindlingai.github.io/quantmark/","version":"1.0","dateModified":"2026-12-23T16:24:27Z","license":"https://www.apache.org/licenses/LICENSE-2.0","isAccessibleForFree":true,"creator":{"@type":"Organization","name":"Kindling AI","url":"https://github.com/kindlingai"},"keywords":["LLM quantization benchmark","KL divergence","Pareto frontier","EXL3","EXLR8","FITQ","FITQ2","FP8","GGUF","HTR","INT4","LAMQ","MLX","NVFP4","RAD","UTQ","Qwen4-35B-A3B","GLM-5.3-Flash","DeepSeek-V4.1-Flash-1214","Muse-Glimmer-1.5-30B","Mistral-5-Nano-95B","Qwen3.8-27B","Gemma-4-26B-A4B","Gemma-4-31B"],"variableMeasured":["Macro KL Divergence","Fidelity (%)","Top-1 Match Rate","CVaR-5% Tail KL","32K Long-Context KL","Effective BPW","GPU VRAM (GiB)","RAM Offload (GiB)","Total Footprint (GiB)","Benchmax Status"],"distribution":[{"@type":"DataDownload","name":"QuantMark Best Quants API v1","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/best.json"},{"@type":"DataDownload","name":"QuantMark Full Leaderboard JSON","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/data/leaderboard.json"},{"@type":"DataDownload","name":"QuantMark AI Agent Guide (llms.txt)","encodingFormat":"text/plain","contentUrl":"https://kindlingai.github.io/quantmark/llms.txt"}],"hasPart":[{"@type":"Dataset","name":"Best Qwen4-35B-A3B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/qwen4/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/qwen4.json"}]},{"@type":"Dataset","name":"Best GLM-5.3-Flash Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/glm53/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/glm53.json"}]},{"@type":"Dataset","name":"Best DeepSeek-V4.1-Flash-1214 Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/ds41/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/ds41.json"}]},{"@type":"Dataset","name":"Best Muse-Glimmer-1.5-30B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/muse-glimmer-30b/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/muse-glimmer-30b.json"}]},{"@type":"Dataset","name":"Best Mistral-5-Nano-95B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/mistral5-nano/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/mistral5-nano.json"}]},{"@type":"Dataset","name":"Best Qwen3.8-27B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/qwen38/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/qwen38.json"}]},{"@type":"Dataset","name":"Best Gemma-4-26B-A4B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/gemma4-26b/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/gemma4-26b.json"}]},{"@type":"Dataset","name":"Best Gemma-4-31B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/gemma4-31b/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/gemma4-31b.json"}]}]}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://kindlingai.github.io/quantmark/#website","name":"QuantMark","alternateName":"Kindling AI QuantMark","url":"https://kindlingai.github.io/quantmark/","description":"Open, reproducible token-level LLM quantization benchmark measuring exact full-vocabulary FP64 KL divergence against unmodified native-precision base teachers.","publisher":{"@type":"Organization","name":"Kindling AI","url":"https://github.com/kindlingai"}},{"@type":"Dataset","@id":"https://kindlingai.github.io/quantmark/#dataset","name":"QuantMark LLM Quantization Benchmark","description":"Exact full-vocabulary FP64 KL divergence, fidelity (100 * exp(-KL)), CVaR-5% tail risk, 32K long-context KL, procedural KL, memory footprint, and Benchmax anti-overfitting scores for quantized LLMs across: Qwen4-35B-A3B, GLM-5.3-Flash, DeepSeek-V4.1-Flash-1214, Muse-Glimmer-1.5-30B, Mistral-5-Nano-95B, Qwen3.8-27B, Gemma-4-26B-A4B, Gemma-4-31B.","url":"https://kindlingai.github.io/quantmark/","version":"1.0","dateModified":"2026-12-23T17:13:46Z","license":"https://www.apache.org/licenses/LICENSE-2.0","isAccessibleForFree":true,"creator":{"@type":"Organization","name":"Kindling AI","url":"https://github.com/kindlingai"},"keywords":["LLM quantization benchmark","KL divergence","Pareto frontier","EXL3","EXLR8","FITQ","FITQ2","FP8","GGUF","HTR","INT4","LAMQ","MLX","NVFP4","RAD","UTQ","Qwen4-35B-A3B","GLM-5.3-Flash","DeepSeek-V4.1-Flash-1214","Muse-Glimmer-1.5-30B","Mistral-5-Nano-95B","Qwen3.8-27B","Gemma-4-26B-A4B","Gemma-4-31B"],"variableMeasured":["Macro KL Divergence","Fidelity (%)","Top-1 Match Rate","CVaR-5% Tail KL","32K Long-Context KL","Effective BPW","GPU VRAM (GiB)","RAM Offload (GiB)","Total Footprint (GiB)","Benchmax Status"],"distribution":[{"@type":"DataDownload","name":"QuantMark Best Quants API v1","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/best.json"},{"@type":"DataDownload","name":"QuantMark Full Leaderboard JSON","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/data/leaderboard.json"},{"@type":"DataDownload","name":"QuantMark AI Agent Guide (llms.txt)","encodingFormat":"text/plain","contentUrl":"https://kindlingai.github.io/quantmark/llms.txt"}],"hasPart":[{"@type":"Dataset","name":"Best Qwen4-35B-A3B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/qwen4/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/qwen4.json"}]},{"@type":"Dataset","name":"Best GLM-5.3-Flash Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/glm53/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/glm53.json"}]},{"@type":"Dataset","name":"Best DeepSeek-V4.1-Flash-1214 Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/ds41/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/ds41.json"}]},{"@type":"Dataset","name":"Best Muse-Glimmer-1.5-30B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/muse-glimmer-30b/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/muse-glimmer-30b.json"}]},{"@type":"Dataset","name":"Best Mistral-5-Nano-95B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/mistral5-nano/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/mistral5-nano.json"}]},{"@type":"Dataset","name":"Best Qwen3.8-27B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/qwen38/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/qwen38.json"}]},{"@type":"Dataset","name":"Best Gemma-4-26B-A4B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/gemma4-26b/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/gemma4-26b.json"}]},{"@type":"Dataset","name":"Best Gemma-4-31B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/gemma4-31b/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/gemma4-31b.json"}]}]}]}</script>
   <style>
     .footer-agents { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 12.5px; color: var(--muted); }
     .footer-agents strong { color: var(--paper); font-weight: 600; }
@@ -1569,6 +1585,10 @@ ac('trackPageview');
               <div class="kpi"><div class="kpi-label">Benchmax</div><div class="kpi-val">...</div></div>
             </div>
           </div>
+          <section class="recent" aria-labelledby="recent-title">
+            <div class="recent-head"><h2 id="recent-title">Recently Added</h2><span class="recent-count" id="recent-count"></span></div>
+            <div class="recent-list" id="recent-list" role="region" aria-labelledby="recent-title" tabindex="0"></div>
+          </section>
         </div>
       </div>
     </section>
@@ -2348,8 +2368,8 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         h: "Apples-to-apples weight fidelity; live serving speed and runtime kernel behavior are measured separately."
       },
       act_quant_w4a4: {
-        t: "Activation Quantization (W4A4 vs W*A16)",
-        b: "NVFP4 quantizes both weights and activations to 4-bit FP4 (W4A4), whereas weight-only formats (GGUF, EXL3, EXLR8, INT4, AWQ) keep activations in BF16/FP16 (W*A16).",
+        t: "Activation Quantization (W4A4 / W4A8 vs W*A16)",
+        b: "NVFP4 quantizes both weights and activations to 4-bit FP4 (W4A4), and MXFP4xFP8 pairs 4-bit weights with FP8 activations (W4A8), whereas weight-only formats (GGUF, EXL3, EXLR8, INT4, AWQ) keep activations in BF16/FP16 (W*A16).",
         h: "Activation quantization adds extra distribution shift beyond weight quantization alone."
       },
       qat_disclosure: {
@@ -2972,8 +2992,8 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
     }
     function actQuantBadgeHtml(arm) {
       const aq = String(arm.activation_quant || "");
-      if (/^w4a4/i.test(aq)) {
-        return `<span class="warn-badge" data-tip="act_quant_w4a4" tabindex="0">W4A4 (FP4 acts)</span>`;
+      if (/^w4a[48]/i.test(aq)) {
+        return `<span class="warn-badge" data-tip="act_quant_w4a4" tabindex="0">${esc(aq)}</span>`;
       }
       return "";
     }
@@ -5381,7 +5401,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
                 </div>
                 ${r.summary ? `<p class="recipe-summary">${esc(r.summary)}</p>` : ""}
                 ${r.cmd ? `<div class="code-box">${esc(r.cmd)}<button class="copy-btn" type="button" data-copy="${esc(r.cmd)}">Copy</button></div>` : ""}
-                ${r.url ? `<div class="recipe-foot"><a class="recipe-ext" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">Open verified recipe &amp; setup docs &#8599;</a></div>` : ""}
+                ${r.url ? `<div class="recipe-foot"><a class="recipe-ext" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${r.cmd ? "Open verified recipe &amp; setup docs" : "Open the author's page"} &#8599;</a></div>` : ""}
               </div>`;
           }).join("")}</div>`
         : `<p class="note">No serving recipes listed yet for this format.</p>`;
@@ -5998,6 +6018,56 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       renderReceipts();
       renderFeatureStats();
     }
+    const RECENT_STEP = 25;
+    function fmtAdded(iso) {
+      const d = new Date(iso);
+      if (!iso || isNaN(d)) return "-";
+      const mins = Math.max(0, Math.floor((Date.now() - d) / 60000));
+      if (mins < 60) return `${mins}m ago`;
+      if (mins < 1440) return `${Math.floor(mins / 60)}h ago`;
+      return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    }
+    function recentName(a) {
+      // The row shows model and format separately, so drop them from the front of the label.
+      let name = a.display_label || a.arm;
+      for (const word of [a.family_short, a.format_label]) {
+        if (word && name.toLowerCase().startsWith(`${word} `.toLowerCase())) name = name.slice(word.length + 1);
+      }
+      return name;
+    }
+    function renderRecentFeed() {
+      const list = document.getElementById("recent-list");
+      const count = document.getElementById("recent-count");
+      const arms = [...(RAW.arms || [])].sort((a, b) =>
+        String(b.added_at_utc || "").localeCompare(String(a.added_at_utc || "")) || a.slug.localeCompare(b.slug));
+      let shown = 0;
+      const more = document.createElement("div");
+      more.style.height = "1px";
+      list.replaceChildren(more);
+      const addRows = () => {
+        more.insertAdjacentHTML("beforebegin", arms.slice(shown, shown + RECENT_STEP).map(a => {
+          const label = a.display_label || a.arm;
+          const fid = (a.full || a.fast || {}).fidelity_pct;
+          const added = a.added_at_utc ? `Added ${new Date(a.added_at_utc).toLocaleString()}` : "";
+          return `<button class="recent-row" type="button" data-slug="${esc(a.slug)}" title="${esc(`${label} (${a.family_short}) ${added}`)}">
+            <span class="recent-when">${esc(fmtAdded(a.added_at_utc))}</span>
+            <span class="recent-name">${esc(recentName(a))} <span>${esc(a.family_short)}</span></span>
+            <span class="${fmtBadgeClass(a.format_label)}">${esc(a.format_label)}</span>
+            <span class="recent-fid">${fmtFid(fid)}</span>
+          </button>`;
+        }).join(""));
+        shown = Math.min(shown + RECENT_STEP, arms.length);
+        count.textContent = `${shown} of ${arms.length}`;
+        if (shown >= arms.length) { watcher.disconnect(); more.remove(); }
+      };
+      const watcher = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) addRows(); }, { root: list });
+      addRows();
+      if (shown < arms.length) watcher.observe(more);
+      list.addEventListener("click", (e) => {
+        const row = e.target.closest("[data-slug]");
+        if (row) openDrawer(row.dataset.slug, "domains");
+      });
+    }
     function scrollToEl(id) {
       const el = document.getElementById(id);
       if (el) el.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
@@ -6347,6 +6417,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         if (scBoot.all > 0 && scBoot.sweet === 0) state.scopeMode = "all";
         if (found && !inSweetSpot(found, modelMetaByKey(found.family_key))) state.scopeMode = "all";
         renderAll();
+        renderRecentFeed();
         if (found) openDrawer(found.slug, openTab, hVs || null);
       } catch (err) {
         document.getElementById("table-body").innerHTML =
