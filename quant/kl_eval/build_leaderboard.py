@@ -530,8 +530,14 @@ FALLBACK_FAVICON_SVG = KINDLING_FAVICON_SVG
 _QAT_ARM_RE = re.compile(r"(?:^|[^a-z0-9])qat(?:[^a-z0-9]|$)", re.IGNORECASE)
 
 
-def _activation_quant_label(fmt: str) -> str:
-    return "W4A4 (FP4 acts)" if str(fmt or "").strip().lower() == "nvfp4" else "W*A16 (BF16 acts)"
+def _activation_quant_label(fmt: str, hf_repo: str = "") -> str:
+    f = str(fmt or "").strip().lower()
+    if f == "nvfp4":
+        return "W4A4 (FP4 acts)"
+    if f == "mxfp4":
+        # MXFP4 ships with FP8 acts (MXFP4xFP8) or FP4 acts; only label W4A8 when the repo name says so.
+        return "W4A8 (FP8 acts)" if "mxfp4xfp8" in str(hf_repo or "").lower() else "W4 (acts: see model card)"
+    return "W*A16 (BF16 acts)"
 
 
 def _is_qat_arm(slug: str, arm_name: str = "", display_label: str = "") -> bool:
@@ -2945,6 +2951,22 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
             ),
         ]
 
+    # 7c. Formats with no recipes of their own (RAD, HTR, MLX, AWQ, MXFP4, ...) -> author's model card, never GGUF commands
+    if fmt != "gguf":
+        if not repo_url:
+            return []
+        return [
+            _recipe(
+                rid=f"{fam}-{_slugify_cmd_part(fmt, 'quant')}-model-card",
+                title="Setup Guide from the Quant Author",
+                engine="HuggingFace Card",
+                hardware="",
+                summary=f"See the author's Hugging Face page for the engine and commands that run this {clean_format_label(fmt)} quant.",
+                url=repo_url,
+                cmd="",
+            )
+        ]
+
     # 8. GGUF (all 7 families) -> llama.cpp (+ ik_llama.cpp for big MoE), Unsloth model guide, LM Studio, Ollama/Gemma docs
     qtag = _extract_gguf_quant_tag(manifest, arm_name)
     hf_sel = f"{repo}:{qtag}" if repo else "<owner>/<repo>:Q4_K_M"
@@ -3308,7 +3330,7 @@ def load_arm_record(
         "family_display": fam_disp,
         "format": fmt,
         "format_label": fmt_label,
-        "activation_quant": str(meta.get("activation_quant") or "").strip() or _activation_quant_label(fmt),
+        "activation_quant": str(meta.get("activation_quant") or "").strip() or _activation_quant_label(fmt, model_id),
         "is_qat": bool(meta.get("is_qat")) or _is_qat_arm(slug, arm_name, display_label),
         "ple_mode": ple_mode,
         "ple_container": ple_container,
@@ -3647,7 +3669,7 @@ def load_community_submission(
         "family_display": fam_disp,
         "format": fmt,
         "format_label": clean_format_label(fmt),
-        "activation_quant": _activation_quant_label(fmt),
+        "activation_quant": _activation_quant_label(fmt, hf_repo),
         "is_qat": _is_qat_arm(slug, arm_name, arm_name),
         "ple_mode": str(d.get("ple_mode") or ""),
         "hardware": rc.clean_hardware_display(str(d.get("hardware") or "")),
@@ -6367,8 +6389,8 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         h: "Apples-to-apples weight fidelity; live serving speed and runtime kernel behavior are measured separately."
       },
       act_quant_w4a4: {
-        t: "Activation Quantization (W4A4 vs W*A16)",
-        b: "NVFP4 quantizes both weights and activations to 4-bit FP4 (W4A4), whereas weight-only formats (GGUF, EXL3, EXLR8, INT4, AWQ) keep activations in BF16/FP16 (W*A16).",
+        t: "Activation Quantization (W4A4 / W4A8 vs W*A16)",
+        b: "NVFP4 quantizes both weights and activations to 4-bit FP4 (W4A4), and MXFP4xFP8 pairs 4-bit weights with FP8 activations (W4A8), whereas weight-only formats (GGUF, EXL3, EXLR8, INT4, AWQ) keep activations in BF16/FP16 (W*A16).",
         h: "Activation quantization adds extra distribution shift beyond weight quantization alone."
       },
       qat_disclosure: {
@@ -6991,8 +7013,8 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
     }
     function actQuantBadgeHtml(arm) {
       const aq = String(arm.activation_quant || "");
-      if (/^w4a4/i.test(aq)) {
-        return `<span class="warn-badge" data-tip="act_quant_w4a4" tabindex="0">W4A4 (FP4 acts)</span>`;
+      if (/^w4a[48]/i.test(aq)) {
+        return `<span class="warn-badge" data-tip="act_quant_w4a4" tabindex="0">${esc(aq)}</span>`;
       }
       return "";
     }
@@ -9400,7 +9422,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
                 </div>
                 ${r.summary ? `<p class="recipe-summary">${esc(r.summary)}</p>` : ""}
                 ${r.cmd ? `<div class="code-box">${esc(r.cmd)}<button class="copy-btn" type="button" data-copy="${esc(r.cmd)}">Copy</button></div>` : ""}
-                ${r.url ? `<div class="recipe-foot"><a class="recipe-ext" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">Open verified recipe &amp; setup docs &#8599;</a></div>` : ""}
+                ${r.url ? `<div class="recipe-foot"><a class="recipe-ext" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${r.cmd ? "Open verified recipe &amp; setup docs" : "Open the author's page"} &#8599;</a></div>` : ""}
               </div>`;
           }).join("")}</div>`
         : `<p class="note">No serving recipes listed yet for this format.</p>`;

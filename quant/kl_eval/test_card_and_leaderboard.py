@@ -2215,6 +2215,22 @@ def test_kindling_recipe_urls_are_schema_v2_only() -> None:
                 assert not bl._LEGACY_V1_RECIPE_CMD_RE.search(cmd), f"Legacy v1 CLI in live leaderboard.json: {cmd}"
 
 
+def test_only_gguf_arms_get_gguf_run_commands() -> None:
+    """Every accepted format except gguf must never fall back to llama.cpp / GGUF commands."""
+    from quant.kl_eval import validate_submission as vs
+
+    repo = "owner/some-quant"
+    for fam in ("qwen4", "ds41", "glm53", "qwen38"):
+        for fmt in sorted(vs.VALID_FORMATS - {"gguf"}):
+            recs = bl._build_serving_recipes({"family_key": fam, "format": fmt, "hf_repo": repo})
+            assert recs and all("-gguf-" not in r["id"] and "llama-" not in r["cmd"] for r in recs), (fam, fmt, recs)
+        for fmt in ("rad", "htr", "mlx", "awq", "mxfp4"):
+            (rec,) = bl._build_serving_recipes({"family_key": fam, "format": fmt, "hf_repo": repo})
+            assert rec["url"] == f"https://huggingface.co/{repo}" and rec["cmd"] == ""
+        gguf = bl._build_serving_recipes({"family_key": fam, "format": "gguf", "hf_repo": repo, "arm": "x-q4-k-m"})
+        assert gguf[0]["cmd"].startswith("llama-server -hf owner/some-quant:")
+
+
 def test_ws1_recipes_disclosures_favicon_and_provider_normalization(tmp_path: Path) -> None:
     """P1-2/3/4/8/10 + P2-1/2: Zero is_alternative upsells, honest disclosures, about.html favicon, normalized providers."""
     # 1. P1-8: Zero is_alternative Tessera upsells on GGUF / EXL3 / FITQ / LAMQ
@@ -2327,6 +2343,8 @@ def test_muse_glimmer_30b_family_provider_int4_and_recipes(tmp_path: Path) -> No
     assert bl.clean_format_label("fitq-int4") == "FITQ"
     assert bl._activation_quant_label("int4") == "W*A16 (BF16 acts)"
     assert bl._activation_quant_label("nvfp4") == "W4A4 (FP4 acts)"
+    assert bl._activation_quant_label("mxfp4", "RedHatAI/GLM-5.3-Flash-MXFP4xFP8") == "W4A8 (FP8 acts)"
+    assert bl._activation_quant_label("mxfp4", "amd/GLM-5.3-Flash-MXFP4") == "W4 (acts: see model card)"
 
     # Validate submission registry includes muse-glimmer-30b and int4
     assert "int4" in vs.VALID_FORMATS
