@@ -333,6 +333,12 @@ def reseal(data):
     return data
 
 
+def test_htr_community_format():
+    payload = reseal(dict(valid_submission(), format="htr", slug="qwen4-htr",
+                          hf_repo="example/Qwen4-HTR", quant_file="manifest.json"))
+    assert vs.validate_submission_dict(payload) == []
+
+
 def test_submission_inventory_digest_and_policy():
     good = valid_submission()
     assert vs.validate_submission_dict(good) == []
