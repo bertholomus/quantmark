@@ -262,6 +262,7 @@ PUBLIC_THIRD_PARTY_FITQ_REPOS: frozenset[str] = frozenset(
         "mountains11/glm-5.3-fitq-3bpw",
         "wrldsuksgo2mars/glm-5.3-flash-fitqp-k4-mc",
         "wrldsuksgo2mars/glm-5.3-flash-fitq2-4bpw-cal-v5",
+        "wrldsuksgo2mars/glm-5.3-flash-fitq2-4bpw-auto",
         "wrldsuksgo2mars/muse-glimmer-1.5-30b-fitq2-k6",
         "oxil-engine/nemochonk-nano-95b-a7b-oxil-q2.5-fitq-mtp",
         "bobclawblaw/qwen4-35b-a3b-fitq2-4bpw",
