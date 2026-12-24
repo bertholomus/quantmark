@@ -7,7 +7,8 @@ Validates JSON files under `submissions/<model>/<provider>/<quant>.json`:
   3. Public hygiene check (zero local paths, clean typography, valid provenance)
   4. Domain & metric consistency (exact `macro_all_kl` & `fidelity_pct` recomputation, bounds)
   5. Clean-base contamination check (rejects abliterated/uncensored repos in clean-base slots)
-  6. Optional `--check-hf` live HuggingFace HTTP-200 repo verification
+  6. Per-row receipts that reproduce the domain numbers (required for `full_standard`, schema v1.1)
+  7. Optional `--check-hf` live HuggingFace HTTP-200 repo verification
 
 CLI:
     python3 -m quant.kl_eval validate submissions/qwen4/unsloth/ud-q4-k-xl.json
@@ -35,6 +36,11 @@ else:
     from schema import CORPUS_VERSION, DOMAINS, CANARY_DOMAINS
 
 SCHEMA_VERSION = "quantmark-submission-v1.0"
+SCHEMA_VERSION_V11 = "quantmark-submission-v1.1"  # adds per-row receipts
+SCHEMA_VERSIONS = (SCHEMA_VERSION, SCHEMA_VERSION_V11)
+LOGIT_HASH_SPEC = "argmax_i32_top1lp_q100_v1"
+ROW_RECEIPT_KEYS = {"row_id", "domain", "slice", "scored_tokens", "row_kl", "row_top1_pct", "row_logit_hash"}
+RECEIPT_FIELDS = ("logit_hash_spec", "row_receipts_sha256", "row_receipts")
 VALID_FORMATS = {"gguf", "exl3", "nvfp4", "int4", "fp8", "awq", "mlx", "exlr8", "exlr8-v2", "fitq", "fitq2", "fitqp", "ftq", "lamq", "utq", "htr", "rad", "mxfp4"}
 VALID_KL_MODE_RE = re.compile(r"^(exact_full_vocab|topk_api_k\d+)$")
 HF_REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
@@ -63,7 +69,7 @@ OFFLOADED_FAMILIES: dict[str, tuple[str, float, float]] = {
     "ds41": ("Engram", 40.0, 420.0),
 }
 # pack_corpus: seven public fast rows per domain and fourteen extension rows.
-MIN_ROWS = {"fast_core": 7, "full_release": 21}
+MIN_ROWS = {"fast_core": 7, "full_standard": 21, "full_release": 21}
 SHA = re.compile(r"[0-9a-f]{64}")
 PRIVATE_TEXT = re.compile(
     r"[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:^|[\s:=])(?:[A-Z]:[/\\]|~/|/(?:Users|home|root|tmp|mnt|srv|var|opt)/)"
@@ -79,6 +85,55 @@ def compute_run_digest(payload: dict[str, Any]) -> str:
     canonical = {k: v for k, v in payload.items() if k != "run_digest_sha256"}
     raw = json.dumps(canonical, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode()
     return hashlib.sha256(raw).hexdigest()
+
+
+def canonical_sha256(value: Any) -> str:
+    raw = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode()
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _row_receipt_errors(data: dict[str, Any], where: str) -> list[str]:
+    """Check that the per-row receipts are well formed and reproduce the submitted domain numbers.
+
+    Without this, honest rows could pass the spot check while the headline numbers say something else.
+    """
+    if data.get("schema_version") != SCHEMA_VERSION_V11 or data.get("kl_mode") != "exact_full_vocab":
+        return [f"{where}: row receipts require {SCHEMA_VERSION_V11} and exact_full_vocab"]
+    rows = data.get("row_receipts")
+    if data.get("logit_hash_spec") != LOGIT_HASH_SPEC:
+        return [f"{where}: logit_hash_spec must be {LOGIT_HASH_SPEC!r}"]
+    if not isinstance(rows, list) or not rows:
+        return [f"{where}: row_receipts must be a non-empty list"]
+    sums = {d: [0, 0, 0.0, 0.0] for d in DOMAINS}  # rows, tokens, KL * tokens, top-1 % * tokens
+    seen: set[str] = set()
+    for i, row in enumerate(rows):
+        if (not isinstance(row, dict) or set(row) != ROW_RECEIPT_KEYS
+                or not isinstance(row["row_id"], str) or not row["row_id"].strip() or row["row_id"] in seen
+                or not isinstance(row["domain"], str) or row["domain"] not in sums
+                or not isinstance(row["slice"], str) or not row["slice"].strip()
+                or type(row["scored_tokens"]) is not int or row["scored_tokens"] < 1
+                or not _number(row["row_kl"], 0., 100.) or not _number(row["row_top1_pct"], 0., 100.)
+                or not isinstance(row["row_logit_hash"], str) or not SHA.fullmatch(row["row_logit_hash"])):
+            return [f"{where}: invalid or duplicate row receipt at index {i}"]
+        seen.add(row["row_id"])
+        acc, tok = sums[row["domain"]], row["scored_tokens"]
+        acc[0] += 1
+        acc[1] += tok
+        acc[2] += row["row_kl"] * tok
+        acc[3] += row["row_top1_pct"] * tok
+    if data.get("row_receipts_sha256") != canonical_sha256(rows):
+        return [f"{where}: row_receipts_sha256 mismatch"]
+    errs = []
+    by_dom = data.get("by_domain")
+    for dom, (n, tok, kl, _) in sums.items():
+        stats = by_dom.get(dom) if isinstance(by_dom, dict) else None
+        if (not isinstance(stats, dict) or stats.get("rows") != n or stats.get("scored_tokens") != tok or not tok
+                or not _number(stats.get("mean_kl"), 0., 15.) or abs(stats["mean_kl"] - kl / tok) > 1e-5):
+            errs.append(f"{where}: row receipts do not reproduce by_domain[{dom}]")
+    top1 = sum(v[3] for v in sums.values()) / sum(v[1] for v in sums.values()) / 100.0
+    if not _number(data.get("top1_match_rate"), 0., 1.) or abs(data["top1_match_rate"] - top1) > 1e-4:
+        errs.append(f"{where}: row receipts do not reproduce top1_match_rate")
+    return errs
 
 
 def _strings(value):
@@ -123,8 +178,8 @@ def validate_submission_dict(
     if not isinstance(data, dict):
         return [f"{where}: root JSON must be an object"]
 
-    if data.get("schema_version") != SCHEMA_VERSION:
-        errs.append(f"{where}: schema_version must be {SCHEMA_VERSION!r}, got {data.get('schema_version')!r}")
+    if data.get("schema_version") not in SCHEMA_VERSIONS:
+        errs.append(f"{where}: schema_version must be one of {SCHEMA_VERSIONS}, got {data.get('schema_version')!r}")
 
     req_str = (
         "model_family", "teacher_revision", "teacher_dtype", "tokenizer_hash",
@@ -156,7 +211,7 @@ def validate_submission_dict(
         "disk_size_gib", "routed_bpw", "macro_all_kl", "by_domain", "fidelity_pct",
         "gpu_vram_gib", "ram_offload_gib", "offload_note",
         "mtp_excluded_gib", "visual_excluded_gib", "container_overhead_gib",
-        "topk_coverage_rate", "topk_mass_coverage",
+        "topk_coverage_rate", "topk_mass_coverage", *RECEIPT_FIELDS,
     }
     if data.keys() - allowed or any(not isinstance(data[k], str) for k in opt_str & data.keys()):
         errs.append(f"{where}: unsupported submission fields or types")
@@ -190,6 +245,8 @@ def validate_submission_dict(
     split = str(data.get("slice"))
     if split not in MIN_ROWS or data.get("suite_complete") is not (split == "full_release"):
         errs.append(f"{where}: invalid slice or suite completeness")
+    if split == "full_standard" or any(f in data for f in RECEIPT_FIELDS):
+        errs.extend(_row_receipt_errors(data, where))
     fmt = str(data.get("format") or "").strip().lower()
     if fmt and fmt not in VALID_FORMATS:
         errs.append(f"{where}: unsupported format {fmt!r} (expected one of {sorted(VALID_FORMATS)})")

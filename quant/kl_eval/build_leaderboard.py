@@ -727,14 +727,18 @@ def compute_corpus_tokens_sha256(summary: dict[str, Any]) -> tuple[str, str]:
     return (full_tok_sha or fast_tok_sha), fast_tok_sha
 
 
-_MULTI_QUANT_REPO_FORMATS = frozenset({"gguf", "exlr8", "exlr8-v2"})
+_MULTI_QUANT_REPO_FORMATS = frozenset({"gguf", "exlr8", "exlr8-v2", "rad"})
 
 
-def _norm_manifest_id(raw: str) -> str:
-    s = str(raw or "").strip().lower()
-    if not s:
-        return ""
-    return Path(s).name
+def _norm_manifest_id(raw: str, repo: str = "") -> str:
+    """Quant label of a file: `Org_Model-Q6_K.gguf` in `x/Model-GGUF` and a bare `Q6_K` both give `q6_k`."""
+    s = Path(str(raw or "").strip().lower()).name
+    s = re.sub(r"\.(gguf|rad)$", "", s)
+    s = re.sub(r"-\d{5}-of-\d{5}$", "", s)
+    base = re.sub(r"[-_.](gguf|rad)$", "", repo.strip().lower().split("/")[-1])
+    if base and f"{base}-" in s:
+        s = s.split(f"{base}-", 1)[1]
+    return s
 
 
 def _verified_supersedes_community(
@@ -746,8 +750,9 @@ def _verified_supersedes_community(
     For single-checkpoint repos (EXL3, FP8, NVFP4, FITQ, MLX, AWQ, etc.), a Verified
     arm with identical `(family_key, hf_repo)` supersedes a Community submission
     (matching exact commit SHA when both are pinned, or repo-level supersede).
-    For multi-variant container repos (GGUF, EXLR8), also require matching normalized
+    For multi-variant container repos (GGUF, EXLR8, RAD), also require matching normalized
     manifest/quant filename so distinct quants in the same repo are never collapsed.
+    An exact full-vocab arm of any tier supersedes a top-K row for the same quant.
     """
     c_repo = str(comm_rec.get("hf_repo") or "").strip().lower()
     if not c_repo:
@@ -755,7 +760,7 @@ def _verified_supersedes_community(
     c_fam = str(comm_rec.get("family_key") or "").strip().lower()
     c_rev = str(comm_rec.get("revision") or "").strip().lower()
     c_fmt = str(comm_rec.get("format") or "").strip().lower()
-    c_man = _norm_manifest_id(str(comm_rec.get("manifest") or ""))
+    c_man = _norm_manifest_id(str(comm_rec.get("manifest") or ""), c_repo)
 
     for v in verified_recs:
         if v is comm_rec:
@@ -773,9 +778,9 @@ def _verified_supersedes_community(
             continue
         v_rev = str(v.get("revision") or "").strip().lower()
         v_fmt = str(v.get("format") or "").strip().lower()
-        v_man = _norm_manifest_id(str(v.get("manifest") or ""))
+        v_man = _norm_manifest_id(str(v.get("manifest") or ""), v_repo)
         if c_fmt in _MULTI_QUANT_REPO_FORMATS or v_fmt in _MULTI_QUANT_REPO_FORMATS:
-            if c_man and v_man and c_man != v_man:
+            if c_man != v_man:
                 continue
             if c_rev and v_rev and c_rev != v_rev:
                 continue
@@ -2046,6 +2051,26 @@ def _build_repro_cmd(
     prov_part = _slugify_cmd_part(provider, "community")
     slug_part = _slugify_cmd_part(slug or q.split("/")[-1], "quant")
     out_path = f"submissions/{fam_part}/{prov_part}/{slug_part}.json"
+
+    if slice_name == "full_standard":
+        loader = qfmt if qfmt in ("gguf", "exl3") else "hf"  # the runner loads GGUF, EXL3 or any transformers repo
+        parts = [
+            "quantmark eval --suite full_standard",
+            f"--model {shlex.quote(t)}",
+            f"--quant {shlex.quote(q)}",
+            f"--format {loader}",
+        ]
+        if loader == "hf":
+            parts.append(f"--quant-format {shlex.quote(qfmt)}")
+        if manifest:
+            parts.append(f"--file {shlex.quote(manifest)}")
+        if clean_rev:
+            parts.append(f"--commit-sha {shlex.quote(clean_rev)}")
+        parts.append(f"--disk-size-gib {disk_size_gib:.2f}" if disk_size_gib is not None else "--disk-size-gib <disk-size-gib>")
+        if gpu_vram_gib is not None and ram_offload_gib is not None:
+            parts.append(f"--gpu-vram-gib {gpu_vram_gib:.2f} --ram-offload-gib {ram_offload_gib:.2f}")
+        parts.append(f"--out {shlex.quote(out_path)}")
+        return " ".join(parts)
 
     if _scoring_mode_from_kl_mode(kl_mode) == "topk_lower_bound":
         gib_val = f"{disk_size_gib:.2f}" if disk_size_gib is not None else "<disk-size-gib>"
@@ -3476,8 +3501,12 @@ def load_community_submission(
     public: bool = False,
     *,
     allow_bpw_mismatch: bool = False,
+    verifications: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any] | None:
-    """Load and strictly validate a community PR submission JSON (`submissions/<model>/<provider>/<quant>.json`)."""
+    """Load and strictly validate a community PR submission JSON (`submissions/<model>/<provider>/<quant>.json`).
+
+    `verifications` comes from `load_fast_verifications`. A passing entry promotes the submission to Verified.
+    """
     try:
         d = json.loads(sub_path.read_text(encoding="utf-8"))
     except Exception as exc:
@@ -3667,7 +3696,7 @@ def load_community_submission(
         scoring_mode = derived_scoring_mode
 
     sub_slice = str(d.get("slice") or "fast_core").strip().lower()
-    if sub_slice not in ("fast_core", "full_release"):
+    if sub_slice not in vs.MIN_ROWS:
         raise ValueError(f"Invalid submission slice {sub_slice!r} in {sub_path}")
 
     domains_count = len(by_dom_clean)
@@ -3676,17 +3705,27 @@ def load_community_submission(
     if raw_suite_complete is not None and not isinstance(raw_suite_complete, bool):
         raise ValueError(f"suite_complete must be boolean in {sub_path}, got {raw_suite_complete!r}")
     suite_complete = bool(raw_suite_complete) if raw_suite_complete is not None else all_10_present
-    is_full_10_domain = bool(all_10_present and suite_complete)
-    is_primary_ranked = bool(
-        scoring_mode == "exact_full_vocab"
-        and is_full_10_domain
-        and (sub_slice == "full_release" or "slice" not in d)
+    # full_standard is the split behind the primary Macro KL, so all ten domains are complete without long_32k.
+    is_full_10_domain = bool(all_10_present and (suite_complete or sub_slice == "full_standard"))
+    # A community run counts for the frontier only after our own spot check promotes it to Verified.
+    verification = (verifications or {}).get(str(d["run_digest_sha256"]))
+    if verification is not None and verification["commit_sha_verified"] != revision:
+        raise ValueError(f"Verification of {sub_path} was run on a different commit")
+    promoted = bool(
+        verification is not None and scoring_mode == "exact_full_vocab" and is_full_10_domain and "row_receipts" in d
     )
+    if verification is not None and not promoted:
+        raise ValueError(f"Verification of {sub_path} needs an exact 10-domain run with row receipts")
+    is_primary_ranked = promoted
     teacher_revision = _scrub_local_path(str(d.get("teacher_revision") or ""))
     tokenizer_hash = _scrub_local_path(str(d.get("tokenizer_hash") or ""))
     raw_topk_k = d.get("topk_k")
     topk_k = int(raw_topk_k) if isinstance(raw_topk_k, int) and not isinstance(raw_topk_k, bool) and raw_topk_k > 0 else None
-    has_full_sub = sub_slice == "full_release"
+    has_full_sub = sub_slice in ("full_standard", "full_release")
+    if sub_slice == "full_standard":
+        slice_blk["fast_core_kl"] = None
+    if promoted:
+        slice_blk.update(benchmax_status="N/A", benchmax_mode="fast_verify")
 
     rec = {
         "slug": slug,
@@ -3726,7 +3765,12 @@ def load_community_submission(
         "domains_count": domains_count,
         "is_full_10_domain": is_full_10_domain,
         "is_primary_ranked": is_primary_ranked,
-        "trust_tier": "community",
+        "trust_tier": "verified" if promoted else "community",
+        **(
+            {"fast_verification": {out_k: verification[k] for k, out_k in FAST_VERIFICATION_PUBLIC_KEYS.items()}}
+            if promoted
+            else {}
+        ),
         "submitter": _scrub_local_path(str(d.get("submitter") or "")),
         "hf_repo": hf_repo,
         "revision": revision,
@@ -3815,6 +3859,43 @@ def load_community_submission(
         allow_public_fitq=allow_fitq,
     )
     return rec
+
+
+# Published subset (source key -> public key). The private canary numbers stay out.
+FAST_VERIFICATION_PUBLIC_KEYS = {
+    "verifier_version": "verifier_version", "verified_at_utc": "verified_at_utc",
+    "sampled_public_rows": "sampled_rows", "max_abs_row_kl_diff": "max_kl_diff", "canary_did_status": "canary_status",
+}
+
+
+def load_fast_verifications(root: Path) -> dict[str, dict[str, Any]]:
+    """Load `quantmark verify-fast` results, keyed by the `run_digest_sha256` of the submission they checked.
+
+    These files live in our results directory, never in `submissions/`: a pull request must not be able to
+    promote itself. Any edit to a submission changes its digest, so an old verification no longer applies.
+    """
+    out: dict[str, dict[str, Any]] = {}
+    for path in sorted(root.glob("*.json")) if root.is_dir() else []:
+        v = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(v, dict) or v.get("verification_digest_sha256") != vs.canonical_sha256(
+            {k: x for k, x in v.items() if k != "verification_digest_sha256"}
+        ):
+            raise ValueError(f"Verification digest mismatch in {path}")
+        digest = str(v.get("run_digest_sha256") or "")
+        if not vs.SHA.fullmatch(digest) or digest in out:
+            raise ValueError(f"Missing or duplicate run_digest_sha256 in {path}")
+        if v.get("status") != "verified":
+            raise ValueError(f"{path} has status {v.get('status')!r}: remove the rejected submission and this file")
+        if not (
+            type(v.get("sampled_public_rows")) is int and v["sampled_public_rows"] >= 5
+            and type(v.get("private_canary_rows")) is int and v["private_canary_rows"] >= 1
+            and vs._number(v.get("max_abs_row_kl_diff"), 0.0, 1e-4) and v["max_abs_row_kl_diff"] < 1e-4
+            and v.get("canary_did_status") == "PASS"
+            and all(isinstance(v.get(k), str) and v[k] for k in ("verifier_version", "verified_at_utc", "commit_sha_verified"))
+        ):
+            raise ValueError(f"{path} says verified but does not meet the pass rule (5+ rows, KL diff < 1e-4, canary PASS)")
+        out[digest] = v
+    return out
 
 
 def _match_arm_for_compare(
@@ -11377,6 +11458,8 @@ _TIER_Q1_RE = re.compile(r"(?:^|[-_.\s])(?:ud-)?(?:i?q1|k1p5)(?:[-_.\s]|$)", re.
 
 def _is_external_community_submission(arm_obj: dict[str, Any]) -> bool:
     """Return True for external `submissions/` PR JSON entries (as distinct from local `results_dir` receipts)."""
+    if arm_obj.get("fast_verification"):
+        return True
     if arm_obj.get("trust_tier") != "community":
         return False
     blk_p = arm_obj.get("full") or arm_obj.get("fast")
@@ -11456,6 +11539,9 @@ def validate_leaderboard_invariants(
     for fam, fam_arms in sorted(by_fam.items()):
         spec = FAMILY_FOOTPRINT_SPECS.get(fam)
         verified_fam_arms = [a for a in fam_arms if a.get("trust_tier") == "verified"]
+        superseding_fam_arms = [
+            a for a in fam_arms if a.get("trust_tier") == "verified" or a.get("scoring_mode") == "exact_full_vocab"
+        ]
         local_fam_arms = [a for a in fam_arms if not _is_external_community_submission(a)]
 
         # P1-9: All verified arms in a family carrying corpus_tokens_sha256 must share one identical hash
@@ -11498,7 +11584,7 @@ def validate_leaderboard_invariants(
 
             # P0-8 Part B: Community submissions superseded by an identical-repo Verified arm must be deduplicated
             if is_comm:
-                sup = _verified_supersedes_community(a, verified_fam_arms)
+                sup = _verified_supersedes_community(a, superseding_fam_arms)
                 if sup is not None:
                     errs.append(
                         f"[{fam}:{arm}] Superseded community submission duplicates verified arm "
@@ -11910,16 +11996,23 @@ def build_leaderboard(
     sub_root = submissions_dir if submissions_dir is not None else (results_dir / "submissions")
     superseded_community = 0
     if sub_root.is_dir():
-        superseding_arms = [
-            a
-            for a in arm_records
-            if a.get("trust_tier") == "verified" or a.get("scoring_mode") == "exact_full_vocab"
-        ]
+        verifications = load_fast_verifications(results_dir / "verifications")
+        submitted: list[tuple[Path, dict[str, Any]]] = []
         for sp in sorted(sub_root.rglob("*.json")):
-            srec = load_community_submission(sp, public=public, allow_bpw_mismatch=allow_bpw_mismatch)
+            srec = load_community_submission(
+                sp, public=public, allow_bpw_mismatch=allow_bpw_mismatch, verifications=verifications
+            )
             if srec is None:
                 skipped_private += 1
                 continue
+            submitted.append((sp, srec))
+        # Load every submission first, so an exact community run also replaces the older top-K row.
+        superseding_arms = [
+            a
+            for a in arm_records + [srec for _, srec in submitted]
+            if a.get("trust_tier") == "verified" or a.get("scoring_mode") == "exact_full_vocab"
+        ]
+        for sp, srec in submitted:
             sup = _verified_supersedes_community(srec, superseding_arms)
             if sup is not None:
                 superseded_community += 1
