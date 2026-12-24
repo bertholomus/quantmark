@@ -252,6 +252,7 @@ PUBLIC_THIRD_PARTY_FITQ_REPOS: frozenset[str] = frozenset(
         "wrldsuksgo2mars/qwen4-35b-a3b-fitq2-4bpw",
         "wrldsuksgo2mars/qwen4-35b-a3b-fitq2-k3.5",
         "wrldsuksgo2mars/qwen4-35b-a3b-fitq2-3bpw",
+        "wrldsuksgo2mars/qwen4-35b-a3b-fitq2-k3-cal-v5",
         "wrldsuksgo2mars/qwen4-35b-a3b-fitq2-1.5bpw",
         "wrldsuksgo2mars/qwen4-35b-a3b-fitq2-k1.25",
         "wrldsuksgo2mars/qwen4-35b-a3b-fitq2-0.75bpw",
