@@ -550,6 +550,122 @@ ac('trackPageview');
     }
     .seg-btn:hover { color: var(--paper); }
     .seg-btn.active { background: var(--ember); color: var(--ink); box-shadow: 0 2px 10px -3px rgba(255, 107, 26, 0.6); }
+    .qm-score-btn.active {
+      background: linear-gradient(135deg, #FFC24A 0%, #FF6B1A 100%);
+      color: var(--ink); font-weight: 700;
+      box-shadow: 0 2px 14px -2px rgba(255, 194, 74, 0.65);
+    }
+
+    /* Grouped Hardware-Capacity Leaderboard */
+    .hw-grouped-shell { display: flex; flex-direction: column; gap: 14px; padding: 14px; background: var(--surface-0); }
+    .hw-grouped-shell[hidden] { display: none; }
+    .tier-jump-bar {
+      display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+      padding: 8px 10px; border-radius: 10px;
+      background: var(--surface-1); border: 1px solid var(--line);
+    }
+    .tier-jump-label {
+      font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em;
+      color: var(--muted); margin-right: 4px; white-space: nowrap;
+    }
+    .tier-jump-chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 999px; cursor: pointer;
+      background: var(--surface-2); border: 1px solid color-mix(in srgb, var(--tc, #FFC24A) 42%, transparent);
+      color: var(--paper); font-family: var(--font-mono); font-size: 11.5px; font-weight: 600;
+      transition: transform 0.12s, background 0.12s, border-color 0.12s; white-space: nowrap;
+    }
+    .tier-jump-chip:hover {
+      background: color-mix(in srgb, var(--tc, #FFC24A) 18%, var(--surface-2));
+      border-color: var(--tc, #FFC24A); transform: translateY(-1px);
+    }
+    .tier-jump-chip.is-empty { opacity: 0.58; }
+    .tier-jump-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--tc, #FFC24A); flex-shrink: 0; }
+    .tier-jump-cnt { color: var(--muted); font-weight: 500; font-size: 10.5px; }
+    .tier-gate-note {
+      margin-left: auto; font-size: 11.5px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px;
+    }
+    .tier-gate-note strong { color: var(--amber); font-weight: 600; }
+    .hw-group-section {
+      background: var(--surface-1); border: 1px solid var(--line);
+      border-left: 4px solid var(--tc, var(--ember)); border-radius: var(--radius);
+      overflow: hidden; scroll-margin-top: 84px;
+    }
+    .hw-group-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px 14px; flex-wrap: wrap;
+      padding: 11px 14px;
+      background: linear-gradient(90deg, color-mix(in srgb, var(--tc, #FFC24A) 14%, var(--surface-2)) 0%, var(--surface-2) 55%);
+      border-bottom: 1px solid var(--line);
+    }
+    .hw-group-head.is-collapsed { border-bottom: 0; cursor: pointer; }
+    .hw-group-head.is-collapsed:hover {
+      background: linear-gradient(90deg, color-mix(in srgb, var(--tc, #FFC24A) 22%, var(--surface-2)) 0%, var(--surface-2) 60%);
+    }
+    .hw-group-head-l { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; min-width: 0; }
+    .hw-group-badge {
+      display: inline-flex; align-items: center; gap: 7px;
+      font-family: var(--font-display); font-size: 14px; font-weight: 700; color: var(--white-hot);
+      padding: 3px 10px; border-radius: 8px;
+      background: color-mix(in srgb, var(--tc, #FFC24A) 20%, rgba(18, 15, 11, 0.8));
+      border: 1px solid color-mix(in srgb, var(--tc, #FFC24A) 55%, transparent);
+    }
+    .hw-group-meta { font-family: var(--font-mono); font-size: 11.5px; color: var(--muted); }
+    .hw-group-meta strong { color: var(--paper); font-weight: 600; }
+    .hw-group-head-r { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .hw-group-pick {
+      font-family: var(--font-mono); font-size: 11.5px; color: var(--good);
+      background: rgba(110, 231, 160, 0.09); border: 1px solid rgba(110, 231, 160, 0.28);
+      padding: 3px 8px; border-radius: 6px; white-space: nowrap;
+    }
+    .hw-group-btn {
+      font-family: var(--font-mono); font-size: 11.5px; font-weight: 600;
+      padding: 4px 10px; border-radius: 7px; cursor: pointer;
+      background: var(--surface-0); color: var(--paper); border: 1px solid var(--line-strong);
+      transition: border-color 0.12s, color 0.12s;
+    }
+    .hw-group-btn:hover { border-color: var(--tc, var(--amber)); color: var(--white-hot); }
+    .hw-group-table-wrap { overflow-x: auto; }
+    .hw-group-table { width: 100%; border-collapse: collapse; min-width: 1060px; font-variant-numeric: tabular-nums; }
+    .hw-group-table thead th {
+      background: rgba(24, 20, 16, 0.9); border-bottom: 1px solid var(--line);
+      padding: 7px 10px; font-size: 10.5px; font-weight: 600;
+      text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); text-align: left; white-space: nowrap;
+    }
+    .hw-group-table thead th.right { text-align: right; }
+    .hw-group-table thead th.center { text-align: center; }
+    .hw-group-table tbody tr { border-bottom: 1px solid var(--line); cursor: pointer; transition: background 0.12s; }
+    .hw-group-table tbody tr:last-child { border-bottom: 0; }
+    .hw-group-table tbody tr:hover, .hw-group-table tbody tr:focus-visible { background: var(--hover-row); }
+    .hw-group-table tbody td { padding: 9px 10px; vertical-align: middle; }
+    .hw-group-table tbody td.right { text-align: right; }
+    .hw-group-table tbody td.center { text-align: center; }
+    .hw-group-empty {
+      padding: 13px 16px; font-size: 12.5px; color: var(--muted); line-height: 1.45;
+      background: rgba(18, 15, 11, 0.45);
+    }
+    .hw-group-empty strong { color: var(--paper); }
+    .hw-group-mcards { display: none; padding: 10px; flex-direction: column; gap: 9px; }
+    .ctx-main { font-family: var(--font-mono); font-weight: 700; font-size: 13px; color: var(--paper); white-space: nowrap; }
+    .ctx-main.ctx-hi { color: var(--good); }
+    .ctx-main.ctx-ok { color: var(--amber); }
+    .ctx-main.ctx-unk { color: var(--muted); font-weight: 500; }
+    .ctx-sub { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); white-space: nowrap; margin-top: 1px; }
+    .ctx-est-tag {
+      display: inline-block; margin-left: 4px; padding: 0 4px; border-radius: 4px;
+      font-family: var(--font-mono); font-size: 9.5px; font-weight: 600;
+      color: var(--gold); background: rgba(234, 181, 49, 0.12); border: 1px solid rgba(234, 181, 49, 0.30);
+    }
+    .qm-pill {
+      display: inline-block; margin-top: 2px; font-family: var(--font-mono); font-size: 10.5px; font-weight: 700;
+      padding: 0 6px; border-radius: 5px; white-space: nowrap;
+      color: var(--amber); background: rgba(255, 194, 74, 0.12); border: 1px solid rgba(255, 194, 74, 0.34);
+    }
+    .qm-score-main { font-family: var(--font-mono); font-weight: 800; font-size: 15px; color: var(--amber); white-space: nowrap; }
+    .host-need-ok { font-family: var(--font-mono); font-size: 11px; color: var(--gold); white-space: nowrap; margin-top: 1px; }
+    .host-need-none { font-family: var(--font-mono); font-size: 11px; color: var(--muted); white-space: nowrap; margin-top: 1px; }
+    .leg-band { width: 14px; height: 10px; border-radius: 3px; display: inline-block; border: 1px solid var(--tc, #FFC24A); background: color-mix(in srgb, var(--tc, #FFC24A) 22%, transparent); }
+    .p-band-lbl-g { cursor: pointer; }
+    .p-band-lbl-g:hover rect { fill-opacity: 0.96; }
     .hw-row {
       display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
       padding-top: 10px; border-top: 1px solid var(--line);
@@ -1472,9 +1588,18 @@ ac('trackPageview');
       .toolbar { gap: 6px; }
       .toolbar-top { display: flex; align-items: center; gap: 6px; width: 100%; flex-wrap: wrap; }
       .toolbar-top #scope-group { order: 3; flex: 1 1 100%; }
+      .toolbar-top #rank-mode-group { order: 4; flex: 1 1 100%; }
+      .toolbar-top #layout-group { order: 5; flex: 1 1 100%; }
       .toolbar-top .makers { flex: 1 1 100%; }
       .makers-btn { width: 100%; height: 44px; }
-      .toolbar-top #view-group { order: 4; flex: 1 1 100%; }
+      .toolbar-top #view-group { order: 6; flex: 1 1 100%; }
+      .hw-grouped-shell { padding: 8px; gap: 10px; }
+      .hw-group-table-wrap { display: none; }
+      .hw-group-mcards { display: flex; }
+      .tier-gate-note { margin-left: 0; flex-basis: 100%; font-size: 11px; }
+      .hw-group-head { padding: 9px 10px; gap: 6px; }
+      .hw-group-badge { font-size: 13px; padding: 2px 8px; }
+      .hw-group-pick { display: none; }
       .search-input { flex: 1 1 140px; min-width: 0; height: 36px; padding: 5px 10px; line-height: 1.2; }
       .mobile-filters-btn { padding: 0 10px; font-size: 12.5px; gap: 5px; }
       .controls-shell.filters-open .toolbar-extra { gap: 6px; padding-top: 6px; }
@@ -1585,7 +1710,7 @@ ac('trackPageview');
   <link rel="canonical" href="https://kindlingai.github.io/quantmark/">
   <link rel="alternate" type="text/plain" title="QuantMark LLMs Guide" href="https://kindlingai.github.io/quantmark/llms.txt">
   <link rel="alternate" type="application/json" title="QuantMark Best Quants API v1" href="https://kindlingai.github.io/quantmark/api/v1/best.json">
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://kindlingai.github.io/quantmark/#website","name":"QuantMark","alternateName":"Kindling AI QuantMark","url":"https://kindlingai.github.io/quantmark/","description":"Open, reproducible token-level LLM quantization benchmark measuring exact full-vocabulary FP64 KL divergence against unmodified native-precision base teachers.","publisher":{"@type":"Organization","name":"Kindling AI","url":"https://github.com/kindlingai"}},{"@type":"Dataset","@id":"https://kindlingai.github.io/quantmark/#dataset","name":"QuantMark LLM Quantization Benchmark","description":"Exact full-vocabulary FP64 KL divergence, fidelity (100 * exp(-KL)), CVaR-5% tail risk, 32K long-context KL, procedural KL, memory footprint, and Benchmax anti-overfitting scores for quantized LLMs across: Qwen4-35B-A3B, GLM-5.3-Flash, DeepSeek-V4.1-Flash-1214, Muse-Glimmer-1.5-30B, Mistral-5-Nano-95B, Qwen3.8-27B, Gemma-4-26B-A4B, Gemma-4-31B.","url":"https://kindlingai.github.io/quantmark/","version":"1.0","dateModified":"2026-12-24T03:19:40Z","license":"https://www.apache.org/licenses/LICENSE-2.0","isAccessibleForFree":true,"creator":{"@type":"Organization","name":"Kindling AI","url":"https://github.com/kindlingai"},"keywords":["LLM quantization benchmark","KL divergence","Pareto frontier","AWQ","EXL3","EXLR8","FITQ","FITQ2","FP8","GGUF","HTR","INT4","LAMQ","MLX","NVFP4","RAD","UTQ","Qwen4-35B-A3B","GLM-5.3-Flash","DeepSeek-V4.1-Flash-1214","Muse-Glimmer-1.5-30B","Mistral-5-Nano-95B","Qwen3.8-27B","Gemma-4-26B-A4B","Gemma-4-31B"],"variableMeasured":["Macro KL Divergence","Fidelity (%)","Top-1 Match Rate","CVaR-5% Tail KL","32K Long-Context KL","Effective BPW","GPU VRAM (GiB)","RAM Offload (GiB)","Total Footprint (GiB)","Benchmax Status"],"distribution":[{"@type":"DataDownload","name":"QuantMark Best Quants API v1","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/best.json"},{"@type":"DataDownload","name":"QuantMark Full Leaderboard JSON","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/data/leaderboard.json"},{"@type":"DataDownload","name":"QuantMark AI Agent Guide (llms.txt)","encodingFormat":"text/plain","contentUrl":"https://kindlingai.github.io/quantmark/llms.txt"}],"hasPart":[{"@type":"Dataset","name":"Best Qwen4-35B-A3B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/qwen4/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/qwen4.json"}]},{"@type":"Dataset","name":"Best GLM-5.3-Flash Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/glm53/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/glm53.json"}]},{"@type":"Dataset","name":"Best DeepSeek-V4.1-Flash-1214 Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/ds41/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/ds41.json"}]},{"@type":"Dataset","name":"Best Muse-Glimmer-1.5-30B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/muse-glimmer-30b/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/muse-glimmer-30b.json"}]},{"@type":"Dataset","name":"Best Mistral-5-Nano-95B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/mistral5-nano/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/mistral5-nano.json"}]},{"@type":"Dataset","name":"Best Qwen3.8-27B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/qwen38/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/qwen38.json"}]},{"@type":"Dataset","name":"Best Gemma-4-26B-A4B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/gemma4-26b/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/gemma4-26b.json"}]},{"@type":"Dataset","name":"Best Gemma-4-31B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/gemma4-31b/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/gemma4-31b.json"}]}]}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://kindlingai.github.io/quantmark/#website","name":"QuantMark","alternateName":"Kindling AI QuantMark","url":"https://kindlingai.github.io/quantmark/","description":"Open, reproducible token-level LLM quantization benchmark measuring exact full-vocabulary FP64 KL divergence against unmodified native-precision base teachers.","publisher":{"@type":"Organization","name":"Kindling AI","url":"https://github.com/kindlingai"}},{"@type":"Dataset","@id":"https://kindlingai.github.io/quantmark/#dataset","name":"QuantMark LLM Quantization Benchmark","description":"Exact full-vocabulary FP64 KL divergence, fidelity (100 * exp(-KL)), CVaR-5% tail risk, 32K long-context KL, procedural KL, memory footprint, and Benchmax anti-overfitting scores for quantized LLMs across: Qwen4-35B-A3B, GLM-5.3-Flash, DeepSeek-V4.1-Flash-1214, Muse-Glimmer-1.5-30B, Mistral-5-Nano-95B, Qwen3.8-27B, Gemma-4-26B-A4B, Gemma-4-31B.","url":"https://kindlingai.github.io/quantmark/","version":"1.0","dateModified":"2026-12-24T03:28:58Z","license":"https://www.apache.org/licenses/LICENSE-2.0","isAccessibleForFree":true,"creator":{"@type":"Organization","name":"Kindling AI","url":"https://github.com/kindlingai"},"keywords":["LLM quantization benchmark","KL divergence","Pareto frontier","AWQ","EXL3","EXLR8","FITQ","FITQ2","FP8","GGUF","HTR","INT4","LAMQ","MLX","NVFP4","RAD","UTQ","Qwen4-35B-A3B","GLM-5.3-Flash","DeepSeek-V4.1-Flash-1214","Muse-Glimmer-1.5-30B","Mistral-5-Nano-95B","Qwen3.8-27B","Gemma-4-26B-A4B","Gemma-4-31B"],"variableMeasured":["Macro KL Divergence","Fidelity (%)","Top-1 Match Rate","CVaR-5% Tail KL","32K Long-Context KL","Effective BPW","GPU VRAM (GiB)","RAM Offload (GiB)","Total Footprint (GiB)","Benchmax Status"],"distribution":[{"@type":"DataDownload","name":"QuantMark Best Quants API v1","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/best.json"},{"@type":"DataDownload","name":"QuantMark Full Leaderboard JSON","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/data/leaderboard.json"},{"@type":"DataDownload","name":"QuantMark AI Agent Guide (llms.txt)","encodingFormat":"text/plain","contentUrl":"https://kindlingai.github.io/quantmark/llms.txt"}],"hasPart":[{"@type":"Dataset","name":"Best Qwen4-35B-A3B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/qwen4/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/qwen4.json"}]},{"@type":"Dataset","name":"Best GLM-5.3-Flash Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/glm53/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/glm53.json"}]},{"@type":"Dataset","name":"Best DeepSeek-V4.1-Flash-1214 Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/ds41/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/ds41.json"}]},{"@type":"Dataset","name":"Best Muse-Glimmer-1.5-30B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/muse-glimmer-30b/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/muse-glimmer-30b.json"}]},{"@type":"Dataset","name":"Best Mistral-5-Nano-95B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/mistral5-nano/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/mistral5-nano.json"}]},{"@type":"Dataset","name":"Best Qwen3.8-27B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/qwen38/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/qwen38.json"}]},{"@type":"Dataset","name":"Best Gemma-4-26B-A4B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/gemma4-26b/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/gemma4-26b.json"}]},{"@type":"Dataset","name":"Best Gemma-4-31B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/gemma4-31b/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/gemma4-31b.json"}]}]}]}</script>
   <style>
     .footer-agents { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 12.5px; color: var(--muted); }
     .footer-agents strong { color: var(--paper); font-weight: 600; }
@@ -1729,6 +1854,14 @@ ac('trackPageview');
               <button class="seg-btn active" type="button" data-scope="sweet" id="scope-sweet-btn" aria-pressed="true">Sweet Spot</button>
               <button class="seg-btn" type="button" data-scope="all" id="scope-all-btn" aria-pressed="false">All</button>
             </div>
+            <div class="seg-group" id="rank-mode-group" role="group" aria-label="Ranking method">
+              <button class="seg-btn active" type="button" data-rankmode="kl" id="rank-kl-btn" aria-pressed="true" data-tip="macro_kl">Pure KL</button>
+              <button class="seg-btn qm-score-btn" type="button" data-rankmode="qmscore" id="rank-qmscore-btn" aria-pressed="false" data-tip="qm_score">QuantMark Score</button>
+            </div>
+            <div class="seg-group" id="layout-group" role="group" aria-label="List layout">
+              <button class="seg-btn active" type="button" data-layout="grouped" id="layout-grouped-btn" aria-pressed="true" data-tip="hw_tiers">By Tier</button>
+              <button class="seg-btn" type="button" data-layout="flat" id="layout-flat-btn" aria-pressed="false">Flat List</button>
+            </div>
             <div class="seg-group" id="view-group" role="group" aria-label="View mode">
               <button class="seg-btn active" type="button" data-view="split" aria-pressed="true">Chart + Table</button>
               <button class="seg-btn" type="button" data-view="table" aria-pressed="false">Table</button>
@@ -1830,9 +1963,10 @@ ac('trackPageview');
         <div class="pareto-legend" id="pareto-legend"></div>
       </section>
 
-      <!-- 4. Desktop Table + Mobile Score Cards -->
+      <!-- 4. Desktop Table + Mobile Score Cards (Grouped Hardware Tiers by default in By Model mode) -->
       <section class="table-shell" id="table-shell" aria-label="Quantization leaderboard">
-        <div class="table-scroll">
+        <div class="hw-grouped-shell" id="hw-grouped-shell" hidden></div>
+        <div class="table-scroll" id="flat-table-scroll">
           <table id="lb-table">
             <caption class="sr-only">Quants for the selected base model. Activate a row to open its 10-domain breakdown, reliability diagnostics, side-by-side compare, and PNG card.</caption>
             <thead>
@@ -1840,7 +1974,8 @@ ac('trackPageview');
                 <th class="tier-rail-th" scope="col" data-tip="tier">Tier</th>
                 <th class="pin-col-th center" scope="col"><span class="th-static" data-tip="chart_pin">Pin</span></th>
                 <th class="sortable sticky-col" data-sort="name" aria-sort="none"><button class="th-btn" type="button">Quant / Provider<span class="arrow"></span></button></th>
-                <th class="sortable right" data-sort="size" aria-sort="none"><button class="th-btn" type="button" data-tip="vram_bpw"><span id="size-th-label">GPU VRAM / GPU BPW</span><span class="arrow"></span></button></th>
+                <th class="sortable right" data-sort="size" aria-sort="none"><button class="th-btn" type="button" data-tip="vram_bpw"><span id="size-th-label">VRAM / Host RAM</span><span class="arrow"></span></button></th>
+                <th class="right" id="ctx-col-th" hidden><span class="th-static" data-tip="max_ctx">Est. Max Ctx<span class="th-sub">BF16 KV (128K min)</span></span></th>
                 <th class="sortable right sort-active" data-sort="kl" aria-sort="ascending"><button class="th-btn" type="button" data-tip="fidelity"><span id="kl-th-label">Fidelity / KL</span><span class="arrow"></span></button></th>
                 <th><span class="th-static" data-tip="domains_10">10 Domains<span class="th-sub">6 core | 4 held-out</span></span></th>
                 <th class="sortable right" data-sort="cvar" aria-sort="none"><button class="th-btn" type="button" data-tip="cvar5">Tail Risk<span class="th-sub">CVaR-5% KL</span><span class="arrow"></span></button></th>
@@ -2119,22 +2254,33 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
   </div>
 
   <script>
+    const GIB_BYTES = 1073741824;
+    const MIN_CTX_TOKENS = 131072;   /* 128K context MINIMUM hard bar */
+    const CTX_ZERO_ANCHOR = 8192;    /* QuantMark 8192_plus position bucket anchor */
+    const CTX_FULL_ANCHOR = 262144;  /* 256K full-credit ceiling (2x min bar; native max of Qwen3.8/Gemma-4) */
+    const FID_FLOOR_PCT = 80.0;      /* Site sweet_spot.min_fidelity_pct = 80.0 */
+    const GROUPED_TIER_TOP_N = 5;
+
+    /* Real usable GPU/Spark capacities & matched chart/list color palette:
+       Discrete N GiB: reserve = 0.02*N (driver) + 1.0 (engine) + 0.75 (margin), budget = N - reserve.
+       DGX Spark 128 GB unified: 123.79 usable - 7.25 OS - 3.09 engine - 3.0 margin = 110.45 GiB per Spark. */
     const HW_PRESETS = [
-      { id: "any",   slug: "any",    kind: null,      totalGib: null, maxGib: null, kvGib: null, label: "Any Size",             shortLabel: "Any",          tip: "Show all quantization sizes" },
-      { id: "1x8",   slug: "8gb",    kind: "gpu",     totalGib: 8,    maxGib: 7,    kvGib: 1,    label: "8 GB GPU",             shortLabel: "8 GB",         tip: "8 GB GPU (<=7.0 GiB weights, 1.0 GiB KV headroom)" },
-      { id: "1x12",  slug: "12gb",   kind: "gpu",     totalGib: 12,   maxGib: 10.5, kvGib: 1.5,  label: "12 GB GPU",            shortLabel: "12 GB",        tip: "12 GB GPU (<=10.5 GiB weights, 1.5 GiB KV headroom)" },
-      { id: "1x16",  slug: "16gb",   kind: "gpu",     totalGib: 16,   maxGib: 14,   kvGib: 2,    label: "16 GB GPU",            shortLabel: "16 GB",        tip: "RTX 4080 / 5080 (16 GB VRAM -> <=14.0 GiB weights, 2.0 GiB KV headroom)" },
-      { id: "1x24",  slug: "24gb",   kind: "gpu",     totalGib: 24,   maxGib: 21,   kvGib: 3,    label: "24 GB GPU",            shortLabel: "24 GB",        tip: "RTX 3090 / 4090 (24 GB VRAM -> <=21.0 GiB weights, 3.0 GiB KV headroom)" },
-      { id: "1x32",  slug: "32gb",   kind: "gpu",     totalGib: 32,   maxGib: 28,   kvGib: 4,    label: "32 GB GPU",            shortLabel: "32 GB",        tip: "RTX 5090 (32 GB VRAM -> <=28.0 GiB weights, 4.0 GiB KV headroom)" },
-      { id: "1x48",  slug: "48gb",   kind: "gpu",     totalGib: 48,   maxGib: 42,   kvGib: 6,    label: "48 GB GPU",            shortLabel: "48 GB",        tip: "RTX A6000 / 6000 Ada / 2x24 GB (48 GB VRAM -> <=42.0 GiB weights, 6.0 GiB KV headroom)" },
-      { id: "1x96",  slug: "96gb",   kind: "gpu",     totalGib: 96,   maxGib: 86,   kvGib: 10,   label: "96 GB PRO 6000",       shortLabel: "96 GB",        tip: "1x RTX PRO 6000 (96 GB VRAM -> <=86.0 GiB weights, 10.0 GiB KV headroom)" },
-      { id: "2x96",  slug: "192gb",  kind: "gpu",     totalGib: 192,  maxGib: 172,  kvGib: 20,   label: "192 GB 2x PRO 6000",   shortLabel: "192 GB",       tip: "2x RTX PRO 6000 (192 GB VRAM -> <=172.0 GiB weights, 20.0 GiB KV headroom)" },
-      { id: "1x64",  slug: "64gb",   kind: "unified", totalGib: 64,   maxGib: 56,   kvGib: 8,    label: "64 GB Unified",        shortLabel: "64 GB",        tip: "64 GB Unified Memory / Apple Silicon (<=56.0 GiB total weights, 8.0 GiB KV headroom)" },
-      { id: "1x128", slug: "128gb",  kind: "unified", totalGib: 128,  maxGib: 112,  kvGib: 16,   label: "128 GB (1x Spark)",    shortLabel: "128 GB (1x)",  tip: "1x DGX Spark / 128 GB unified (<=112.0 GiB total weights, 16.0 GiB KV headroom)" },
-      { id: "2x128", slug: "256gb",  kind: "unified", totalGib: 256,  maxGib: 228,  kvGib: 28,   label: "256 GB (2x Spark)",    shortLabel: "256 GB (2x)",  tip: "2x DGX Sparks (256 GB unified -> <=228.0 GiB total weights, 28.0 GiB KV headroom)" },
-      { id: "4x128", slug: "512gb",  kind: "unified", totalGib: 512,  maxGib: 460,  kvGib: 52,   label: "512 GB (4x Spark)",    shortLabel: "512 GB (4x)",  tip: "4x DGX Sparks (512 GB unified -> <=460.0 GiB total weights, 52.0 GiB KV headroom)" },
-      { id: "6x128", slug: "768gb",  kind: "unified", totalGib: 768,  maxGib: 690,  kvGib: 78,   label: "768 GB (6x Spark)",    shortLabel: "768 GB (6x)",  tip: "6x DGX Sparks (768 GB unified -> <=690.0 GiB total weights, 78.0 GiB KV headroom)" },
-      { id: "8x128", slug: "1024gb", kind: "unified", totalGib: 1024, maxGib: 920,  kvGib: 104,  label: "1024 GB (8x Spark)",   shortLabel: "1024 GB (8x)", tip: "8x DGX Sparks (1024 GB unified -> <=920.0 GiB total weights, 104.0 GiB KV headroom)" },
+      { id: "any",    slug: "any",      kind: null,      totalGib: null, reserveGib: null,  budgetGib: null,   maxGib: null,   kvGib: null,  ramClassGb: null, color: "#A39A8C", label: "Any Size",             shortLabel: "Any",          tip: "Show all hardware tiers" },
+      { id: "1x8",    slug: "8gb",      kind: "gpu",     totalGib: 8,    reserveGib: 1.91,  budgetGib: 6.09,   maxGib: 6.09,   kvGib: 1.91,  ramClassGb: 16,   color: "#94A3B8", label: "8 GB GPU",             shortLabel: "8 GB",         tip: "8 GB GPU (6.09 GiB real usable after 1.91 GiB driver/engine reserve; paired 16 GB RAM)" },
+      { id: "1x12",   slug: "12gb",     kind: "gpu",     totalGib: 12,   reserveGib: 1.99,  budgetGib: 10.01,  maxGib: 10.01,  kvGib: 1.99,  ramClassGb: 32,   color: "#F472B6", label: "12 GB GPU",            shortLabel: "12 GB",        tip: "12 GB GPU (10.01 GiB real usable after 1.99 GiB reserve; paired 32 GB RAM)" },
+      { id: "1x16",   slug: "16gb",     kind: "gpu",     totalGib: 16,   reserveGib: 2.07,  budgetGib: 13.93,  maxGib: 13.93,  kvGib: 2.07,  ramClassGb: 32,   color: "#FB923C", label: "16 GB GPU",            shortLabel: "16 GB",        tip: "RTX 4080 / 5080 (13.93 GiB real usable after 2.07 GiB reserve; paired 32 GB RAM)" },
+      { id: "1x24",   slug: "24gb",     kind: "gpu",     totalGib: 24,   reserveGib: 2.23,  budgetGib: 21.77,  maxGib: 21.77,  kvGib: 2.23,  ramClassGb: 64,   color: "#FACC15", label: "24 GB GPU",            shortLabel: "24 GB",        tip: "RTX 3090 / 4090 (21.77 GiB real usable after 2.23 GiB reserve; paired 64 GB RAM)" },
+      { id: "1x32",   slug: "32gb",     kind: "gpu",     totalGib: 32,   reserveGib: 2.39,  budgetGib: 29.61,  maxGib: 29.61,  kvGib: 2.39,  ramClassGb: 64,   color: "#4ADE80", label: "32 GB GPU",            shortLabel: "32 GB",        tip: "RTX 5090 (29.61 GiB real usable after 2.39 GiB reserve; paired 64 GB RAM)" },
+      { id: "1x48",   slug: "48gb",     kind: "gpu",     totalGib: 48,   reserveGib: 2.71,  budgetGib: 45.29,  maxGib: 45.29,  kvGib: 2.71,  ramClassGb: 128,  color: "#2DD4BF", label: "48 GB GPU",            shortLabel: "48 GB",        tip: "RTX A6000 / 6000 Ada / 2x24 GB (45.29 GiB real usable after 2.71 GiB reserve; paired 128 GB RAM)" },
+      { id: "1x64g",  slug: "64gb-gpu", kind: "gpu",     totalGib: 64,   reserveGib: 3.03,  budgetGib: 60.97,  maxGib: 60.97,  kvGib: 3.03,  ramClassGb: 128,  color: "#38BDF8", label: "64 GB GPU",            shortLabel: "64 GB GPU",    tip: "64 GB Discrete GPU / 2x32 GB (60.97 GiB real usable after 3.03 GiB reserve; paired 128 GB RAM)" },
+      { id: "1x96",   slug: "96gb",     kind: "gpu",     totalGib: 96,   reserveGib: 3.67,  budgetGib: 92.33,  maxGib: 92.33,  kvGib: 3.67,  ramClassGb: 256,  color: "#818CF8", label: "96 GB PRO 6000",       shortLabel: "96 GB",        tip: "1x RTX PRO 6000 (92.33 GiB real usable after 3.67 GiB reserve; paired 256 GB RAM)" },
+      { id: "2x96",   slug: "192gb",    kind: "gpu",     totalGib: 192,  reserveGib: 7.34,  budgetGib: 184.66, maxGib: 184.66, kvGib: 7.34,  ramClassGb: 512,  color: "#A78BFA", label: "192 GB 2x PRO 6000",   shortLabel: "192 GB",       tip: "2x RTX PRO 6000 (184.66 GiB real usable after 7.34 GiB reserve; paired 512 GB RAM)" },
+      { id: "1x64",   slug: "64gb",     kind: "unified", totalGib: 64,   reserveGib: 11.25, budgetGib: 50.64,  maxGib: 50.64,  kvGib: 11.25, ramClassGb: null, color: "#67E8F9", label: "64 GB Unified",        shortLabel: "64 GB",        tip: "64 GB Unified Memory / Apple Silicon (50.64 GiB shared pool usable for weights + KV)" },
+      { id: "1x128",  slug: "128gb",    kind: "unified", totalGib: 128,  reserveGib: 13.34, budgetGib: 110.45, maxGib: 110.45, kvGib: 13.34, ramClassGb: null, color: "#C084FC", label: "128 GB (1x Spark)",    shortLabel: "128 GB (1x)",  tip: "1x DGX Spark 128 GB unified (110.45 GiB usable of 123.79 GiB after 13.34 GiB OS + engine + margin)" },
+      { id: "2x128",  slug: "256gb",    kind: "unified", totalGib: 256,  reserveGib: 26.68, budgetGib: 220.90, maxGib: 220.90, kvGib: 26.68, ramClassGb: null, color: "#E879F9", label: "256 GB (2x Spark)",    shortLabel: "256 GB (2x)",  tip: "2x DGX Sparks (220.90 GiB shared pool usable for total weights + KV)" },
+      { id: "4x128",  slug: "512gb",    kind: "unified", totalGib: 512,  reserveGib: 53.36, budgetGib: 441.80, maxGib: 441.80, kvGib: 53.36, ramClassGb: null, color: "#F97316", label: "512 GB (4x Spark)",    shortLabel: "512 GB (4x)",  tip: "4x DGX Sparks (441.80 GiB shared pool usable for total weights + KV)" },
+      { id: "6x128",  slug: "768gb",    kind: "unified", totalGib: 768,  reserveGib: 80.04, budgetGib: 662.70, maxGib: 662.70, kvGib: 80.04, ramClassGb: null, color: "#14B8A6", label: "768 GB (6x Spark)",    shortLabel: "768 GB (6x)",  tip: "6x DGX Sparks (662.70 GiB shared pool usable for total weights + KV)" },
+      { id: "8x128",  slug: "1024gb",   kind: "unified", totalGib: 1024, reserveGib: 106.72,budgetGib: 883.60, maxGib: 883.60, kvGib: 106.72,ramClassGb: null, color: "#60A5FA", label: "1024 GB (8x Spark)",   shortLabel: "1024 GB (8x)", tip: "8x DGX Sparks (883.60 GiB shared pool usable for total weights + KV)" },
     ];
 
     const DOMAIN_ORDER = [
@@ -2458,6 +2604,21 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         t: "Sweet Spot vs All View",
         b: "Sweet Spot focuses the chart and table on practical quants that meaningfully shrink official base weights (<= 6.0 GPU bpw for BF16/FP8-base models, or <= 90% of official decoder size for native FP4/MXFP4 models) while keeping >= 80% teacher fidelity.",
         h: "Every benchmarked quant stays 1 click away under All and in the API, share cards, and SEO pages."
+      },
+      qm_score: {
+        t: "QuantMark Score (0-100, Zero-Slider Formula)",
+        b: "Composite hardware-tier score = 100 * QualityFit * ContextFit * HostFit among quants that pass the real usable VRAM budget, 128K context minimum, and host-RAM fit gate. QualityFit = clamp((Fidelity - 80) / 20); ContextFit = clamp(log2(MaxCtx / 8K) / log2(256K / 8K)) with hard floor >= 128K; HostFit checks offloaded tables against paired system RAM (1.0 on unified memory).",
+        h: "Toggle between Pure KL (highest fidelity fitting >= 128K context) and QuantMark Score (balances fidelity with 128K-256K context headroom and host-RAM fit)."
+      },
+      max_ctx: {
+        t: "Estimated Max Context (BF16 KV, 128K Min Bar)",
+        b: "Estimated single-session context length from remaining usable memory after driver/OS, engine working memory, and safety margin (discrete N GiB: reserve 2% + 1.75 GiB; DGX Spark 128 GB: 110.45 GiB shared pool), divided by the model family's BF16 KV bytes/token. Quants below 131,072 tokens (128K) are excluded from that hardware tier.",
+        h: "Published KV specs come from verified model recipes; config-derived values are marked est. and unmeasured families are labeled KV unknown."
+      },
+      hw_tiers: {
+        t: "Grouped Hardware-Capacity Lists",
+        b: "Ranks qualifying quants separately for each GPU / Spark size (8 GB, 12 GB, 16 GB, 24 GB, 32 GB, 48 GB, 64 GB, 96 GB, DGX Spark 128 GB, etc.) using real usable capacity and the 128K minimum context bar. Colors match the shaded bands on the Pareto chart above.",
+        h: "Switch to Flat List anytime to view all sizes together in one table."
       }
     };
     function fmtTipKey(fmtLabel) {
@@ -2498,11 +2659,203 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       browseMode: "model", hwBrowsePreset: "1x32", hwModelsSelected: new Set(),
       model: null, hwPreset: "any", customVram: null, customRam: null, unified: false, sizeMode: "vram",
       qualityMode: "macro", scopeMode: "sweet",
+      rankMode: "kl", layoutMode: "grouped", tierExpanded: new Set(), tierOpenOverrides: new Map(),
       search: "", format: "ALL", makers: null, approx: false, tier: "ALL", /* approx: plot top-K lower-bound runs; makers: null = all, else a Set of provider names */
       view: "split", xMetric: "vram", yMetric: "fidelity", sortKey: "kl", sortDir: "asc", showAll: false,
       activeSlug: null, drawerTab: "domains", compareSlug: null, comboItems: [], comboActive: -1,
       pinnedSlugs: new Set(),
     };
+    function modelKvSpec(familyKey) {
+      const meta = modelMetaByKey(familyKey);
+      if (meta && meta.kv_spec && typeof meta.kv_spec === "object") return meta.kv_spec;
+      return { bytes_per_token_bf16: null, fixed_swa_bytes: 0, native_max_ctx: null, source: "unknown", source_label: "KV geometry not published (unknown)" };
+    }
+    function kv128GibForFamily(familyKey) {
+      const kv = modelKvSpec(familyKey);
+      if (!isNum(kv.bytes_per_token_bf16) || Number(kv.bytes_per_token_bf16) <= 0) return null;
+      return (MIN_CTX_TOKENS * Number(kv.bytes_per_token_bf16) + Number(kv.fixed_swa_bytes || 0)) / GIB_BYTES;
+    }
+    function fmtCtxTokens(n) {
+      if (!isNum(n) || Number(n) <= 0) return "0";
+      const v = Number(n);
+      if (v >= 1000000) return `${(v / 1048576).toFixed(v >= 1048576 ? 1 : 2)}M`;
+      if (v >= 1024) return `${Math.round(v / 1024)}K`;
+      return String(Math.round(v));
+    }
+    function customRigBudget(totalGib, unified) {
+      const n = Number(totalGib);
+      if (!Number.isFinite(n) || n <= 0) return { reserveGib: 0, budgetGib: 0, ramClassGb: null };
+      if (unified) {
+        const usableTotal = 0.967 * n;
+        const reserveGib = Math.round(((13.34 / 128.0) * n) * 100) / 100;
+        const budgetGib = Math.max(0, Math.round((usableTotal - reserveGib) * 100) / 100);
+        return { reserveGib, budgetGib, ramClassGb: null };
+      }
+      const reserveGib = Math.round((0.02 * n + 1.75) * 100) / 100;
+      const budgetGib = Math.max(0, Math.round((n - reserveGib) * 100) / 100);
+      const ramClassGb = n <= 8 ? 16 : (n <= 16 ? 32 : (n <= 32 ? 64 : (n <= 64 ? 128 : (n <= 96 ? 256 : 512))));
+      return { reserveGib, budgetGib, ramClassGb };
+    }
+    function tierEvaluation(arm, tier, customRamGib = null) {
+      const m = memOf(arm);
+      const kv = modelKvSpec(arm.family_key);
+      const unified = tier.kind === "unified";
+      const foot = unified ? m.total : m.vram;
+      const budgetGib = isNum(tier.budgetGib) ? Number(tier.budgetGib) : (isNum(tier.cap) ? Number(tier.cap) : null);
+      if (foot === null || budgetGib === null) {
+        return { qualifies: false, reason: "Missing weight size", score: 0, maxCtx: null, freeGib: null, kv128Gib: null, qFit: 0, cFit: 0, hFit: 0, hostUsableGib: null, hostClassGb: null, kvSource: kv.source || "unknown", kvLabel: kv.source_label || "" };
+      }
+      const freeGib = budgetGib - foot;
+      let maxCtx = null;
+      let kv128Gib = null;
+      if (isNum(kv.bytes_per_token_bf16) && Number(kv.bytes_per_token_bf16) > 0) {
+        const bpt = Number(kv.bytes_per_token_bf16);
+        const swaFixed = Number(kv.fixed_swa_bytes || 0);
+        kv128Gib = (MIN_CTX_TOKENS * bpt + swaFixed) / GIB_BYTES;
+        const availBytes = Math.max(0, freeGib) * GIB_BYTES - swaFixed;
+        const rawCtx = availBytes > 0 ? Math.floor(availBytes / bpt) : 0;
+        const capCtx = isNum(kv.native_max_ctx) ? Number(kv.native_max_ctx) : 1048576;
+        maxCtx = Math.min(capCtx, rawCtx);
+      }
+      let hFit = 1.0;
+      let hostUsableGib = null;
+      let hostClassGb = null;
+      if (!unified && m.ram > 0) {
+        if (customRamGib !== null && isNum(customRamGib)) {
+          hostClassGb = Number(customRamGib);
+          hostUsableGib = Number(customRamGib);
+          hFit = m.ram <= hostUsableGib + 1e-9 ? 1.0 : 0.0;
+        } else if (isNum(tier.ramClassGb)) {
+          hostClassGb = Number(tier.ramClassGb);
+          hostUsableGib = 0.965 * hostClassGb - 8.0;
+          hFit = Math.max(0, Math.min(1, 1.0 - (m.ram - hostUsableGib) / 8.0));
+        }
+      }
+      const sl = primarySlice(arm);
+      const fid = sl ? qualityFidVal(sl) : null;
+      const qFit = fid !== null ? Math.max(0, Math.min(1, (fid - FID_FLOOR_PCT) / (100.0 - FID_FLOOR_PCT))) : 0;
+      let ctxOk = false;
+      let cFit = 0;
+      if (maxCtx !== null) {
+        ctxOk = maxCtx >= MIN_CTX_TOKENS;
+        if (ctxOk) {
+          const ctxFull = Math.min(isNum(kv.native_max_ctx) ? Number(kv.native_max_ctx) : CTX_FULL_ANCHOR, CTX_FULL_ANCHOR);
+          const denom = Math.max(1e-9, Math.log2(ctxFull / CTX_ZERO_ANCHOR));
+          cFit = Math.max(0, Math.min(1, Math.log2(maxCtx / CTX_ZERO_ANCHOR) / denom));
+        }
+      } else {
+        ctxOk = freeGib > 0;
+        cFit = ctxOk ? 1.0 : 0.0;
+      }
+      const fidOk = fid !== null && fid >= FID_FLOOR_PCT - 1e-9;
+      const hostOk = hFit > 1e-6;
+      const qualifies = freeGib > 0 && ctxOk && hostOk && (state.scopeMode === "all" ? (fid !== null) : fidOk);
+      const score = (ctxOk && hostOk && qFit > 0) ? (100.0 * qFit * cFit * hFit) : 0.0;
+      let reason = "";
+      if (freeGib <= 0) reason = `Weights exceed usable ${budgetGib.toFixed(1)} GiB budget by ${Math.abs(freeGib).toFixed(2)} GiB`;
+      else if (!ctxOk && maxCtx !== null) reason = `Est. ${fmtCtxTokens(maxCtx)} ctx (below 128K minimum)`;
+      else if (!hostOk) reason = `Needs ${m.ram.toFixed(1)} GiB host RAM (exceeds ${hostClassGb} GB system profile)`;
+      else if (!fidOk) reason = `Fidelity ${fid !== null ? fid.toFixed(1) : "?"}% is below 80% floor`;
+      return {
+        qualifies, reason, score, maxCtx, freeGib, kv128Gib, qFit, cFit, hFit,
+        hostUsableGib, hostClassGb, kvSource: kv.source || "unknown", kvLabel: kv.source_label || "",
+      };
+    }
+    function activeTiersForModel(familyKey, poolArms) {
+      const discrete = HW_PRESETS.filter(p => p.kind === "gpu");
+      const unified = HW_PRESETS.filter(p => p.kind === "unified");
+      const maxArmVram = poolArms.reduce((mx, a) => Math.max(mx, memOf(a).vram ?? 0), 0);
+      const maxArmTotal = poolArms.reduce((mx, a) => Math.max(mx, memOf(a).total ?? 0), 0);
+      const minArmTotal = poolArms.reduce((mn, a) => Math.min(mn, memOf(a).total ?? 9999), 9999);
+      const ladder = [];
+      /* Standard single-machine discrete tiers up to 96 GB, plus 192 GB if model needs >96 GB */
+      for (const p of discrete) {
+        if (p.totalGib === 192 && maxArmVram <= 85) continue;
+        ladder.push(p);
+      }
+      /* Always include DGX Spark 128 GB when model fits <= 110.45 GiB, plus multi-Spark when model exceeds 110 GiB */
+      const spark1 = unified.find(p => p.id === "1x128");
+      if (spark1 && minArmTotal <= spark1.budgetGib) ladder.push(spark1);
+      if (maxArmTotal > 105) {
+        for (const id of ["2x128", "4x128", "6x128", "8x128"]) {
+          const sp = unified.find(p => p.id === id);
+          if (!sp) continue;
+          if (minArmTotal <= sp.budgetGib || sp.totalGib <= maxArmTotal * 1.45) ladder.push(sp);
+        }
+      }
+      const evaluated = ladder.map(tier => {
+        const items = [];
+        for (const a of poolArms) {
+          const ev = tierEvaluation(a, tier, state.customRam);
+          if (ev.qualifies) items.push({ arm: a, ev });
+        }
+        items.sort((x, y) => {
+          const g = rankGroup(x.arm) - rankGroup(y.arm);
+          if (g !== 0) return g;
+          if (state.rankMode === "qmscore") {
+            const ds = y.ev.score - x.ev.score;
+            if (Math.abs(ds) > 1e-6) return ds;
+          }
+          const dkl = (metricVal(x.arm, "kl") ?? 999) - (metricVal(y.arm, "kl") ?? 999);
+          if (Math.abs(dkl) > 1e-9) return dkl;
+          return (memOf(x.arm).total ?? 999) - (memOf(y.arm).total ?? 999);
+        });
+        return { tier, items };
+      });
+      /* Smart pruning: drop empty tiers strictly below the one tier immediately preceding the first qualifying tier,
+         and drop empty multi-node tiers above the ceiling; keep every tier that adds qualifiers or is DGX Spark 128 GB. */
+      const firstQualIdx = evaluated.findIndex(e => e.items.length > 0);
+      const kept = [];
+      let prevDiscreteSig = "";
+      for (let i = 0; i < evaluated.length; i++) {
+        const entry = evaluated[i];
+        const { tier, items } = entry;
+        if (items.length === 0) {
+          /* Keep the one tier immediately before the first qualifying tier if it has arms under nominal size (e.g. 12 GB Qwen4) or is the 8 GB floor right below 12 GB (e.g. Muse-Glimmer) */
+          const isJustBelow = firstQualIdx > 0 && i === firstQualIdx - 1;
+          const hasUnderNominal = poolArms.some(a => {
+            const f = tier.kind === "unified" ? memOf(a).total : memOf(a).vram;
+            return f !== null && f <= tier.totalGib;
+          });
+          if (isJustBelow && (hasUnderNominal || tier.id === "1x8")) {
+            kept.push({ ...entry, redundantOf: null });
+          }
+          continue;
+        }
+        const sig = `${items.length}|${items.slice(0, 5).map(x => x.arm.slug).join(",")}`;
+        let redundantOf = null;
+        if (tier.kind === "gpu" && prevDiscreteSig && sig === prevDiscreteSig) {
+          const prevGpu = [...kept].reverse().find(k => k.tier.kind === "gpu" && k.items.length > 0);
+          if (prevGpu) redundantOf = prevGpu.tier.label;
+        }
+        if (tier.kind === "gpu") prevDiscreteSig = sig;
+        kept.push({ ...entry, redundantOf });
+      }
+      return kept;
+    }
+    function ctxCellHtml(ev, compact = false) {
+      if (!ev) return '<span class="cell-na">-</span>';
+      if (ev.maxCtx === null) {
+        return `<div class="ctx-main ctx-unk" title="${esc(ev.kvLabel || "KV geometry unknown")}">KV unknown</div>${ev.freeGib !== null ? `<div class="ctx-sub">${ev.freeGib.toFixed(1)} GiB free</div>` : ""}`;
+      }
+      const cls = ev.maxCtx >= CTX_FULL_ANCHOR ? "ctx-hi" : (ev.maxCtx >= MIN_CTX_TOKENS ? "ctx-ok" : "ctx-unk");
+      const estTag = ev.kvSource === "estimated" ? '<span class="ctx-est-tag" title="Derived from pinned HF config.json">est.</span>' : "";
+      const tip = `${fmtCtxTokens(ev.maxCtx)} max tokens (${ev.freeGib.toFixed(2)} GiB free for KV) · ${ev.kvLabel}`;
+      if (compact) return `<span class="ctx-main ${cls}" title="${esc(tip)}">${esc(fmtCtxTokens(ev.maxCtx))}${estTag}</span>`;
+      return `<div class="ctx-main ${cls}" title="${esc(tip)}">${esc(fmtCtxTokens(ev.maxCtx))} ctx${estTag}</div><div class="ctx-sub">${ev.freeGib.toFixed(1)} GiB KV free</div>`;
+    }
+    function hostRamCellHtml(a, tier) {
+      const m = memOf(a);
+      if (tier && tier.kind === "unified") {
+        return m.ram > 0
+          ? `<div class="host-need-ok">Shared ${m.total.toFixed(1)} GiB (${m.vram.toFixed(1)}+${m.ram.toFixed(1)})</div>`
+          : `<div class="host-need-none">Shared pool · 0 GiB offload</div>`;
+      }
+      if (m.ram > 0) {
+        return `<div class="host-need-ok">+${m.ram.toFixed(1)} GiB host RAM (${esc(offloadShort(m.note))})</div>`;
+      }
+      return `<div class="host-need-none">0 GiB host RAM</div>`;
+    }
     function isHardwareMode() { return state.browseMode === "hardware"; }
     function modelMetaByKey(key) {
       if (!RAW || !key) return null;
@@ -2609,7 +2962,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         const on = cur.has(cb.dataset.pinSlug);
         if (cb.checked !== on) cb.checked = on;
       });
-      document.querySelectorAll("#table-body tr[data-slug], #mobile-cards article[data-slug]").forEach(el => {
+      document.querySelectorAll("#table-body tr[data-slug], #mobile-cards article[data-slug], #hw-grouped-shell tr[data-slug], #hw-grouped-shell article[data-slug]").forEach(el => {
         el.classList.toggle("row-pinned", cur.has(el.dataset.slug));
       });
     }
@@ -3209,68 +3562,91 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       if (isHardwareMode()) {
         if (state.customVram !== null) {
           const totalGib = Number(state.customVram);
-          const cap = Math.round(totalGib * 0.88 * 10) / 10;
-          const kvGib = Math.round((totalGib - cap) * 10) / 10;
           const unified = Boolean(state.unified);
+          const calc = customRigBudget(totalGib, unified);
           const ram = unified ? null : state.customRam;
           const label = `${totalGib} GB ${unified ? "Unified" : "GPU"}`;
           const slug = `${totalGib}gb${unified ? "-unified" : ""}`;
-          return { cap, totalGib, kvGib, ram, unified, preset: null, label, slug };
+          return {
+            cap: calc.budgetGib, budgetGib: calc.budgetGib, totalGib, kvGib: calc.reserveGib,
+            reserveGib: calc.reserveGib, ramClassGb: calc.ramClassGb, ram, unified,
+            kind: unified ? "unified" : "gpu", preset: null, label, slug, color: "#FFC24A",
+          };
         }
         let p = presetById(state.hwBrowsePreset);
         if (!p || p.id === "any") p = presetById("1x32");
         const unified = p.kind === "unified";
         return {
-          cap: p.maxGib, totalGib: p.totalGib, kvGib: p.kvGib,
-          ram: unified ? null : state.customRam, unified, preset: p, label: p.label, slug: p.slug,
+          cap: p.budgetGib, budgetGib: p.budgetGib, totalGib: p.totalGib, kvGib: p.reserveGib,
+          reserveGib: p.reserveGib, ramClassGb: p.ramClassGb, ram: unified ? null : state.customRam,
+          unified, kind: p.kind, preset: p, label: p.label, slug: p.slug, color: p.color,
         };
       }
       const p = presetById(state.hwPreset);
       const custom = state.customVram !== null;
       const unified = custom ? state.unified : (p.kind === "unified" || (p.kind === null && state.unified));
-      const cap = custom ? state.customVram : p.maxGib;
-      const ram = unified ? null : state.customRam;
-      if (cap === null && ram === null) return null;
+      if (!custom && p.id === "any" && state.customRam === null) return null;
+      if (custom) {
+        const calc = customRigBudget(state.customVram, unified);
+        return {
+          cap: calc.budgetGib, budgetGib: calc.budgetGib, totalGib: state.customVram, kvGib: calc.reserveGib,
+          reserveGib: calc.reserveGib, ramClassGb: calc.ramClassGb, ram: unified ? null : state.customRam,
+          unified, kind: unified ? "unified" : "gpu", preset: null, label: `${state.customVram} GB ${unified ? "Unified" : "GPU"}`, slug: `${state.customVram}gb`, color: "#FFC24A",
+        };
+      }
+      if (p.id === "any") {
+        return {
+          cap: null, budgetGib: null, totalGib: null, kvGib: null, reserveGib: null, ramClassGb: null,
+          ram: unified ? null : state.customRam, unified, kind: unified ? "unified" : "gpu",
+          preset: null, label: `${state.customRam} GiB RAM`, slug: "any", color: "#A39A8C",
+        };
+      }
       return {
-        cap, totalGib: custom ? null : p.totalGib, kvGib: custom ? null : p.kvGib,
-        ram, unified, preset: custom ? null : p, label: custom ? `${cap} GiB` : p.label, slug: custom ? `${cap}gb` : p.slug,
+        cap: p.budgetGib, budgetGib: p.budgetGib, totalGib: p.totalGib, kvGib: p.reserveGib,
+        reserveGib: p.reserveGib, ramClassGb: p.ramClassGb, ram: unified ? null : state.customRam,
+        unified, kind: p.kind, preset: p, label: p.label, slug: p.slug, color: p.color,
       };
     }
     function rigLabel(rig) {
       if (!rig) return "";
-      if (rig.unified) return `<=${rig.cap} GiB unified weights`;
-      const v = rig.cap !== null ? `<=${rig.cap} GiB VRAM weights` : "any VRAM";
-      return rig.ram !== null ? `${v} + ${rig.ram} GiB System RAM` : v;
+      if (rig.unified) return `${rig.budgetGib.toFixed(1)} GiB usable shared pool (128K min ctx)`;
+      const v = rig.budgetGib !== null ? `${rig.budgetGib.toFixed(1)} GiB usable VRAM (128K min ctx)` : "any VRAM";
+      const rTxt = rig.ram !== null ? ` + <=${rig.ram} GiB RAM` : (rig.ramClassGb ? ` · ${rig.ramClassGb} GB RAM class` : "");
+      return v + rTxt;
     }
     function kvHeadroomGib(a, rig) {
-      if (!rig || !isNum(rig.totalGib)) return null;
+      if (!rig || !isNum(rig.budgetGib)) return null;
       const m = memOf(a);
       const used = rig.unified ? m.total : m.vram;
       if (used === null) return null;
-      return Math.max(0, Number(rig.totalGib) - used);
+      return Math.max(0, Number(rig.budgetGib) - used);
     }
-    // false = does not fit; "vram" = fits in GPU VRAM; "off" = VRAM part fits, needs System RAM offload; "uni" = fits unified pool
+    // false = does not fit; "vram" = fits in GPU VRAM (>=128K); "off" = VRAM fits + host RAM fits; "uni" = fits unified pool (>=128K)
     function rigFit(a, rig) {
       if (!rig) return null;
       const m = memOf(a);
-      if (rig.unified) return (rig.cap === null) ? null : ((m.total !== null && m.total <= rig.cap + 1e-9) ? "uni" : false);
-      if (rig.cap !== null && (m.vram === null || m.vram > rig.cap + 1e-9)) return false;
-      if (m.ram > 0) {
-        if (rig.ram !== null && m.ram > rig.ram + 1e-9) return false;
-        return "off";
+      if (rig.budgetGib === null) {
+        if (!rig.unified && rig.ram !== null && m.ram > rig.ram + 1e-9) return false;
+        return m.ram > 0 ? "off" : "vram";
       }
-      return rig.cap !== null ? "vram" : null;
+      const ev = tierEvaluation(a, rig, rig.ram);
+      if (!ev.qualifies) return false;
+      if (rig.unified) return "uni";
+      return m.ram > 0 ? "off" : "vram";
     }
     function fitPillHtml(a) {
       const rig = rigSpec();
       if (!rig) return "";
       const f = rigFit(a, rig);
+      if (!f) return "";
       const m = memOf(a);
+      const ev = rig.budgetGib !== null ? tierEvaluation(a, rig, rig.ram) : null;
+      const ctxPart = ev && ev.maxCtx !== null ? ` · ${fmtCtxTokens(ev.maxCtx)} ctx` : "";
       const kvLeft = kvHeadroomGib(a, rig);
       const kvTxt = kvLeft !== null ? ` · ${kvLeft.toFixed(1)} GiB KV left` : "";
-      if (f === "vram") return `<span class="fit-pill fit-vram" title="${esc(`Fits in GPU VRAM (${rigLabel(rig)})${kvLeft !== null ? `, leaving ${kvLeft.toFixed(1)} GiB for KV cache and activations` : ""}`)}">Fits VRAM${esc(kvTxt)}</span>`;
-      if (f === "off") return `<span class="fit-pill fit-off" title="${esc(`GPU VRAM part fits (${m.vram.toFixed(1)} GiB); needs ${m.ram.toFixed(1)} GiB System RAM (${m.note})${kvLeft !== null ? `, leaving ${kvLeft.toFixed(1)} GiB VRAM for KV cache` : ""}`)}">VRAM + ${m.ram.toFixed(1)} GiB RAM${esc(kvTxt)}</span>`;
-      if (f === "uni") return `<span class="fit-pill fit-uni" title="${esc(`Total footprint fits ${rigLabel(rig)}${kvLeft !== null ? `, leaving ${kvLeft.toFixed(1)} GiB unified memory for KV cache` : ""}`)}">Fits unified${esc(kvTxt)}</span>`;
+      if (f === "vram") return `<span class="fit-pill fit-vram" title="${esc(`Fits ${rig.label} (${rigLabel(rig)})${kvLeft !== null ? `, ${kvLeft.toFixed(1)} GiB KV free` : ""}`)}">Fits VRAM${esc(ctxPart || kvTxt)}</span>`;
+      if (f === "off") return `<span class="fit-pill fit-off" title="${esc(`GPU VRAM fits (${m.vram.toFixed(1)} GiB); needs ${m.ram.toFixed(1)} GiB host RAM (${m.note})${kvLeft !== null ? `, ${kvLeft.toFixed(1)} GiB KV free` : ""}`)}">VRAM + ${m.ram.toFixed(1)} GiB RAM${esc(ctxPart || kvTxt)}</span>`;
+      if (f === "uni") return `<span class="fit-pill fit-uni" title="${esc(`Total ${m.total.toFixed(1)} GiB fits ${rigLabel(rig)}${kvLeft !== null ? `, ${kvLeft.toFixed(1)} GiB KV free` : ""}`)}">Fits unified${esc(ctxPart || kvTxt)}</span>`;
       return "";
     }
     function familyArms(familyKey) {
@@ -3321,6 +3697,11 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         if (key === "kl") {
           const g = rankGroup(a) - rankGroup(b);
           if (g !== 0) return g;
+          if (state.rankMode === "qmscore" && rig && rig.budgetGib !== null) {
+            const sa = tierEvaluation(a, rig, rig.ram).score;
+            const sb = tierEvaluation(b, rig, rig.ram).score;
+            if (Math.abs(sb - sa) > 1e-6) return dir * (sb - sa);
+          }
         }
         const va = metricVal(a, key), vb = metricVal(b, key);
         if (va === null && vb === null) return compareRank(a, b);
@@ -3455,6 +3836,8 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       /* encodeURIComponent keeps parentheses, and chat apps cut a link at ")". */
       const enc = m => encodeURIComponent(m).replace(/[!'()*]/g, c => "%" + c.charCodeAt(0).toString(16).toUpperCase());
       return (state.scopeMode === "all" ? "&scope=all" : "")
+        + (state.rankMode === "qmscore" ? "&rank=qmscore" : "")
+        + (state.layoutMode === "flat" ? "&layout=flat" : "")
         + (state.approx ? "&approx=1" : "")
         + (state.makers && state.makers.size ? `&makers=${[...state.makers].map(enc).join(",")}` : "");
     }
@@ -3480,6 +3863,8 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       state.format = "ALL";
       state.makers = null;
       state.showAll = false;
+      state.tierExpanded.clear();
+      state.tierOpenOverrides.clear();
       paretoZoom = null;
       const sc = modelScopeCounts();
       if (sc.all > 0 && sc.sweet === 0) state.scopeMode = "all";
@@ -3492,6 +3877,8 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       state.format = "ALL";
       state.makers = null;
       state.showAll = false;
+      state.tierExpanded.clear();
+      state.tierOpenOverrides.clear();
       paretoZoom = null;
       if (next === "hardware") {
         if (!state.hwBrowsePreset || state.hwBrowsePreset === "any") state.hwBrowsePreset = "1x32";
@@ -3602,8 +3989,8 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       const fids = scopedFit.map(a => primarySlice(a)).filter(Boolean).map(s => Number(s.fidelity_pct)).filter(Number.isFinite);
       const bestFid = fids.length ? `${Math.max(...fids).toFixed(1)}%` : "-";
       const ruleTxt = rig.unified
-        ? `<= ${rig.cap} GiB weights (reserves ${rig.kvGib} GiB KV headroom)`
-        : `<= ${rig.cap} GiB VRAM (reserves ${rig.kvGib} GiB KV headroom${rig.ram !== null ? `, <= ${rig.ram} GiB RAM` : ""})`;
+        ? `${rig.budgetGib.toFixed(1)} GiB usable shared pool (reserves ${rig.reserveGib.toFixed(1)} GiB OS/engine · 128K min ctx)`
+        : `${rig.budgetGib.toFixed(1)} GiB usable VRAM (reserves ${rig.reserveGib.toFixed(1)} GiB driver/engine · 128K min ctx${rig.ram !== null ? ` · <= ${rig.ram} GiB RAM` : (rig.ramClassGb ? ` · ${rig.ramClassGb} GB RAM` : "")})`;
       const hwShareHref = xIntentUrl(
         `QuantMark on ${rig.label}: ${scopedFit.length} quants across ${byModelScoped.size} models fit (${ruleTxt}).`,
         shareBaseUrl() + browseHash()
@@ -4148,15 +4535,372 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       const tip = tipTxt ? ` title="${esc(tipTxt)}"` : "";
       return `<span class="bm-pill ${bmClass(st)}"${tip}>${esc(st)}</span>${sub}`;
     }
+    function useGroupedHardwareLayout() {
+      if (isHardwareMode()) return false;
+      if (state.layoutMode !== "grouped") return false;
+      if (state.hwPreset !== "any" || state.customVram !== null) return false;
+      return true;
+    }
+    function syncLayoutAndRankUi() {
+      setSegActive("#rank-mode-group [data-rankmode]", "rankmode", state.rankMode);
+      setSegActive("#layout-group [data-layout]", "layout", state.layoutMode);
+      const lg = document.getElementById("layout-group");
+      if (lg) lg.hidden = isHardwareMode() || state.hwPreset !== "any" || state.customVram !== null;
+    }
+    function jumpToTierSection(tierSlug) {
+      const el = document.getElementById(`hw-tier-sec-${tierSlug}`);
+      if (!el) return;
+      if (state.tierOpenOverrides.get(tierSlug) !== true) {
+        const hdr = el.querySelector(".hw-group-head.is-collapsed");
+        if (hdr) {
+          state.tierOpenOverrides.set(tierSlug, true);
+          renderTable();
+          const refreshed = document.getElementById(`hw-tier-sec-${tierSlug}`);
+          if (refreshed) refreshed.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+          return;
+        }
+      }
+      el.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+    }
+    function renderGroupedTable(rows, allModelCount) {
+      const groupedEl = document.getElementById("hw-grouped-shell");
+      const flatScroll = document.getElementById("flat-table-scroll");
+      const mCards = document.getElementById("mobile-cards");
+      const foot = document.getElementById("table-foot");
+      if (flatScroll) flatScroll.hidden = true;
+      if (mCards) mCards.hidden = true;
+      if (groupedEl) groupedEl.hidden = false;
+
+      const fk = state.model;
+      const kv = modelKvSpec(fk);
+      const kv128 = kv128GibForFamily(fk);
+      const tiers = activeTiersForModel(fk, rows);
+      const isQm = state.rankMode === "qmscore";
+      const scoreColLabel = isQm ? "QuantMark Score" : "Fidelity / KL";
+      const scoreColSub = isQm ? "Quality x Ctx x Host" : "128K+ qualifiers";
+
+      if (!tiers.length) {
+        groupedEl.innerHTML = `<div class="empty-state"><h3>No qualifying quants in current tiers</h3><div>All matching quants exceed standard hardware budgets with 128K context. Switch to Flat List or All scope to inspect every quant.</div></div>`;
+        foot.innerHTML = `<span>0 hardware tiers shown (${rows.length} matching quant${rows.length === 1 ? "" : "s"})</span>`;
+        syncRigUi();
+        return;
+      }
+
+      const jumpChips = tiers.map(({ tier, items }) => `
+        <button class="tier-jump-chip${items.length === 0 ? " is-empty" : ""}" type="button" data-jump-tier="${esc(tier.slug)}" style="--tc:${tier.color}" title="${esc(tier.tip)}">
+          <span class="tier-jump-dot"></span>
+          <span>${esc(tier.shortLabel)}</span>
+          <span class="tier-jump-cnt">(${items.length})</span>
+        </button>`).join("");
+      const kvNoteTxt = kv.source === "published"
+        ? `128K min ctx · ${kv.source_label}`
+        : (kv.source === "estimated"
+          ? `128K min ctx · ${kv.source_label}`
+          : `KV geometry unknown (budget gate only)`);
+      const jumpBarHtml = `
+        <div class="tier-jump-bar" aria-label="Hardware tier jump navigation">
+          <span class="tier-jump-label">Hardware Tiers</span>
+          ${jumpChips}
+          <span class="tier-gate-note" data-tip="max_ctx"><strong>${isQm ? "QuantMark Score" : "Pure KL"}</strong> · ${esc(kvNoteTxt)}</span>
+        </div>`;
+
+      const sectionsHtml = tiers.map(({ tier, items, redundantOf }) => {
+        const overrideOpen = state.tierOpenOverrides.get(tier.slug);
+        const isCollapsed = overrideOpen !== undefined ? !overrideOpen : Boolean(redundantOf);
+        const expandedAll = state.tierExpanded.has(tier.slug);
+        const visible = expandedAll ? items : items.slice(0, GROUPED_TIER_TOP_N);
+        const maxW128 = kv128 !== null ? Math.max(0, tier.budgetGib - kv128) : tier.budgetGib;
+        const ramInfo = tier.kind === "unified"
+          ? "Unified pool (weights + host table)"
+          : (state.customRam !== null ? `Custom ${state.customRam} GiB RAM` : `${tier.ramClassGb} GB system RAM`);
+        const capInfo = kv128 !== null
+          ? `Usable <strong>${tier.budgetGib.toFixed(1)} GiB</strong> · Max <strong>&le; ${maxW128.toFixed(1)} GiB</strong> weights @ 128K · ${esc(ramInfo)}`
+          : `Usable <strong>${tier.budgetGib.toFixed(1)} GiB</strong> · ${esc(ramInfo)}`;
+        const topItem = items[0] || null;
+        const topPickHtml = topItem
+          ? `<span class="hw-group-pick">#1 ${esc(paretoShortLabel(topItem.arm, 22))} · ${isQm ? `QM ${topItem.ev.score.toFixed(1)}` : fmtFid(primarySlice(topItem.arm)?.fidelity_pct)}${topItem.ev.maxCtx !== null ? ` · ${fmtCtxTokens(topItem.ev.maxCtx)}` : ""}</span>`
+          : "";
+
+        let rightBtns = "";
+        if (isCollapsed) {
+          rightBtns = `<button class="hw-group-btn" type="button" data-tier-toggle="${esc(tier.slug)}">Expand (${items.length})</button>`;
+        } else {
+          if (items.length > GROUPED_TIER_TOP_N) {
+            rightBtns += `<button class="hw-group-btn" type="button" data-tier-more="${esc(tier.slug)}">${expandedAll ? `Top ${GROUPED_TIER_TOP_N}` : `Show all ${items.length}`}</button>`;
+          }
+          if (redundantOf) {
+            rightBtns += `<button class="hw-group-btn" type="button" data-tier-toggle="${esc(tier.slug)}">Collapse</button>`;
+          }
+        }
+
+        const collapsedNote = isCollapsed && redundantOf
+          ? ` · Same top ${Math.min(5, items.length)} as ${esc(redundantOf)}`
+          : "";
+
+        let bodyHtml = "";
+        if (!isCollapsed) {
+          if (!items.length) {
+            const footOf = (a) => (tier.kind === "unified" ? memOf(a).total : memOf(a).vram);
+            const smallest80 = rows
+              .filter(a => {
+                const f = primarySlice(a)?.fidelity_pct;
+                return isNum(f) && Number(f) >= FID_FLOOR_PCT - 1e-9 && isNum(footOf(a));
+              })
+              .sort((a, b) => Number(footOf(a)) - Number(footOf(b)))[0];
+            const smallestFoot = smallest80 ? Number(footOf(smallest80)) : null;
+            const needTxt = smallest80 && isNum(smallestFoot) && kv128 !== null
+              ? ` Smallest &ge;80% quant (<strong>${esc(smallest80.display_label || smallest80.arm)}</strong>, ${smallestFoot.toFixed(2)} GiB) needs <strong>${(smallestFoot + kv128).toFixed(1)} GiB</strong> usable budget for 128K context.`
+              : "";
+            bodyHtml = `<div class="hw-group-empty"><strong>0 quants qualify for ${esc(tier.label)} at 128K minimum context.</strong> After ${tier.reserveGib.toFixed(2)} GiB driver/engine reserve (${tier.budgetGib.toFixed(2)} GiB usable)${kv128 !== null ? ` and ${kv128.toFixed(2)} GiB for 128K BF16 KV` : ""}, weights must stay &le; ${maxW128.toFixed(2)} GiB.${needTxt}</div>`;
+          } else {
+            const maxCvar = Math.max(0, ...visible.map(x => metricVal(x.arm, "cvar") ?? 0));
+            const deskRows = visible.map(({ arm: a, ev }, idx) => {
+              const s = primarySlice(a);
+              const { size, bpw, memTip } = sizeStrings(a);
+              const scCls = s ? fmtScoreClass(s.macro_all_kl) : "";
+              const topCls = idx === 0 ? "top-1" : (idx === 1 ? "top-2" : (idx === 2 ? "top-3" : ""));
+              const isPinned = state.pinnedSlugs.has(a.slug);
+              const pinLabel = `Pin ${a.display_label || a.arm} onto the Pareto chart`;
+              const cvar = metricVal(a, "cvar");
+              const cvarHtml = cvar === null
+                ? (isNulledLegacyCvar(s) ? '<span class="cell-na" title="Excluded legacy CVaR-5%">Excluded</span>' : '<span class="cell-na">-</span>')
+                : `<div class="cell-main">${fmtKl(cvar)}</div><div class="rel-bar" aria-hidden="true"><span style="width:${maxCvar > 0 ? Math.max(4, (cvar / maxCvar) * 100).toFixed(1) : 0}%"></span></div>`;
+              const hfHref = a.hf_direct_url || a.hf_repo_url || "";
+              const hfLink = hfHref
+                ? `<a class="repo-pill" href="${esc(hfHref)}" target="_blank" rel="noopener noreferrer" title="Open ${esc(a.hf_repo || "quant")} on Hugging Face">HF &#8599;</a>`
+                : "";
+              const fidTxt = s ? (state.qualityMode === "excl_rm" ? fmtFid(exclRmFid(s)) : fmtFid(s.fidelity_pct)) : "-";
+              const klTxt = s ? `${fmtNum(qualityKlVal(s), 5)} KL` : "-";
+              const qmTip = `QuantMark Score ${ev.score.toFixed(1)} = 100 * QualityFit(${ev.qFit.toFixed(3)}) * ContextFit(${ev.cFit.toFixed(3)}) * HostFit(${ev.hFit.toFixed(2)})`;
+              const scoreCellHtml = isQm
+                ? `<div class="qm-score-main" title="${esc(qmTip)}">${ev.score.toFixed(1)}</div><div class="score-sub ${scCls}">${esc(fidTxt)} · ${esc(klTxt)}</div>`
+                : `<div class="score-main ${scCls}">${esc(fidTxt)}</div><div class="score-sub">${esc(klTxt)}</div><span class="qm-pill" title="${esc(qmTip)}">QM ${ev.score.toFixed(1)}</span>`;
+              const vramMain = tier.kind === "unified" ? `${memOf(a).total.toFixed(1)} GiB total` : `${memOf(a).vram.toFixed(1)} GiB VRAM`;
+              return `
+                <tr class="${topCls}${isPinned ? " row-pinned" : ""}" data-slug="${esc(a.slug)}" tabindex="0">
+                  <td class="pin-col center">
+                    <label class="pin-check-wrap" title="${esc(pinLabel)}">
+                      <input class="pin-check" type="checkbox" data-pin-slug="${esc(a.slug)}"${isPinned ? " checked" : ""} aria-label="${esc(pinLabel)}">
+                    </label>
+                  </td>
+                  <td>
+                    <div class="q-cell">
+                      <span class="rank-num">${idx + 1}</span>
+                      <div class="q-text">
+                        <div class="q-name">${esc(a.display_label || a.arm)}${frontierBadgeHtml(a)}${scoringModeBadgeHtml(a)}</div>
+                        <div class="q-meta">
+                          <span>${esc(a.provider)}</span>
+                          <span class="${fmtBadgeClass(a.format_label)}" data-tip="${fmtTipKey(a.format_label)}">${esc(a.format_label)}</span>
+                          ${actQuantBadgeHtml(a)}${qatBadgeHtml(a)}${tierHtml(a)}${pinBadgeHtml(a)}
+                        </div>
+                      </div>
+                    </div>
+                  </td>
+                  <td class="right" title="${esc(memTip)}">
+                    <div class="size-main">${esc(vramMain)}</div>
+                    ${hostRamCellHtml(a, tier)}
+                    <div class="size-sub">${esc(bpw)}</div>
+                  </td>
+                  <td class="right">${ctxCellHtml(ev)}</td>
+                  <td class="right">${scoreCellHtml}</td>
+                  <td>${domainMiniVisual(s)}</td>
+                  <td class="right">${cvarHtml}</td>
+                  <td class="center">${bmCellHtml(s)}</td>
+                  <td class="center">
+                    <div class="row-actions">
+                      <button class="act-link" type="button" data-compare-slug="${esc(a.slug)}">Compare</button>
+                      ${hfLink}
+                    </div>
+                  </td>
+                </tr>`;
+            }).join("");
+
+            const mobCards = visible.map(({ arm: a, ev }, idx) => {
+              const s = primarySlice(a);
+              const scCls = s ? fmtScoreClass(s.macro_all_kl) : "";
+              const isPinned = state.pinnedSlugs.has(a.slug);
+              const pinLabel = `Pin ${a.display_label || a.arm} onto the Pareto chart`;
+              const mHfHref = a.hf_direct_url || a.hf_repo_url || "";
+              const mHfLink = mHfHref ? `<a class="repo-pill" href="${esc(mHfHref)}" target="_blank" rel="noopener noreferrer">HF &#8599;</a>` : "";
+              const fidTxt = s ? fmtFid(s.fidelity_pct) : "-";
+              const klTxt = s ? `${fmtNum(s.macro_all_kl, 5)} KL` : "-";
+              const st = s ? (s.benchmax_status || "N/A") : "N/A";
+              const m = memOf(a);
+              return `
+                <article class="m-card${isPinned ? " row-pinned" : ""}" data-slug="${esc(a.slug)}" tabindex="0" style="border-left:3px solid ${tier.color}">
+                  <div class="m-card-head">
+                    <div class="m-card-id">
+                      <label class="pin-check-wrap m-pin-wrap" title="${esc(pinLabel)}">
+                        <input class="pin-check" type="checkbox" data-pin-slug="${esc(a.slug)}"${isPinned ? " checked" : ""} aria-label="${esc(pinLabel)}">
+                      </label>
+                      <span class="m-rank">${idx + 1}</span>
+                      <div class="m-title-wrap">
+                        <div class="m-title">${esc(a.display_label || a.arm)}${frontierBadgeHtml(a)}</div>
+                        <div class="m-meta">
+                          <span>${esc(a.provider)}</span>
+                          <span class="${fmtBadgeClass(a.format_label)}">${esc(a.format_label)}</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="m-score-box">
+                      <div class="${isQm ? "qm-score-main" : `m-score-num ${scCls}`}">${isQm ? ev.score.toFixed(1) : esc(fidTxt)}</div>
+                      <div class="m-score-sub">${isQm ? `${esc(fidTxt)} · QM` : `${esc(klTxt)}`}</div>
+                    </div>
+                  </div>
+                  <div class="m-stats">
+                    <div class="m-stat"><div class="m-stat-label">${tier.kind === "unified" ? "Total Pool" : "GPU VRAM"}</div><div class="m-stat-val">${(tier.kind === "unified" ? m.total : m.vram).toFixed(1)} GiB</div></div>
+                    <div class="m-stat"><div class="m-stat-label">Host RAM</div><div class="m-stat-val">${tier.kind === "unified" ? "Shared" : (m.ram > 0 ? `+${m.ram.toFixed(1)} GiB` : "0 GiB")}</div></div>
+                    <div class="m-stat"><div class="m-stat-label">Est. Max Ctx</div><div class="m-stat-val">${ev.maxCtx !== null ? esc(fmtCtxTokens(ev.maxCtx)) : "Unknown"}</div></div>
+                    <div class="m-stat"><div class="m-stat-label">QM Score</div><div class="m-stat-val">${ev.score.toFixed(1)}</div></div>
+                    <div class="m-stat"><div class="m-stat-label">Fidelity</div><div class="m-stat-val ${scCls}">${esc(fidTxt)}</div></div>
+                    <div class="m-stat"><div class="m-stat-label">Benchmax</div><div class="m-stat-val ${bmClass(st)}">${esc(st)}</div></div>
+                  </div>
+                  <div class="m-card-foot">
+                    ${domainMiniVisual(s)}
+                    <div class="row-actions">
+                      <button class="act-link" type="button" data-compare-slug="${esc(a.slug)}">Compare</button>
+                      ${mHfLink}
+                    </div>
+                  </div>
+                </article>`;
+            }).join("");
+
+            bodyHtml = `
+              <div class="hw-group-table-wrap">
+                <table class="hw-group-table">
+                  <thead>
+                    <tr>
+                      <th class="pin-col-th center"><span class="th-static" data-tip="chart_pin">Pin</span></th>
+                      <th>Quant / Provider</th>
+                      <th class="right"><span class="th-static" data-tip="vram_bpw">VRAM &amp; Host RAM</span></th>
+                      <th class="right"><span class="th-static" data-tip="max_ctx">Est. Max Ctx<span class="th-sub">BF16 KV (&ge;128K)</span></span></th>
+                      <th class="right"><span class="th-static" data-tip="${isQm ? "qm_score" : "fidelity"}">${esc(scoreColLabel)}<span class="th-sub">${esc(scoreColSub)}</span></span></th>
+                      <th><span class="th-static" data-tip="domains_10">10 Domains</span></th>
+                      <th class="right"><span class="th-static" data-tip="cvar5">Tail CVaR-5%</span></th>
+                      <th class="center"><span class="th-static" data-tip="benchmax">Benchmax</span></th>
+                      <th class="center">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>${deskRows}</tbody>
+                </table>
+              </div>
+              <div class="hw-group-mcards">${mobCards}</div>`;
+          }
+        }
+
+        return `
+          <section class="hw-group-section" id="hw-tier-sec-${esc(tier.slug)}" data-hw-tier-section="${esc(tier.slug)}" style="--tc:${tier.color}">
+            <div class="hw-group-head${isCollapsed ? " is-collapsed" : ""}" ${isCollapsed ? `data-tier-toggle="${esc(tier.slug)}" role="button" tabindex="0"` : ""}>
+              <div class="hw-group-head-l">
+                <span class="hw-group-badge"><span class="tier-jump-dot"></span>${esc(tier.label)}</span>
+                <span class="hw-group-meta">${capInfo} · <strong>${items.length}</strong> qualify${collapsedNote}</span>
+              </div>
+              <div class="hw-group-head-r">
+                ${topPickHtml}
+                ${rightBtns}
+              </div>
+            </div>
+            ${bodyHtml}
+          </section>`;
+      }).join("");
+
+      groupedEl.innerHTML = jumpBarHtml + sectionsHtml;
+
+      const bindActivate = (el, slug) => {
+        el.addEventListener("click", (e) => {
+          if (e.target && e.target.closest && e.target.closest(".pin-col, .pin-check-wrap, .pin-check, a.repo-pill, [data-compare-slug]")) return;
+          openDrawer(slug, "domains");
+        });
+        el.addEventListener("keydown", (e) => {
+          if (e.target !== el) return;
+          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDrawer(slug, "domains"); }
+        });
+      };
+      const hl = (slug, on) => {
+        document.querySelectorAll(`#pareto-svg .p-dot[data-slug="${CSS.escape(slug)}"]`).forEach(d => d.classList.toggle("hl", on));
+      };
+      groupedEl.querySelectorAll("tr[data-slug]").forEach(tr => {
+        bindActivate(tr, tr.dataset.slug);
+        tr.addEventListener("mouseenter", () => hl(tr.dataset.slug, true));
+        tr.addEventListener("mouseleave", () => hl(tr.dataset.slug, false));
+      });
+      groupedEl.querySelectorAll("article[data-slug]").forEach(card => bindActivate(card, card.dataset.slug));
+      groupedEl.querySelectorAll("td.pin-col").forEach(td => {
+        td.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (e.target && e.target.closest && e.target.closest(".pin-check-wrap")) return;
+          const cb = td.querySelector("input.pin-check");
+          if (cb) togglePinSlug(cb.dataset.pinSlug, !cb.checked);
+        });
+      });
+      groupedEl.querySelectorAll(".pin-check-wrap").forEach(lbl => lbl.addEventListener("click", e => e.stopPropagation()));
+      groupedEl.querySelectorAll("input.pin-check[data-pin-slug]").forEach(cb => {
+        cb.addEventListener("click", e => e.stopPropagation());
+        cb.addEventListener("change", e => { e.stopPropagation(); togglePinSlug(cb.dataset.pinSlug, cb.checked); });
+      });
+      groupedEl.querySelectorAll("a.repo-pill").forEach(lnk => lnk.addEventListener("click", e => e.stopPropagation()));
+      groupedEl.querySelectorAll("[data-compare-slug]").forEach(btn => {
+        btn.addEventListener("click", e => { e.stopPropagation(); openDrawer(btn.dataset.compareSlug, "compare"); });
+      });
+      groupedEl.querySelectorAll("[data-jump-tier]").forEach(btn => {
+        btn.addEventListener("click", () => jumpToTierSection(btn.dataset.jumpTier));
+      });
+      groupedEl.querySelectorAll("[data-tier-more]").forEach(btn => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const sl = btn.dataset.tierMore;
+          if (state.tierExpanded.has(sl)) state.tierExpanded.delete(sl);
+          else state.tierExpanded.add(sl);
+          renderTable();
+        });
+      });
+      groupedEl.querySelectorAll("[data-tier-toggle]").forEach(btn => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const sl = btn.dataset.tierToggle;
+          const sec = document.getElementById(`hw-tier-sec-${sl}`);
+          const wasCollapsed = Boolean(sec && sec.querySelector(".hw-group-head.is-collapsed"));
+          state.tierOpenOverrides.set(sl, wasCollapsed);
+          renderTable();
+        });
+      });
+
+      syncPinUi();
+      syncRigUi();
+      const scCounts = modelScopeCounts();
+      const scopeFootNote = (state.scopeMode === "sweet" && scCounts.all > scCounts.sweet)
+        ? ` in Sweet Spot (${scCounts.all - scCounts.sweet} outside hidden)`
+        : "";
+      foot.innerHTML = `
+        <span>Grouped into ${tiers.length} hardware tier${tiers.length === 1 ? "" : "s"} (${rows.length} matching quant${rows.length === 1 ? "" : "s"}${esc(scopeFootNote)}) · Ranked by <strong>${isQm ? "QuantMark Score" : "Pure KL"}</strong> with real usable VRAM &amp; 128K minimum context.</span>
+        <div><button class="btn" type="button" id="switch-flat-btn">Switch to Flat List</button></div>`;
+      const sf = document.getElementById("switch-flat-btn");
+      if (sf) sf.addEventListener("click", () => setLayoutMode("flat"));
+    }
     function renderTable() {
+      syncLayoutAndRankUi();
       updateSortIndicators();
       renderMakers();
+      const groupedEl = document.getElementById("hw-grouped-shell");
+      const flatScroll = document.getElementById("flat-table-scroll");
       const body = document.getElementById("table-body");
       const mCards = document.getElementById("mobile-cards");
       const foot = document.getElementById("table-foot");
       const rows = filteredArms();
       const hwOn = isHardwareMode();
       const allModelCount = activePoolArms().length;
+      const rigNow = rigSpec();
+      const showCtxCol = Boolean(rigNow && rigNow.budgetGib !== null);
+      const ctxTh = document.getElementById("ctx-col-th");
+      if (ctxTh) ctxTh.hidden = !showCtxCol;
+
+      if (useGroupedHardwareLayout() && rows.length > 0) {
+        renderGroupedTable(rows, allModelCount);
+        return;
+      }
+      if (groupedEl) groupedEl.hidden = true;
+      if (flatScroll) flatScroll.hidden = false;
+      if (mCards) mCards.hidden = false;
 
       if (!rows.length) {
         const allMatches = state.scopeMode === "sweet" ? filteredArms(true).length : 0;
@@ -4173,7 +4917,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         const switchBtn = allMatches > 0
           ? `<div style="margin-top:10px"><button class="btn" type="button" data-empty-show-all="1">Show All (${allModelCount})</button></div>`
           : "";
-        body.innerHTML = `<tr><td colspan="11"><div class="empty-state"><h3>No matching quants</h3><div>${esc(msg)}</div>${switchBtn}</div></td></tr>`;
+        body.innerHTML = `<tr><td colspan="${showCtxCol ? 12 : 11}"><div class="empty-state"><h3>No matching quants</h3><div>${esc(msg)}</div>${switchBtn}</div></td></tr>`;
         mCards.innerHTML = `<div class="empty-state"><h3>No matching quants</h3><div>${esc(msg)}</div>${switchBtn}</div>`;
         foot.innerHTML = `<span>0 shown (${allModelCount} total ${hwOn ? "fitting this hardware" : "for this model"})</span>`;
         [body, mCards].forEach(root => {
@@ -4196,7 +4940,8 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       };
       const visible = state.showAll ? rows : rows.slice(0, DEFAULT_TOP_N);
       const tiers = visible.map(fidelityTier);
-      const groupByTier = state.sortKey === "kl" && state.qualityMode !== "nkl";
+      const isQmRig = state.rankMode === "qmscore" && showCtxCol;
+      const groupByTier = state.sortKey === "kl" && state.qualityMode !== "nkl" && !isQmRig;
       const runInfo = visible.map(() => ({ start: false, span: 1 }));
       if (groupByTier) {
         let i = 0;
@@ -4212,6 +4957,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         const s = primarySlice(a);
         const t = tiers[idx];
         const ri = runInfo[idx];
+        const ev = showCtxCol ? tierEvaluation(a, rigNow, rigNow.ram) : null;
         const { size, bpw, memSub, memTip } = sizeStrings(a);
         const scCls = s ? fmtScoreClass(s.macro_all_kl) : "";
         const topCls = idx === 0 ? "top-1" : (idx === 1 ? "top-2" : (idx === 2 ? "top-3" : ""));
@@ -4234,6 +4980,9 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
           }
           return `${fmtNum(s.macro_all_kl, 5)} KL`;
         })();
+        const scoreBlockHtml = (isQmRig && ev)
+          ? `<div class="qm-score-main" title="${esc(`QuantMark Score ${ev.score.toFixed(1)} = 100 * Q(${ev.qFit.toFixed(3)}) * C(${ev.cFit.toFixed(3)}) * H(${ev.hFit.toFixed(2)})`)}">${ev.score.toFixed(1)}</div><div class="score-sub ${scCls}">${esc(scoreMainTxt)} · ${esc(scoreSubTxt)}</div>`
+          : `<div class="score-main ${scCls}">${esc(scoreMainTxt)}</div><div class="score-sub">${esc(scoreSubTxt)}</div>${ev ? `<span class="qm-pill">QM ${ev.score.toFixed(1)}</span>` : ""}`;
         const cvarHtml = cvar === null
           ? (isNulledLegacyCvar(s)
             ? '<span class="cell-na" title="Excluded: legacy row-avg CVaR-5% awaiting global token-tail re-emit">Excluded</span>'
@@ -4280,14 +5029,14 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
             </td>
             <td class="right" title="${esc(memTip)}">
               <div class="size-main">${esc(size)}</div>
-              ${memSub ? `<div class="mem-sub">${esc(memSub)}</div>` : ""}
+              ${memSub ? `<div class="mem-sub">${esc(memSub)}</div>` : `<div class="host-need-none">0 GiB host RAM</div>`}
               <div class="size-sub">${esc(bpw)}</div>
               ${footprintScopeBadgeHtml(a)}
               ${fitPillHtml(a)}
             </td>
+            ${showCtxCol ? `<td class="right">${ctxCellHtml(ev)}</td>` : ""}
             <td class="right">
-              <div class="score-main ${scCls}">${esc(scoreMainTxt)}</div>
-              <div class="score-sub">${esc(scoreSubTxt)}</div>
+              ${scoreBlockHtml}
             </td>
             <td>${domainMiniVisual(s)}</td>
             <td class="right">${cvarHtml}</td>
@@ -4307,6 +5056,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         const s = primarySlice(a);
         const t = tiers[idx];
         const ri = runInfo[idx];
+        const ev = showCtxCol ? tierEvaluation(a, rigNow, rigNow.ram) : null;
         const { size, bpwShort, memSubShort, memTip } = sizeStrings(a);
         const scCls = s ? fmtScoreClass(s.macro_all_kl) : "";
         const topCls = idx === 0 ? "top-1" : (idx === 1 ? "top-2" : (idx === 2 ? "top-3" : ""));
@@ -4338,6 +5088,12 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
           }
           return `${fmtNum(s.macro_all_kl, 5)} KL`;
         })();
+        const mScoreBoxHtml = (isQmRig && ev)
+          ? `<div class="m-score-num qm-score-main">${ev.score.toFixed(1)}</div><div class="m-score-sub ${scCls}">${esc(mScoreMain)} · ${esc(mScoreSub)}</div>`
+          : `<div class="m-score-num ${scCls}">${esc(mScoreMain)}</div><div class="m-score-sub">${esc(mScoreSub)}</div>${ev ? `<div class="m-score-sub">QM ${ev.score.toFixed(1)}</div>` : ""}`;
+        const mCtxStatHtml = ev
+          ? `<div class="m-stat"><div class="m-stat-label">Est. Max Ctx</div><div class="m-stat-val">${ctxCellHtml(ev, true)}</div></div>`
+          : "";
         return `${mHead}
           <article class="m-card tier-card tier-${t.id} ${topCls}${isPinned ? " row-pinned" : ""}" data-slug="${esc(a.slug)}" tabindex="0" aria-label="Inspect ${esc(a.display_label || a.arm)}">
             <div class="m-card-head">
@@ -4358,12 +5114,12 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
                 </div>
               </div>
               <div class="m-score-box">
-                <div class="m-score-num ${scCls}">${esc(mScoreMain)}</div>
-                <div class="m-score-sub">${esc(mScoreSub)}</div>
+                ${mScoreBoxHtml}
               </div>
             </div>
             <div class="m-stats">
-              <div class="m-stat" title="${esc(memTip)}"><div class="m-stat-label">${state.sizeMode === "total" ? "Total" : "GPU VRAM"}</div><div class="m-stat-val">${esc(size)}</div>${memSubShort ? `<div class="m-stat-sub">${esc(memSubShort)}</div>` : ""}</div>
+              <div class="m-stat" title="${esc(memTip)}"><div class="m-stat-label">${state.sizeMode === "total" ? "Total" : "GPU VRAM"}</div><div class="m-stat-val">${esc(size)}</div>${memSubShort ? `<div class="m-stat-sub">${esc(memSubShort)}</div>` : `<div class="m-stat-sub">0 GiB RAM</div>`}</div>
+              ${mCtxStatHtml}
               <div class="m-stat"><div class="m-stat-label">${state.sizeMode === "total" ? "Total BPW" : "GPU BPW"}</div><div class="m-stat-val">${esc(bpwShort)}</div></div>
               <div class="m-stat"><div class="m-stat-label">Tail CVaR-5%</div><div class="m-stat-val">${s && isNum(s.cvar5_kl) ? fmtKl(s.cvar5_kl) : (isNulledLegacyCvar(s) ? "Excl." : "-")}</div></div>
               <div class="m-stat"><div class="m-stat-label">32K KL</div><div class="m-stat-val">${s && isNum(s.long_32k_kl) ? fmtKl(s.long_32k_kl) : "-"}</div></div>
@@ -4438,15 +5194,16 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       });
       syncPinUi();
 
-      const rigNow = rigSpec();
       const fitNote = rigNow ? ` · filtered to ${rigLabel(rigNow)}` : "";
       const thLbl = document.getElementById("size-th-label");
-      if (thLbl) thLbl.textContent = state.sizeMode === "total" ? "Total / Total BPW" : "GPU VRAM / GPU BPW";
+      if (thLbl) thLbl.textContent = state.sizeMode === "total" ? "Total / Host RAM" : "VRAM / Host RAM";
       const klLbl = document.getElementById("kl-th-label");
       if (klLbl) {
-        klLbl.textContent = state.qualityMode === "nkl"
-          ? "NKL / KL"
-          : (state.qualityMode === "excl_rm" ? "Excl. RealMark (9)" : "Fidelity / KL");
+        klLbl.textContent = isQmRig
+          ? "QuantMark Score"
+          : (state.qualityMode === "nkl"
+            ? "NKL / KL"
+            : (state.qualityMode === "excl_rm" ? "Excl. RealMark (9)" : "Fidelity / KL"));
       }
       syncRigUi();
       const moreBtn = rows.length > DEFAULT_TOP_N
@@ -4499,6 +5256,10 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       const hwOn = isHardwareMode();
       const rig = rigSpec();
       const kvLeft = hwOn ? kvHeadroomGib(a, rig) : null;
+      const tipTier = rig && rig.budgetGib !== null
+        ? rig
+        : HW_PRESETS.filter(p => p.kind === (state.sizeMode === "total" ? "unified" : "gpu")).find(p => tierEvaluation(a, p, state.customRam).qualifies) || null;
+      const tipEv = tipTier ? tierEvaluation(a, tipTier, state.customRam) : null;
       const t1 = a.top1_pct ? (a.top1_pct.full_release ?? a.top1_pct.full_standard ?? a.top1_pct.fast_core) : null;
       const gBpw = gpuBpwVal(a);
       const tBpw = totalBpwVal(a);
@@ -4515,6 +5276,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         row("GPU VRAM", fmtGib(memOf(a).vram, 2)),
         ...(memOf(a).ram > 0 ? [row("System RAM", `+${memOf(a).ram.toFixed(2)} GiB`), row("Total", fmtGib(memOf(a).total, 2))] : []),
         ...(kvLeft !== null && rig ? [row("KV Headroom", `${kvLeft.toFixed(1)} GiB left on ${rig.totalGib} GB`)] : []),
+        ...(tipEv && tipTier ? [row(`Est. Max Ctx (${tipTier.shortLabel})`, tipEv.maxCtx !== null ? `${fmtCtxTokens(tipEv.maxCtx)} tok` : "KV unknown"), row(`QM Score (${tipTier.shortLabel})`, `${tipEv.score.toFixed(1)} / 100`)] : []),
         row("Top-1 match", isNum(t1) ? `${Number(t1).toFixed(2)}%` : "-"),
       ];
       if (isNum(s.cvar5_kl)) rows.push(row("Tail CVaR-5%", fmtKl(s.cvar5_kl)));
@@ -4701,7 +5463,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       }
 
       const fs = narrow ? 11 : 12;
-      const padL = narrow ? 58 : 72, padR = narrow ? 12 : 28, padT = 22, padB = narrow ? 44 : 48;
+      const padL = narrow ? 58 : 72, padR = narrow ? 12 : 28, padT = 28, padB = narrow ? 44 : 48;
       const plotW = W - padL - padR, plotH = H - padT - padB;
       if (dock) {
         dock.hidden = false;
@@ -5088,8 +5850,60 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         : (state.qualityMode === "excl_rm"
           ? (state.yMetric === "kl" ? "Macro KL excl. RealMark (9d, lower is better)" : "Fidelity % excl. RealMark (9d, higher is better)")
           : (state.yMetric === "kl" ? "Macro KL (lower is better)" : "Fidelity % (higher is better)"));
+      // Matched Hardware-Capacity Shading Bands:
+      // Exact same tier colors & 128K-context max-weight cutoffs as the grouped lists below.
+      let hwBandsSvg = "";
+      let hwBandLabelsSvg = "";
+      const visibleBandTiers = [];
+      if (!isBpwAxis) {
+        const bandKind = state.xMetric === "total" ? "unified" : "gpu";
+        const kv128 = !hwOn ? kv128GibForFamily(state.model) : null;
+        const bandTiers = HW_PRESETS
+          .filter(p => p.kind === bandKind && isNum(p.budgetGib))
+          .map(p => ({
+            tier: p,
+            cutX: kv128 !== null ? Math.max(0, p.budgetGib - kv128) : p.budgetGib,
+          }))
+          .filter(b => b.cutX > 0.05)
+          .sort((a, b) => a.cutX - b.cutX);
+        let prevCut = 0;
+        const usedBandLblBoxes = [];
+        for (const b of bandTiers) {
+          const x0Val = Math.max(minX, prevCut);
+          const x1Val = Math.min(maxX, b.cutX);
+          prevCut = b.cutX;
+          if (x1Val <= x0Val + 1e-6) continue;
+          const bx0 = sx(x0Val);
+          const bx1 = sx(x1Val);
+          const bw = Math.max(0, bx1 - bx0);
+          if (bw < 2) continue;
+          visibleBandTiers.push(b);
+          hwBandsSvg += `<rect class="p-hw-band" data-hw-band="${esc(b.tier.slug)}" x="${bx0.toFixed(1)}" y="${padT}" width="${bw.toFixed(1)}" height="${plotH}" fill="${b.tier.color}" fill-opacity="0.085" pointer-events="none"/>`;
+          if (b.cutX >= minX && b.cutX <= maxX) {
+            const cxLine = sx(b.cutX);
+            hwBandsSvg += `<line class="p-hw-band-line" data-hw-band-line="${esc(b.tier.slug)}" x1="${cxLine.toFixed(1)}" y1="${padT}" x2="${cxLine.toFixed(1)}" y2="${H - padB}" stroke="${b.tier.color}" stroke-width="1.2" stroke-opacity="0.45" stroke-dasharray="3,3" pointer-events="none"/>`;
+          }
+          const lblTxt = narrow ? b.tier.shortLabel : (b.tier.kind === "unified" ? b.tier.shortLabel : `${b.tier.totalGib} GB`);
+          const lblW = lblTxt.length * (fs - 2) * 0.65 + 10;
+          if (bw >= Math.max(24, lblW * 0.72)) {
+            const lx = Math.max(padL + 2 + lblW / 2, Math.min(W - padR - 2 - lblW / 2, (bx0 + bx1) / 2));
+            const ly = padT - 8;
+            const box = { x0: lx - lblW / 2 - 2, y0: ly - fs + 1, x1: lx + lblW / 2 + 2, y1: ly + 4 };
+            const clashes = usedBandLblBoxes.some(u => !(box.x1 <= u.x0 || box.x0 >= u.x1 || box.y1 <= u.y0 || box.y0 >= u.y1));
+            if (!clashes) {
+              usedBandLblBoxes.push(box);
+              const tipBand = `${b.tier.label}: weights <= ${b.cutX.toFixed(1)} GiB${kv128 !== null ? " (fits 128K BF16 KV after real reserve)" : " (usable budget)"}. Click to jump to tier list.`;
+              hwBandLabelsSvg += `<g class="p-band-lbl-g" data-band-jump="${esc(b.tier.slug)}" role="button" tabindex="0" aria-label="${esc(tipBand)}"><title>${esc(tipBand)}</title>`
+                + `<rect x="${(lx - lblW / 2).toFixed(1)}" y="${(ly - fs + 2).toFixed(1)}" width="${lblW.toFixed(1)}" height="${(fs + 2).toFixed(1)}" rx="4" fill="rgba(16,14,12,0.88)" stroke="${b.tier.color}" stroke-opacity="0.65" stroke-width="0.9"/>`
+                + `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" fill="${b.tier.color}" font-size="${fs - 2}" font-weight="700" font-family="var(--font-mono)">${esc(lblTxt)}</text></g>`;
+            }
+          }
+        }
+      }
+
       svg.innerHTML = `
         <defs><clipPath id="pareto-plot-clip"><rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}"/></clipPath></defs>
+        <g class="layer-hw-bands" clip-path="url(#pareto-plot-clip)" pointer-events="none">${hwBandsSvg}</g>
         <g class="layer-grid" pointer-events="none">${grid}</g>
         <g class="layer-plot" clip-path="url(#pareto-plot-clip)">
           <g class="layer-refs" pointer-events="none">${refLinesSvg}</g>
@@ -5098,9 +5912,19 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
           <g class="layer-labels" pointer-events="none">${labelHtmlParts.join("")}</g>
           ${refEdgeSvg}
         </g>
+        <g class="layer-band-labels">${hwBandLabelsSvg}</g>
         <text x="${(padL + plotW / 2).toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="#A39A8C" font-size="${fs}" pointer-events="none">${xLbl}</text>
         <text x="${narrow ? 11 : 14}" y="${(padT + plotH / 2).toFixed(1)}" text-anchor="middle" fill="#A39A8C" font-size="${fs}" pointer-events="none" transform="rotate(-90 ${narrow ? 11 : 14} ${(padT + plotH / 2).toFixed(1)})">${yLbl}</text>`;
       svg.querySelectorAll(".p-dot").forEach(bindParetoDot);
+      svg.querySelectorAll("[data-band-jump]").forEach(el => {
+        const go = () => {
+          const sl = el.dataset.bandJump;
+          if (!isHardwareMode() && state.layoutMode !== "grouped") setLayoutMode("grouped");
+          jumpToTierSection(sl);
+        };
+        el.addEventListener("click", go);
+        el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
+      });
       svg.querySelectorAll('[data-ref-action="show-all"]').forEach(el => {
         el.addEventListener("click", () => setScopeMode("all"));
         el.addEventListener("keydown", (e) => {
@@ -5137,10 +5961,14 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
           : "";
         const makerLeg = !makersNamed() ? "" : [...state.makers].map(m => [m, rows.filter(a => a.provider === m).length]).filter(([, n]) => n)
           .map(([m, n]) => `<span class="leg-item" data-leg-maker="${esc(m)}"><span class="leg-dot" style="background:${providerColor(m)}"></span>${esc(m)} (${n})</span>`).join("");
+        const bandLeg = visibleBandTiers.length
+          ? visibleBandTiers.slice(0, 6).map(b => `<span class="leg-item" data-leg-band="${esc(b.tier.slug)}" title="${esc(b.tier.label)} (&le; ${b.cutX.toFixed(1)} GiB weights for 128K ctx)"><span class="leg-band" style="--tc:${b.tier.color}"></span>${esc(b.tier.shortLabel)} (&le;${b.cutX.toFixed(0)}G)</span>`).join("")
+          : "";
         leg.innerHTML = makerLeg
           + `<span class="leg-item"><span class="leg-line"></span>Frontier</span>`
           + topLeg
           + vertLeg
+          + bandLeg
           + (hasPins ? `<span class="leg-item"><span class="leg-pin-line"></span>Pinned (${pinnedRaw.length})</span>` : "");
       }
       syncPinUi();
@@ -6257,6 +7085,19 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       const el = document.getElementById(id);
       if (el) el.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
     }
+    function setRankMode(mode) {
+      state.rankMode = mode === "qmscore" ? "qmscore" : "kl";
+      setSegActive("#rank-mode-group [data-rankmode]", "rankmode", state.rankMode);
+      syncBrowseUrl();
+      renderTable();
+      renderPareto();
+    }
+    function setLayoutMode(mode) {
+      state.layoutMode = mode === "flat" ? "flat" : "grouped";
+      setSegActive("#layout-group [data-layout]", "layout", state.layoutMode);
+      syncBrowseUrl();
+      renderTable();
+    }
     function wireStaticControls() {
       const refresh = () => { renderTable(); renderPareto(); };
       const mHalfEl = document.getElementById("chooser-model");
@@ -6279,6 +7120,8 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
           state.tier = "ALL";
           state.hwPreset = "any";
           state.qualityMode = "macro";
+          state.rankMode = "kl";
+          state.layoutMode = "grouped";
           state.customVram = null;
           state.customRam = null;
           if (!isHardwareMode()) {
@@ -6321,6 +7164,12 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       });
       document.querySelectorAll("#scope-group [data-scope]").forEach(btn => {
         btn.addEventListener("click", () => setScopeMode(btn.dataset.scope));
+      });
+      document.querySelectorAll("#rank-mode-group [data-rankmode]").forEach(btn => {
+        btn.addEventListener("click", () => setRankMode(btn.dataset.rankmode));
+      });
+      document.querySelectorAll("#layout-group [data-layout]").forEach(btn => {
+        btn.addEventListener("click", () => setLayoutMode(btn.dataset.layout));
       });
       document.querySelectorAll("#view-group [data-view]").forEach(btn => {
         btn.addEventListener("click", () => setView(btn.dataset.view));
@@ -6578,6 +7427,10 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         const modeRaw = urlParam("mode");
         const ramRaw = urlParam("ram");
         const scopeRaw = urlParam("scope");
+        const rankRaw = urlParam("rank");
+        const layoutRaw = urlParam("layout");
+        if (rankRaw === "qmscore") state.rankMode = "qmscore";
+        if (layoutRaw === "flat") state.layoutMode = "flat";
         if (!found && (hwRaw || modeRaw === "hardware")) {
           state.browseMode = "hardware";
           const parsed = parseHardwareParam(hwRaw);

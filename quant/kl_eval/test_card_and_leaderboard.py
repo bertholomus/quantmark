@@ -2575,10 +2575,14 @@ def test_sweet_spot_default_view_and_official_reference_lines(tmp_path: Path) ->
                 page.route("**/analytics.adaptdigitalsolutions.com/**", lambda r: r.abort())
                 page.goto(f"http://127.0.0.1:{port}/index.html#model=qwen4", wait_until="networkidle", timeout=20000)
 
-                # Default Sweet Spot active: 2 of 4 shown, top BF16 ref line present, right-edge Official FP8 callout present
+                # Default Sweet Spot + Grouped-by-Tier active: 2 of 4 shown, top BF16 ref line present, right-edge Official FP8 callout present
                 assert page.locator("#scope-sweet-btn").inner_text().strip() == "Sweet Spot (2)"
                 assert page.locator("#scope-all-btn").inner_text().strip() == "All (4)"
                 assert page.locator("#scope-sweet-btn").get_attribute("aria-pressed") == "true"
+                assert page.locator("#hw-grouped-shell").is_visible()
+                assert page.locator("#pareto-svg .p-dot").count() == 2
+                # Switch to Flat List to verify exact flat row counts alongside scope toggles
+                page.locator('#layout-group [data-layout="flat"]').click()
                 assert page.locator("#table-body tr[data-slug]").count() == 2
                 assert page.locator('#pareto-svg line[data-ref="top"]').count() == 1
                 assert page.locator('#pareto-svg [data-ref-action="show-all"]').count() == 1
@@ -2605,6 +2609,10 @@ def test_sweet_spot_default_view_and_official_reference_lines(tmp_path: Path) ->
                 page2.route("**/analytics.adaptdigitalsolutions.com/**", lambda r: r.abort())
                 page2.goto(f"http://127.0.0.1:{port}/index.html#quant=qwen4-official-fp8", wait_until="networkidle", timeout=20000)
                 assert page2.locator("#scope-all-btn").get_attribute("aria-pressed") == "true"
+                assert page2.locator("#detail-drawer.open").count() == 1
+                assert page2.locator('#hw-grouped-shell tr[data-slug="qwen4-official-fp8"]').count() >= 1
+                page2.locator("#drawer-close").click()
+                page2.locator('#layout-group [data-layout="flat"]').click()
                 assert page2.locator('#table-body tr[data-slug="qwen4-official-fp8"]').count() == 1
                 page2.close()
                 page.close()
@@ -2697,8 +2705,10 @@ def test_by_hardware_split_chooser_multi_model_and_filters_drawer(tmp_path: Path
                 page.goto(f"http://127.0.0.1:{port}/index.html?hardware=32gb", wait_until="networkidle", timeout=20000)
 
                 assert page.locator("#chooser-hardware.is-active").count() == 1
-                assert "32 GB GPU" in page.locator("#hw-summary-strip").inner_text()
-                assert "reserves 4 GiB KV headroom" in page.locator("#hw-summary-strip").inner_text()
+                hw_summary_txt = page.locator("#hw-summary-strip").inner_text()
+                assert "32 GB GPU" in hw_summary_txt
+                assert "29.6 GiB usable VRAM" in hw_summary_txt
+                assert "128K min ctx" in hw_summary_txt
                 # Decluttered UI checks: no redundant prompt bar, hero kicker, feature pills, tier key, or repeated Verified pills
                 assert page.locator(".kicker").count() == 0
                 assert page.locator(".feat-chips").count() == 0
@@ -2710,7 +2720,8 @@ def test_by_hardware_split_chooser_multi_model_and_filters_drawer(tmp_path: Path
                 slugs = set(page.eval_on_selector_all("#table-body tr[data-slug]", "els => els.map(e => e.dataset.slug)"))
                 assert slugs == {"qwen4-k3", "qwen4-q4", "qwen38-k4", "mistral5-iq2"}, f"Unexpected 32GB slugs: {slugs}"
                 assert page.locator("#table-body .model-fam-badge").count() == 4
-                assert "KV left" in page.locator('#table-body tr[data-slug="qwen38-k4"] .fit-pill').inner_text()
+                assert "ctx" in page.locator('#table-body tr[data-slug="qwen38-k4"] .fit-pill').inner_text()
+                assert page.locator("#ctx-col-th").is_visible()
 
                 # Cross-model scatter chart plots all 4 dots + Hardware Cap vertical line + Top Teacher line
                 assert page.locator("#pareto-svg .p-dot").count() == 4
@@ -2785,9 +2796,203 @@ def test_by_hardware_split_chooser_multi_model_and_filters_drawer(tmp_path: Path
                 assert ov["sw"] <= ov["iw"], f"Mobile 375px overflow in By Hardware mode: {ov}"
                 assert mpage.locator("#mobile-cards article.m-card").count() == 4
                 assert mpage.locator("#mobile-cards .model-fam-badge").count() == 4
+                assert "EST. MAX CTX" in mpage.locator("#mobile-cards article.m-card").first.inner_text().upper()
                 mctx.close()
                 page.close()
                 assert console_errs == [], f"Console errors during By Hardware test: {console_errs}"
+            finally:
+                browser.close()
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_grouped_hw_tiers_quantmark_score_and_pareto_bands(tmp_path: Path) -> None:
+    """Verify default grouped hardware tiers, real usable VRAM + 128K min ctx gate, QuantMark Score toggle, matched Pareto shading, and mobile layout."""
+    import functools
+    import http.server
+    import socketserver
+    import threading
+
+    results_dir = tmp_path / "results"
+    site_dir = tmp_path / "grouped_site"
+
+    def _add_qwen4(slug: str, fmt: str, prov: str, kl: float, vram: float, bpw: float, ram: float = 10.8) -> None:
+        adir = _write_arm(
+            results_dir, slug, family="qwen4", fmt=fmt, macro_kl=kl, effective_bpw=bpw,
+            disk_size_gib=vram + ram, v1_fields=True, hf_repo=f"org/{slug}",
+        )
+        mp = adir / "run_meta.json"
+        rm = json.loads(mp.read_text(encoding="utf-8"))
+        rm.update({
+            "provider": prov,
+            "gpu_vram_gib": vram,
+            "ram_offload_gib": ram,
+            "total_footprint_gib": vram + ram,
+            "commit_sha": "d" * 40,
+        })
+        mp.write_text(json.dumps(rm), encoding="utf-8")
+
+    # 12 GB GPU usable = 10.01 GiB, Qwen4 128K KV = 2.89 GiB -> max weights 7.12 GiB (0 arms qualify -> honest empty disclosure)
+    # 16 GB GPU usable = 13.93 GiB -> max weights 11.04 GiB (only qwen4-k2-small at 10.6 GiB fits 16 GB!)
+    # 24 GB GPU usable = 21.77 GiB -> max weights 18.88 GiB (qwen4-k2-small, qwen4-k3-balanced 15.3 GiB, qwen4-k4-tight 18.6 GiB)
+    #   Notice on 24 GB: qwen4-k4-tight (18.6 GiB, higher fidelity) has only ~140K ctx whereas qwen4-k3-balanced (15.3 GiB) has ~286K ctx!
+    #   Pure KL ranks qwen4-k4-tight #1 on 24 GB, while QuantMark Score rewards 256K+ context on qwen4-k3-balanced!
+    # 32 GB GPU usable = 29.61 GiB -> max weights 26.72 GiB (+ qwen4-k5-large 23.0 GiB)
+    # 48 GB GPU usable = 45.29 GiB -> same top set in Sweet Spot -> redundant collapsed 1-line summary!
+    _add_qwen4("qwen4-k2-small", "exlr8", "EXLR8", kl=0.065, vram=10.6, bpw=2.55, ram=10.8)
+    _add_qwen4("qwen4-k3-balanced", "exlr8", "EXLR8", kl=0.032, vram=15.3, bpw=3.65, ram=10.8)
+    _add_qwen4("qwen4-k4-tight", "gguf", "Unsloth", kl=0.029, vram=18.6, bpw=4.35, ram=10.8)
+    _add_qwen4("qwen4-k5-large", "gguf", "Unsloth", kl=0.019, vram=23.0, bpw=5.20, ram=10.8)
+    _add_qwen4("qwen4-fp8-full", "fp8", "Qwen", kl=0.006, vram=36.9, bpw=8.42, ram=19.1)
+
+    # Also test 8 GB GPU tier (usable 6.09 GiB after 1.91 GiB reserve):
+    # - muse-glimmer-30b (kv128 = 0.49 GiB -> maxW8 = 5.60 GiB): 4.8 GiB arm qualifies for 8 GB GPU!
+    # - gemma4-26b (kv128 = 1.25 GiB -> maxW8 = 4.84 GiB, maxW12 = 8.76 GiB): 8.2 GiB arm qualifies for 12 GB -> 8 GB shows honest empty disclosure!
+    for fam, slug, kl, vram, bpw in [
+        ("muse-glimmer-30b", "muse-k2-8gb", 0.072, 4.8, 1.85),
+        ("muse-glimmer-30b", "muse-k3-12gb", 0.041, 8.2, 2.75),
+        ("gemma4-26b", "gemma4-k2-12gb", 0.055, 8.2, 2.40),
+        ("gemma4-26b", "gemma4-k4-16gb", 0.028, 11.4, 3.60),
+    ]:
+        adir = _write_arm(
+            results_dir, slug, family=fam, fmt="exlr8", macro_kl=kl, effective_bpw=bpw,
+            disk_size_gib=vram, v1_fields=True, hf_repo=f"org/{slug}",
+        )
+        mp = adir / "run_meta.json"
+        rm = json.loads(mp.read_text(encoding="utf-8"))
+        rm.update({
+            "provider": "EXLR8",
+            "gpu_vram_gib": vram,
+            "ram_offload_gib": 0.0,
+            "total_footprint_gib": vram,
+            "commit_sha": "e" * 40,
+        })
+        mp.write_text(json.dumps(rm), encoding="utf-8")
+
+    bl.build_leaderboard(
+        results_dir=results_dir,
+        out_dir=site_dir,
+        public=True,
+        skip_cards=True,
+        assets_src=tmp_path / "none",
+    )
+
+    lb_data = json.loads((site_dir / "data" / "leaderboard.json").read_text(encoding="utf-8"))
+    q4_meta = next(m for m in lb_data["models"] if m["key"] == "qwen4")
+    assert q4_meta["kv_spec"]["source"] == "published"
+    assert q4_meta["kv_spec"]["bytes_per_token_bf16"] == 23692.0
+
+    html_out = (site_dir / "index.html").read_text(encoding="utf-8")
+    assert "\u2014" not in html_out and "\u2013" not in html_out and "&mdash;" not in html_out
+    rc.assert_clean(html_out, public=True, where="grouped_site/index.html")
+
+    sync_api = pytest.importorskip("playwright.sync_api")
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(site_dir))
+
+    class _SilentServer(socketserver.TCPServer):
+        allow_reuse_address = True
+
+    srv = _SilentServer(("127.0.0.1", 0), handler)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    port = srv.server_address[1]
+    try:
+        with sync_api.sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True)
+            try:
+                page = browser.new_page(viewport={"width": 1440, "height": 900})
+                console_errs: list[str] = []
+                bad_status: list[str] = []
+                page.on("pageerror", lambda e: console_errs.append(f"pageerror: {e}"))
+                page.on("console", lambda m: console_errs.append(m.text) if m.type == "error" and "ERR_FAILED" not in m.text else None)
+                page.on("response", lambda r: bad_status.append(f"{r.status} {r.url}") if r.status >= 400 and "analytics.adaptdigitalsolutions.com" not in r.url else None)
+                page.route("**/analytics.adaptdigitalsolutions.com/**", lambda r: r.abort())
+
+                page.goto(f"http://127.0.0.1:{port}/index.html#model=qwen4", wait_until="networkidle", timeout=20000)
+
+                # 1. Default grouped hardware tiers render cleanly
+                assert page.locator("#hw-grouped-shell").is_visible()
+                assert page.locator("#flat-table-scroll").is_hidden()
+                assert page.locator('#layout-group [data-layout="grouped"]').get_attribute("aria-pressed") == "true"
+                assert page.locator('#rank-mode-group [data-rankmode="kl"]').get_attribute("aria-pressed") == "true"
+
+                # 12 GB GPU honest empty-tier disclosure
+                sec12 = page.locator("#hw-tier-sec-12gb")
+                assert sec12.count() == 1
+                assert "0 quants qualify for 12 GB GPU at 128K minimum context" in sec12.inner_text()
+
+                # 16 GB GPU has only qwen4-k2-small (10.6 GiB <= 11.04 GiB)
+                slugs16 = page.eval_on_selector_all("#hw-tier-sec-16gb tbody tr[data-slug]", "els => els.map(e => e.dataset.slug)")
+                assert slugs16 == ["qwen4-k2-small"], f"Unexpected 16GB slugs: {slugs16}"
+
+                # 24 GB GPU Pure KL ranks qwen4-k4-tight #1 (higher fidelity) ahead of qwen4-k3-balanced
+                slugs24_kl = page.eval_on_selector_all("#hw-tier-sec-24gb tbody tr[data-slug]", "els => els.map(e => e.dataset.slug)")
+                assert slugs24_kl[:2] == ["qwen4-k4-tight", "qwen4-k3-balanced"], f"Unexpected 24GB KL order: {slugs24_kl}"
+                row24_txt = page.locator("#hw-tier-sec-24gb tbody tr").first.inner_text()
+                assert "host RAM" in row24_txt and "ctx" in row24_txt
+
+                # 2. Clicking QuantMark Score toggles scores/rankings and updates URL
+                page.locator('#rank-mode-group [data-rankmode="qmscore"]').click()
+                assert page.locator('#rank-mode-group [data-rankmode="qmscore"]').get_attribute("aria-pressed") == "true"
+                assert "rank=qmscore" in page.url
+                slugs24_qm = page.eval_on_selector_all("#hw-tier-sec-24gb tbody tr[data-slug]", "els => els.map(e => e.dataset.slug)")
+                assert slugs24_qm[0] == "qwen4-k3-balanced", f"Expected QuantMark Score to lift 286K-ctx balanced arm to #1 on 24GB, got: {slugs24_qm}"
+                assert page.locator("#hw-tier-sec-24gb .qm-score-main").count() >= 2
+
+                # 3. Matched Pareto chart bands & jump labels
+                assert page.locator("#pareto-svg .p-hw-band").count() >= 3
+                assert page.locator("#pareto-svg [data-band-jump]").count() >= 3
+                assert page.locator("#pareto-legend .leg-band").count() >= 3
+
+                # 4. Redundant upper tier (48 GB in Sweet Spot) is collapsed by default and expands on click
+                sec48 = page.locator("#hw-tier-sec-48gb")
+                assert sec48.count() == 1
+                assert sec48.locator(".hw-group-head.is-collapsed").count() == 1
+                sec48.locator('button[data-tier-toggle="48gb"]').click()
+                assert sec48.locator("tbody tr[data-slug]").count() == 4
+
+                # 5. Flat List toggle restores flat table cleanly, By Tier restores grouped view
+                page.locator('#layout-group [data-layout="flat"]').click()
+                assert page.locator("#hw-grouped-shell").is_hidden()
+                assert page.locator("#flat-table-scroll").is_visible()
+                assert page.locator("#table-body tr[data-slug]").count() == 4
+                page.locator('#layout-group [data-layout="grouped"]').click()
+                assert page.locator("#hw-grouped-shell").is_visible()
+
+                # 6. Mobile 375x667 grouped mode: zero horizontal overflow and mobile cards render Ctx + Host RAM + QM score
+                mctx = browser.new_context(viewport={"width": 375, "height": 667}, is_mobile=True, has_touch=True)
+                mpage = mctx.new_page()
+                mpage.on("pageerror", lambda e: console_errs.append(f"mobile pageerror: {e}"))
+                mpage.on("console", lambda m: console_errs.append(m.text) if m.type == "error" and "ERR_FAILED" not in m.text else None)
+                mpage.route("**/analytics.adaptdigitalsolutions.com/**", lambda r: r.abort())
+                mpage.goto(f"http://127.0.0.1:{port}/index.html#model=qwen4&rank=qmscore", wait_until="networkidle", timeout=20000)
+                ov = mpage.evaluate("() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth })")
+                assert ov["sw"] <= ov["iw"], f"Mobile 375px overflow in grouped mode: {ov}"
+                mcard_txt = mpage.locator("#hw-tier-sec-24gb .hw-group-mcards article.m-card").first.inner_text().upper()
+                assert "MAX CTX" in mcard_txt and "HOST" in mcard_txt
+                mctx.close()
+
+                # 7. 8 GB GPU hardware tier (6.09 GiB usable): qualifying arm + matched Pareto band on muse-glimmer-30b,
+                #    and honest empty disclosure right below 12 GB on gemma4-26b.
+                assert page.locator('#hw-preset-bar [data-hw="1x8"]').count() == 1
+                page.goto(f"http://127.0.0.1:{port}/index.html?model=muse-glimmer-30b", wait_until="networkidle", timeout=20000)
+                sec8 = page.locator("#hw-tier-sec-8gb")
+                assert sec8.count() == 1
+                slugs8 = page.eval_on_selector_all("#hw-tier-sec-8gb tbody tr[data-slug]", "els => els.map(e => e.dataset.slug)")
+                assert slugs8 == ["muse-k2-8gb"], f"Unexpected 8GB slugs: {slugs8}"
+                assert page.locator('[data-jump-tier="8gb"]').count() == 1
+                assert page.locator('#pareto-svg .p-hw-band[data-hw-band="8gb"]').count() == 1
+
+                page.goto(f"http://127.0.0.1:{port}/index.html?model=gemma4-26b", wait_until="networkidle", timeout=20000)
+                sec8_empty = page.locator("#hw-tier-sec-8gb")
+                assert sec8_empty.count() == 1
+                assert "0 quants qualify for 8 GB GPU at 128K minimum context" in sec8_empty.inner_text()
+
+                page.close()
+
+                assert console_errs == [], f"Console errors during grouped tiers test: {console_errs}"
+                assert bad_status == [], f"HTTP >=400 during grouped tiers test: {bad_status}"
             finally:
                 browser.close()
     finally:

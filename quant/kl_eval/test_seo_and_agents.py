@@ -775,7 +775,7 @@ def test_playwright_index_and_model_page_zero_errors_zero_404s(tmp_path: Path) -
 
                 # 2. Follow link to /?model=glm53 and verify GLM-5.3-Flash is selected!
                 page.goto(f"http://127.0.0.1:{port}/?model=glm53", wait_until="networkidle", timeout=20000)
-                page.wait_for_selector("#table-body tr", timeout=10000)
+                page.wait_for_selector("#hw-grouped-shell tr[data-slug], #table-body tr", timeout=10000)
                 active_name = page.locator("#model-combo-name").inner_text()
                 assert "GLM-5.3-Flash" in active_name, f"Expected GLM-5.3-Flash selected via ?model=glm53, got {active_name!r}"
 

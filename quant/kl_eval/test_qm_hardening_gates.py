@@ -943,14 +943,15 @@ def test_ui_playwright_dual_pareto_dynamic_switching_quarantine_and_quality_togg
                 assert "qwen4-divergent-teacher" in q_txt
                 assert "0.008500" in q_txt
 
-                # 2. Initial GPU VRAM mode: hi-ram arm HAS Frontier badge; VRAM frontier count = 4 (3 qwen4 + wait: let's check!)
+                # 2. Switch to Flat List (this test exercises flat-table headers/rows) and verify GPU VRAM mode:
                 # On qwen4 VRAM: hi-ram (12 GiB, 0.080), q3 (15 GiB, ~0.060), q4 (18 GiB, ~0.043), fp8 (33 GiB, 0.008) -> all 4 on VRAM frontier!
                 # Total hero frontier = 4 (qwen4) + 1 (ds41) = 5.
+                page.locator('#layout-group [data-layout="flat"]').click()
                 hi_row = page.locator('#table-body tr[data-slug="qwen4-exlr8-k2-hi-ram"]')
                 assert hi_row.locator(".frontier-badge").count() == 1
                 assert page.locator('[data-ms-frontier]').inner_text().strip() == "4"
                 assert "5 quants" in page.locator("#kpi-grid .kpi").first.inner_text()
-                assert page.locator("#size-th-label").text_content().strip() == "GPU VRAM / GPU BPW"
+                assert page.locator("#size-th-label").text_content().strip() == "VRAM / Host RAM"
 
                 # Open drawer on hi-ram arm -> Reliability tab -> check On frontier + nulled legacy CVaR subtext
                 hi_row.click()
@@ -983,7 +984,7 @@ def test_ui_playwright_dual_pareto_dynamic_switching_quarantine_and_quality_togg
                 assert hi_row.locator(".frontier-badge").count() == 0
                 assert page.locator('[data-ms-frontier]').inner_text().strip() == "3"
                 assert "4 quants" in page.locator("#kpi-grid .kpi").first.inner_text()
-                assert page.locator("#size-th-label").text_content().strip() == "Total / Total BPW"
+                assert page.locator("#size-th-label").text_content().strip() == "Total / Host RAM"
 
                 # Re-open drawer on hi-ram arm -> Reliability tab MUST now say "Not on frontier" & Total scope
                 hi_row.click()
