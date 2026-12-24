@@ -602,3 +602,41 @@ def test_scores_from_retired_packs_fail_validation():
         errs = vs.validate_submission_dict({"model_family": family, "corpus_sha256": sha}, where="x")
         assert any(f"retired {family} full_standard teacher pack" in e for e in errs)
         assert not any("retired" in e for e in vs.validate_submission_dict({"model_family": family, "corpus_sha256": "0" * 64}, where="x"))
+
+
+def test_gguf_file_name_selects_that_file():
+    """`--file` names a real file: measure that file's own group, or stop. Never a similar one."""
+    from quant.kl_eval.inspect_quant import select_gguf
+
+    def pick(variant, *names):
+        return [e["path"] for e in select_gguf([{"path": n, "size": 1} for n in names], variant)]
+
+    q8 = ["Q8/M-Q8-00001-of-00002.gguf", "Q8/M-Q8-00002-of-00002.gguf"]
+    names = ["M-Q4_K.gguf", "M-Q4_K.v2.gguf", "M-Q4_K_M.gguf", "old/M-Q4_K.gguf", *q8]
+    for name in names[:4]:
+        assert pick(name, *names) == [name]
+    assert pick("m-q4_k_m.GGUF", *names) == ["M-Q4_K_M.gguf"]
+    assert pick(q8[0], *names) == pick(q8[1], *names) == pick("Q8/M-Q8", *names) == q8
+    assert pick("Q8/M-Q8.gguf", "Q8/M-Q8.gguf", *q8) == ["Q8/M-Q8.gguf"]
+    assert pick("Q4_K_M", *names) == ["M-Q4_K_M.gguf"]  # a variant without .gguf still matches loosely
+
+    # literal case wins; two files that differ only in case are ambiguous for a third spelling
+    assert pick("a.gguf", "A.gguf", "a.gguf") == ["a.gguf"]
+    for variant, present in (
+        ("M-Q4_K.gguf", ["M-Q4_K_M.gguf"]),
+        ("M-Q4_K.gguf", ["old/M-Q4_K.gguf"]),
+        ("Q8/M-Q8-00001-of-00003.gguf", q8),
+        ("aB.gguf", ["AB.gguf", "ab.gguf"]),
+    ):
+        with pytest.raises(ValueError, match="GGUF file"):
+            pick(variant, *present)
+
+    # names that share a normalized group stay apart
+    upper = [n.replace(".gguf", ".GGUF") for n in q8]
+    for name in ("a.gguf", "a.GGUF"):
+        assert pick(name, "a.gguf", "a.GGUF") == [name]
+    assert pick(q8[0], *q8, *upper) == q8
+    assert pick(upper[1], *q8, *upper) == upper
+    for present in ([q8[0]], [q8[0], "Q8/M-Q8.gguf-00002-of-00002.gguf"], [q8[0], upper[1]]):
+        with pytest.raises(ValueError, match="Incomplete"):
+            pick(q8[0], *present)

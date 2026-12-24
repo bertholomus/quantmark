@@ -1223,7 +1223,22 @@ def one_variant(options, variant):
 
 def select_gguf(entries, variant=None):
     groups = group_gguf_variants(entries)
-    selected = groups[one_variant(groups, variant)]
+    if variant and variant.lower().endswith(".gguf"):
+        # A file name must exist. It selects only its own file, or its own shards: same name, other part number.
+        members = [e for group in groups.values() for e in group]
+        hits = ([e for e in members if e["path"] == variant]
+                or [e for e in members if e["path"].lower() == variant.lower()])
+        if len(hits) != 1:
+            raise ValueError(f"Expected one GGUF file {variant!r}, found: {[e['path'] for e in hits]}")
+        path = hits[0]["path"]
+        shard = _SHARD_SUFFIX_RE.search(path)
+        if shard:
+            name = re.compile(re.escape(path[:shard.start(1)]) + r"\d{5}" + re.escape(path[shard.end(1):]))
+            selected = sorted((e for e in members if name.fullmatch(e["path"])), key=lambda e: e["path"])
+        else:
+            selected = hits
+    else:
+        selected = groups[one_variant(groups, variant)]
     parts = [_SHARD_SUFFIX_RE.search(e["path"]) for e in selected]
     if any(parts):
         if any(m is None or int(m[1]) != i or int(m[2]) != len(parts)
