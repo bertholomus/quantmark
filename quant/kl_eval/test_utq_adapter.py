@@ -1,0 +1,651 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Self-contained tests for UTQAdapter (utq.v1 decoders, routing, autopsy, and fail-closed guards)."""
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import zlib
+from pathlib import Path
+
+import numpy as np
+import pytest
+import torch
+from safetensors.numpy import save_file as save_np
+from safetensors.torch import save_file
+
+from quant.kl_eval.loaders import (
+    EXL3Adapter,
+    HFQuantAdapter,
+    MLXAdapter,
+    UTQAdapter,
+    build_utq_signed_i8_lut,
+    dequant_utq_int8_gs64,
+    dequant_utq_nf4_gs64,
+    dequant_utq_trellis,
+    dequant_utq_trellis_flat,
+    is_utq_checkpoint,
+    resolve_adapter,
+)
+from quant.kl_eval.loaders.utq_adapter import UTQ_CB_SPECS
+
+# Compact zlib+base64 golden utq.v1 conformance shards (Apache-2.0, swbiggart/utq).
+_GOLDEN_VECTORS_ZB64: dict[str, str] = {
+    "pair_cb0_r02": (
+        "eNrt0GtQVGUYB/AIsVCsCDQFTTioJLuz7nJZNmJfLgmsxqVilJTL6bB7gIVddjnnLLLuIAvISNxjgmCVawhO3CQwU1R0QCp1QIUa"
+        "nGwgLIccrpPcEqRdZjSN+ti35/ftfZ/n+b/PvHMeLyzTYDguJxlCQjAEjmNuGowWx5ByAk8kKVqqiMfcMBWTwEnkYWwsSkHJCWbl"
+        "zTO9hku5NB6nSEJCUv8sqGS4WBFPGyK4SXxvgcvbPs679YVIKYMrKP2AviCjI3FKGh+tvxYrJGSkQhGHywklHksv52jCMCWliA3D"
+        "3LjJhknlITzJ8d8bHJOfzZBKDK8+HdEfHPUHikxQSSlSgkeRBKOiSPpJTGjY003CMLY+kxDH6dt4hlVVTo44LY2Op5crFMGQOE/J"
+        "DcPCsWT28uMchiJlMilt+E4Jo1aS+sB9Tob36BjCcArlsXl8tiCcjS3/uyIqiiYZfXsol+3Ccwx/EkOLCRn5XIrvcylOjisT9PNs"
+        "vjP37wzDov+9iPPKBP00m+/CD09OtgEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8H9TdzRVHx2W3rYwe+i2"
+        "Hzty8uL0A4+59vaNs4GWtQ9wM7XXK7ZNDYV2NdbjavNLN2ynTdaJtlfquqxTcmstb1+oTzTl/2bT76dJszNftbSja/hwwLqbj0SB"
+        "t1xfKhNtPv91xOSt/fzVC1W8JlaRVWPeqdhdRRuGSicTw7Lyyx6erR4rkZcWtE5u87K2cdLt2TCz6fPLP4vUV0ranLVvNI8QWUbe"
+        "qwjjofv+Vyuz3/Gsqo34Zt51e9flzzzrFjoqpnYsUIUu9jt7qweZHtTybp2LrNvuowT5qRTdyPiXEvuM6e8OenbunrL4tufEgonR"
+        "exPlIZwFFnFm/RcfFrDWZDZ/EkF713Nczk1pvLomrHKDBeqc4l8w1iLrwkHBomCL69bT9g70LnVqZn/WqB/fP7T61yuP6fKXfdZq"
+        "sSFjB+sOcqH9dUGCaM+cn9by5LYGcYBJa1Sw81Junx83c9Bu1i+5dOTPUgulOcHrdq/zZeIOpFf0bOVE/1BTMM3leil6M6oKhgUO"
+        "RneGgxok46/N0ffX3OWrTb23VGicBooma0IqKKtrbe69VWW+uhyrnFKN5Q2qfGn2Y3I4YEJ7mjk2+Dtn4KvG7kvSls1mbdf7j6cb"
+        "P+pbHYyHNuZNzrxlI8mLznDX6jrP3uOhi2/erTruk90XVBxvcWDfdKdy+ubRnV0Tn149k1b8h8KHxULzP84J2S1JaExbifLvqdDj"
+        "mb3I44MB4aHaAvR+oDGa588LR8aikVuLDeqQrUVGh1PRNXIvYpfUI/FoM0q//iJSFxWi83nnhEGiE6isPh2FuCsRsstGzhItsj9S"
+        "h5Q6O5RarUNT/kK0eOd7YYxpGnpVlI82qdxsa35KqW2lmPWJG4+N/gVBoqyO"
+    ),
+    "pair_cb0_r04": (
+        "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"
+    ),
+    "pair_cb2_r08": (
+        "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"
+    ),
+}
+_GOLDEN_F32_SHA256: dict[str, str] = {
+    "pair_cb0_r02": "a1937c4cb925368505e0b94f27bfb098eb51a4d38e9b1ba5e5f5cbc0dfbcf03b",
+    "pair_cb0_r04": "3580dcab14c54151741d204bec7d5b85deeb4bcde174e1d6bb53997c4ae4bba0",
+    "pair_cb2_r08": "fce673018fdadaac7d5be82be95b1537106cff4ffcf3183e38ecb08689fd38f5",
+}
+
+
+def _meta(**overrides) -> dict[str, str]:
+    m = {
+        "schema_version": "utq.v1", "format": "utq.v1", "min_reader_version": "1",
+        "mul_const": "0x6B859E4D", "bit_order": "lsb_ring", "tile_shape": "32x8",
+        "hadamard_block": "128", "rot_out": "false", "tail_bite": "true",
+        "signs_dtype": "packed_1bit_u32", "scale_factor": "128.0",
+    }
+    m.update(overrides)
+    return m
+
+
+def _cfg(**overrides) -> dict:
+    c = {
+        "schema_version": "utq.v1", "format": "utq.v1", "min_reader_version": 1,
+        "required_features": ["lsb_ring", "packed_1bit_u32_signs"],
+        "mul_const": "0x6B859E4D", "bit_order": "lsb_ring", "tile_shape": "32x8",
+        "hadamard_block": 128, "rot_out": False, "tail_bite": True,
+        "signs_dtype": "packed_1bit_u32", "scale_factor": 128.0,
+        "tensors": {"proj": {"shard": "model.safetensors"}},
+    }
+    c.update(overrides)
+    return c
+
+
+def _dense_trellis(rng: np.random.Generator, n_rt: int, n_cb: int, rx2: int, pfx: str) -> dict[str, np.ndarray]:
+    return {
+        f"{pfx}.trellis": rng.integers(0, 2**32, size=(n_rt, n_cb, 4 * rx2), dtype=np.uint32),
+        f"{pfx}.scales": rng.random((n_rt * 32,), dtype=np.float32) * 0.05 + 0.01,
+        f"{pfx}.signs": rng.integers(0, 2**32, size=(n_cb * 8 // 32,), dtype=np.uint32),
+    }
+
+
+def _ragged_tensors(rng: np.random.Generator, pfx: str, eb_dt=np.uint8, ec_dt=np.uint8) -> dict[str, np.ndarray]:
+    e0 = rng.integers(0, 2**32, size=(1 * 16 * 8,), dtype=np.uint32)
+    e1 = rng.integers(0, 2**32, size=(1 * 16 * 32,), dtype=np.uint32)
+    return {
+        f"{pfx}.trellis_flat": np.concatenate([e0, e1]),
+        f"{pfx}.scales": rng.random((2, 32), dtype=np.float32) * 0.05 + 0.01,
+        f"{pfx}.signs": rng.integers(0, 2**32, size=(4,), dtype=np.uint32),
+        f"{pfx}.expert_bpw_x2": np.array([2, 8], dtype=eb_dt),
+        f"{pfx}.expert_codebook_id": np.array([0, 2], dtype=ec_dt),
+    }
+
+
+def test_lut_sha256_pins():
+    for cb_id, (_, _, _, expected_sha) in UTQ_CB_SPECS.items():
+        assert hashlib.sha256(build_utq_signed_i8_lut(cb_id)).hexdigest() == expected_sha
+
+
+@pytest.mark.parametrize("name", sorted(_GOLDEN_VECTORS_ZB64))
+def test_golden_conformance_vectors(tmp_path: Path, name: str):
+    (tmp_path / f"{name}.safetensors").write_bytes(zlib.decompress(base64.b64decode(_GOLDEN_VECTORS_ZB64[name])))
+    assert is_utq_checkpoint(tmp_path)
+    adapter = resolve_adapter(tmp_path)
+    assert isinstance(adapter, UTQAdapter) and adapter.format_name == "utq"
+    assert adapter.list_tensors() == ["proj.weight"]
+    got = adapter.load_tensor("proj.weight", dtype=torch.float32).numpy()
+    assert got.shape == (32, 128)
+    assert hashlib.sha256(np.ascontiguousarray(got, dtype="<f4").tobytes()).hexdigest() == _GOLDEN_F32_SHA256[name]
+
+
+def test_mixed_checkpoint_all_tensor_kinds(tmp_path: Path):
+    rng = np.random.default_rng(7)
+    dense_pfx, up_pfx = "model.layers.0.mlp.gate_proj", "model.layers.0.mlp.up_proj"
+    moe_pfx, rag_pfx = "model.layers.0.mlp.experts.down_proj", "model.layers.1.mlp.experts.gate_proj"
+    utq = _dense_trellis(rng, 1, 16, 5, dense_pfx)
+    utq[f"{up_pfx}.trellis"] = rng.integers(0, 2**32, size=(1, 16, 20), dtype=np.uint32)
+    utq[f"{up_pfx}.scales"] = rng.random((32,), dtype=np.float32) * 0.05 + 0.01
+    utq[f"{moe_pfx}.trellis"] = rng.integers(0, 2**32, size=(2, 1, 16, 12), dtype=np.uint32)
+    utq[f"{moe_pfx}.scales"] = rng.random((2, 32), dtype=np.float32) * 0.05 + 0.01
+    utq[f"{moe_pfx}.signs"] = rng.integers(0, 2**32, size=(4,), dtype=np.uint32)
+    rag = _ragged_tensors(rng, rag_pfx)
+    utq.update(rag)
+    save_np(utq, str(tmp_path / "model-utq-L000.safetensors"), metadata=_meta(
+        codebook_map_json=json.dumps({dense_pfx: 0, up_pfx: 0, moe_pfx: 0}),
+        bpw_x2_map_json=json.dumps({dense_pfx: 5, up_pfx: 5, moe_pfx: 3}),
+        signs_alias_json=json.dumps({up_pfx: f"{dense_pfx}.signs"}),
+        orig_shapes_json=json.dumps({dense_pfx: [29, 115]}),
+        required_features_json=json.dumps(["lsb_ring", "packed_1bit_u32_signs", "per_expert_bpw"]),
+    ))
+
+    w_i8 = torch.from_numpy(rng.integers(-127, 128, size=(4, 128), dtype=np.int8))
+    s_i8 = torch.from_numpy((rng.random((4, 2), dtype=np.float32) * 0.1 + 0.01).astype(np.float16))
+    ple_nf4 = torch.from_numpy(rng.integers(0, 256, size=(8, 64), dtype=np.uint8))
+    ple_s = torch.from_numpy((rng.random((8, 2), dtype=np.float32) * 0.2 + 0.01).astype(np.float16))
+    mtp_nf4 = torch.from_numpy(rng.integers(0, 256, size=(4, 64), dtype=np.uint8))
+    mtp_s = torch.from_numpy((rng.random((4, 2), dtype=np.float32) * 0.2 + 0.01).astype(np.float16))
+    fp8_w = torch.from_numpy(rng.normal(size=(4, 64)).astype(np.float32)).to(torch.float8_e4m3fn)
+    fp8_s = torch.tensor([0.25], dtype=torch.bfloat16)
+    t_i64 = torch.tensor([0, 64_073_160_585], dtype=torch.int64)
+    t_bool = torch.tensor([True, False])
+    t_bf16 = torch.ones((64,), dtype=torch.bfloat16)
+    save_file({
+        "model.layers.0.linear_attn.out_proj.weight": w_i8,
+        "model.layers.0.linear_attn.out_proj.weight_scale": s_i8,
+        "model.language_model.per_layer_ngram_embedding.weight": ple_nf4,
+        "model.language_model.per_layer_ngram_embedding.weight_scale": ple_s,
+        "mtp.fc.weight": mtp_nf4, "mtp.fc.weight_scale": mtp_s,
+        "model.ple.ngram_embedding.shard_0.weight": fp8_w,
+        "model.ple.ngram_embedding.weight_scale": fp8_s,
+        "meta.offsets": t_i64, "meta.mask": t_bool, "model.norm.weight": t_bf16,
+    }, str(tmp_path / "model-aux.safetensors"))
+    (tmp_path / "utq_config.json").write_text(json.dumps(_cfg(
+        required_features=[
+            "lsb_ring", "packed_1bit_u32_signs", "per_expert_bpw",
+            "int8_gs64", "nf4_ple_gs64", "nf4_mtp_gs64",
+        ],
+        tensors={p: {"shard": "model-utq-L000.safetensors"} for p in (dense_pfx, up_pfx, moe_pfx, rag_pfx)},
+        passthrough_shards=["model-aux.safetensors"],
+    )))
+
+    ad = resolve_adapter(tmp_path)
+    assert isinstance(ad, UTQAdapter)
+    ex = ad.spec.extra
+    assert (
+        ex["n_trellis_tensors"], ex["n_ragged_tensors"], ex["n_int8_gs64"], ex["n_nf4_gs64"], ex["n_fp8_ple"]
+    ) == (3, 1, 1, 2, 1)
+    assert ad.load_tensor(f"{dense_pfx}.weight").shape == (29, 115)
+    assert ad.load_tensor(f"{moe_pfx}.weight").shape == (2, 32, 128)
+    got_rag = ad.load_tensor(f"{rag_pfx}.weight", dtype=torch.float32)
+    ref_e0 = dequant_utq_trellis(
+        rag[f"{rag_pfx}.trellis_flat"][:128].reshape(1, 16, 8),
+        rag[f"{rag_pfx}.scales"][0], rag[f"{rag_pfx}.signs"], 0, dtype=torch.float32,
+    )
+    ref_e1 = dequant_utq_trellis(
+        rag[f"{rag_pfx}.trellis_flat"][128:].reshape(1, 16, 32),
+        rag[f"{rag_pfx}.scales"][1], rag[f"{rag_pfx}.signs"], 2, dtype=torch.float32,
+    )
+    assert torch.equal(got_rag, torch.stack([ref_e0, ref_e1], dim=0))
+    assert torch.equal(
+        ad.load_tensor("model.layers.0.linear_attn.out_proj.weight", dtype=torch.float32),
+        dequant_utq_int8_gs64(w_i8, s_i8, dtype=torch.float32),
+    )
+    assert torch.equal(
+        ad.load_tensor("model.language_model.per_layer_ngram_embedding.weight", dtype=torch.float32),
+        dequant_utq_nf4_gs64(ple_nf4, ple_s, dtype=torch.float32),
+    )
+    assert torch.equal(
+        ad.load_tensor("mtp.fc.weight", dtype=torch.float32),
+        dequant_utq_nf4_gs64(mtp_nf4, mtp_s, dtype=torch.float32),
+    )
+    assert torch.equal(
+        ad.load_tensor("model.ple.ngram_embedding.shard_0.weight", dtype=torch.float32),
+        fp8_w.float() * fp8_s.float(),
+    )
+    got_i64 = ad.load_tensor("meta.offsets", dtype=torch.bfloat16)
+    assert got_i64.dtype == torch.int64 and torch.equal(got_i64, t_i64)
+    got_bool = ad.load_tensor("meta.mask", dtype=torch.bfloat16)
+    assert got_bool.dtype == torch.bool and torch.equal(got_bool, t_bool)
+    assert torch.equal(ad.load_tensor("model.norm.weight"), t_bf16)
+
+
+def test_all_ragged_shard_omitting_codebook_fields(tmp_path: Path):
+    """Per utq.v1 spec/extensions.md, all-flat shards omit scalar/map codebook and bpw_x2 fields."""
+    rng = np.random.default_rng(71)
+    pfx = "model.language_model.layers.0.mlp.experts.down_proj"
+    save_np(_ragged_tensors(rng, pfx), str(tmp_path / "model-utq-L000.safetensors"), metadata=_meta(
+        required_features_json=json.dumps(["lsb_ring", "packed_1bit_u32_signs", "per_expert_bpw", "rate_1p0"])
+    ))
+    ad = UTQAdapter(tmp_path)
+    assert ad.spec.extra["n_ragged_tensors"] == 1
+    assert ad.load_tensor(f"{pfx}.weight", dtype=torch.float32).shape == (2, 32, 128)
+
+
+def test_moe_fused_gate_up_and_down_aliases(tmp_path: Path):
+    rng = np.random.default_rng(37)
+    l0, l1 = "model.language_model.layers.0.mlp.experts", "model.language_model.layers.1.mlp.experts"
+    tensors: dict[str, np.ndarray] = {}
+    for proj in ("gate_proj", "up_proj", "down_proj"):
+        pfx = f"{l0}.{proj}"
+        tensors[f"{pfx}.trellis"] = rng.integers(0, 2**32, size=(2, 1, 16, 16), dtype=np.uint32)
+        tensors[f"{pfx}.scales"] = rng.random((2, 32), dtype=np.float32) * 0.05 + 0.01
+        tensors[f"{pfx}.signs"] = rng.integers(0, 2**32, size=(4,), dtype=np.uint32)
+        tensors.update(_ragged_tensors(rng, f"{l1}.{proj}"))
+    save_np(tensors, str(tmp_path / "model-utq.safetensors"), metadata=_meta(
+        codebook_map_json=json.dumps({f"{l0}.{p}": 0 for p in ("gate_proj", "up_proj", "down_proj")}),
+        bpw_x2_map_json=json.dumps({f"{l0}.{p}": 4 for p in ("gate_proj", "up_proj", "down_proj")}),
+        required_features_json=json.dumps(["lsb_ring", "packed_1bit_u32_signs", "per_expert_bpw"]),
+    ))
+    fused = UTQAdapter(tmp_path, fuse_moe_experts=True)
+    assert fused.list_tensors() == sorted(
+        [f"{l0}.down_proj", f"{l0}.gate_up_proj", f"{l1}.down_proj", f"{l1}.gate_up_proj"]
+    )
+    for lp in (l0, l1):
+        g, u, d = (
+            fused.load_tensor(f"{lp}.{p}.weight", dtype=torch.float32)
+            for p in ("gate_proj", "up_proj", "down_proj")
+        )
+        assert torch.equal(fused.load_tensor(f"{lp}.gate_up_proj", dtype=torch.float32), torch.cat([g, u], dim=1))
+        assert torch.equal(fused.load_tensor(f"{lp}.down_proj", dtype=torch.float32), d)
+
+    for label, bad in (
+        ("fused_and_split", {
+            "model.layers.0.mlp.experts.gate_proj.weight": torch.zeros((2, 16, 128), dtype=torch.bfloat16),
+            "model.layers.0.mlp.experts.gate_up_proj.weight": torch.zeros((2, 32, 128), dtype=torch.bfloat16),
+        }),
+        ("unequal_gu", {
+            "model.layers.0.mlp.experts.gate_proj.weight": torch.zeros((2, 31, 128), dtype=torch.bfloat16),
+            "model.layers.0.mlp.experts.up_proj.weight": torch.zeros((2, 33, 128), dtype=torch.bfloat16),
+        }),
+        ("mixed_rank", {
+            "model.layers.0.mlp.experts.gate_proj.weight": torch.zeros((16, 128), dtype=torch.bfloat16),
+            "model.layers.0.mlp.experts.up_proj.weight": torch.zeros((2, 16, 128), dtype=torch.bfloat16),
+        }),
+    ):
+        d = tmp_path / label
+        d.mkdir()
+        save_np(
+            _dense_trellis(rng, 1, 16, 4, "proj"), str(d / "t.safetensors"),
+            metadata=_meta(codebook_id="0", bpw_x2="4"),
+        )
+        save_file(bad, str(d / "p.safetensors"))
+        with pytest.raises(ValueError, match="MoE|fused"):
+            UTQAdapter(d)
+
+
+def test_routing_isolation_non_utq_formats(tmp_path: Path):
+    rng = np.random.default_rng(19)
+    # EXL3
+    d_exl = tmp_path / "exl3"
+    d_exl.mkdir()
+    save_file(
+        {"l0.trellis": torch.zeros((4, 8, 2), dtype=torch.int16), "l0.suh": torch.ones((64,), dtype=torch.float16)},
+        str(d_exl / "model.safetensors"),
+    )
+    assert not is_utq_checkpoint(d_exl)
+    with pytest.raises(RuntimeError):
+        resolve_adapter(d_exl)
+    assert isinstance(resolve_adapter(d_exl, dequant_fn=lambda *a: torch.zeros(1)), EXL3Adapter)
+
+    # AWQ / GPTQ
+    for method in ("awq", "gptq"):
+        d = tmp_path / method
+        d.mkdir()
+        t = {
+            "l0.qweight": rng.integers(0, 10, (8, 8), dtype=np.int32),
+            "l0.scales": np.ones((2, 8), np.float16),
+            "l0.qzeros": np.zeros((2, 8), np.int32),
+        }
+        if method == "gptq":
+            t["l0.g_idx"] = np.zeros((8,), np.int32)
+        save_np(t, str(d / "model.safetensors"))
+        qc = {"quant_method": method, "bits": 4, "group_size": 4}
+        (d / "config.json").write_text(json.dumps({"quantization_config": qc}))
+        assert not is_utq_checkpoint(d)
+        try:
+            a = resolve_adapter(d)
+        except Exception as exc:
+            assert "UTQ" not in str(exc)
+        else:
+            assert isinstance(a, HFQuantAdapter)
+
+    # MLX (even with a stale utq_config.json)
+    d_mlx = tmp_path / "mlx"
+    d_mlx.mkdir()
+    save_file(
+        {
+            "m.weight": torch.zeros((4, 4), dtype=torch.uint32),
+            "m.scales": torch.ones((4, 1), dtype=torch.float16),
+            "m.biases": torch.zeros((4, 1), dtype=torch.float16),
+        },
+        str(d_mlx / "model.safetensors"),
+    )
+    (d_mlx / "config.json").write_text(json.dumps({"quantization": {"bits": 4, "group_size": 32}}))
+    (d_mlx / "utq_config.json").write_text(json.dumps(_cfg()))
+    assert not is_utq_checkpoint(d_mlx) and isinstance(resolve_adapter(d_mlx), MLXAdapter)
+
+    # Suffixed trellis variant refused
+    d_suf = tmp_path / "suf"
+    d_suf.mkdir()
+    save_file({"l0.trellis.packed": torch.zeros((4, 4), dtype=torch.int16)}, str(d_suf / "model.safetensors"))
+    with pytest.raises(ValueError, match="suffixed trellis"):
+        resolve_adapter(d_suf)
+
+
+def test_fail_closed_validation(tmp_path: Path):
+    rng = np.random.default_rng(83)
+    pfx = "model.layers.0.mlp.experts.gate_proj"
+
+    def _mk_single(name: str, tensors=None, meta=None, cfg=None, idx=None):
+        d = tmp_path / name
+        d.mkdir()
+        ts = tensors if tensors is not None else _dense_trellis(rng, 1, 16, 4, "proj")
+        md = meta if meta is not None else _meta(codebook_id="0", bpw_x2="4")
+        save_np(ts, str(d / "model.safetensors"), metadata=md)
+        if cfg is not None:
+            (d / "utq_config.json").write_text(json.dumps(cfg))
+        if idx is not None:
+            (d / "model.safetensors.index.json").write_text(json.dumps({"weight_map": idx}))
+        return d
+
+    for name, cfg in (
+        ("ver99", _cfg(min_reader_version=99)),
+        ("bad_feat", _cfg(required_features=["future_magic"])),
+        ("overlay", _cfg(packaging_mode="overlay")),
+        ("trav_cfg", _cfg(tensors={"proj": {"shard": "../escape.safetensors"}})),
+    ):
+        with pytest.raises(ValueError):
+            UTQAdapter(_mk_single(name, cfg=cfg))
+    with pytest.raises(ValueError, match="unsafe"):
+        UTQAdapter(_mk_single("trav_idx", idx={"proj": "../escape.safetensors"}))
+
+    # Ragged guards: duplicate form, non-U8 table, missing per_expert_bpw, forbidden scalar, missing header version
+    dup = _ragged_tensors(rng, pfx)
+    dup[f"{pfx}.trellis"] = rng.integers(0, 2**32, size=(2, 1, 16, 8), dtype=np.uint32)
+    with pytest.raises(ValueError, match="conflicting .trellis and .trellis_flat"):
+        UTQAdapter(_mk_single("dup", tensors=dup, meta=_meta(required_features_json='["per_expert_bpw"]')))
+    bad = _ragged_tensors(rng, pfx, eb_dt=np.int32)
+    with pytest.raises(ValueError, match="U8"):
+        UTQAdapter(_mk_single("i32_tab", tensors=bad, meta=_meta(required_features_json='["per_expert_bpw"]')))
+    with pytest.raises(ValueError, match="U8"):
+        dequant_utq_trellis_flat(
+            bad[f"{pfx}.trellis_flat"], bad[f"{pfx}.scales"], bad[f"{pfx}.signs"],
+            bad[f"{pfx}.expert_bpw_x2"], bad[f"{pfx}.expert_codebook_id"],
+        )
+    with pytest.raises(ValueError, match="per_expert_bpw"):
+        UTQAdapter(_mk_single(
+            "no_peb", tensors=_ragged_tensors(rng, pfx), meta=_meta(required_features_json='["lsb_ring"]'),
+        ))
+    with pytest.raises(ValueError, match="forbidden"):
+        UTQAdapter(_mk_single(
+            "flat_cb", tensors=_ragged_tensors(rng, pfx),
+            meta=_meta(codebook_id="0", required_features_json='["per_expert_bpw"]'),
+        ))
+    m_nover = _meta(required_features_json='["per_expert_bpw"]')
+    m_nover.pop("schema_version")
+    with pytest.raises(ValueError, match="schema_version"):
+        UTQAdapter(_mk_single("flat_nover", tensors=_ragged_tensors(rng, pfx), meta=m_nover))
+
+    # Orphan reserved suffixes (including I8 .expert_bpw_x2 + .weight_scale) and unknown map prefix
+    d_orph = _mk_single("orph_i8")
+    save_file(
+        {
+            "ghost.expert_bpw_x2": torch.zeros((2, 64), dtype=torch.int8),
+            "ghost.expert_bpw_x2.weight_scale": torch.ones((2, 1), dtype=torch.float16),
+        },
+        str(d_orph / "p.safetensors"),
+    )
+    with pytest.raises(ValueError, match="Orphan UTQ"):
+        UTQAdapter(d_orph)
+    with pytest.raises(ValueError, match="codebook_map_json"):
+        UTQAdapter(_mk_single("ghost_cb", meta=_meta(codebook_map_json='{"proj":0,"ghost":0}')))
+
+    # Sharded and unsharded FP8 PLE scale ownership checks + clean unsharded 258-byte baseline
+    for label, base_t, extra in (
+        ("sh_bad_shape", {"model.ple.ngram_embedding.shard_0.weight": torch.zeros((2, 128), dtype=torch.float8_e4m3fn)},
+         {"model.ple.ngram_embedding.shard_0.weight_scale": torch.ones((2, 1, 1), dtype=torch.int32)}),
+        ("sh_inv", {"model.ple.ngram_embedding.shard_0.weight": torch.ones((2, 128), dtype=torch.float8_e4m3fn),
+                    "model.ple.ngram_embedding.shard_0.weight_scale": torch.tensor([0.5], dtype=torch.bfloat16)},
+         {"model.ple.ngram_embedding.shard_0.weight_scale_inv": torch.tensor([1.0], dtype=torch.float32)}),
+        ("sh_unowned", {"model.ple.ngram_embedding.shard_0.weight": torch.ones((2, 128), dtype=torch.float8_e4m3fn),
+                        "model.ple.ngram_embedding.shard_0.weight_scale": torch.tensor([0.5], dtype=torch.bfloat16)},
+         {"model.ple.ngram_embedding.shard_9.weight_scale": torch.tensor([1.0], dtype=torch.float32)}),
+        ("unsh_s9", {"model.ple.ngram_embedding.weight": torch.ones((2, 128), dtype=torch.float8_e4m3fn),
+                     "model.ple.ngram_embedding.weight_scale": torch.tensor([0.5], dtype=torch.bfloat16)},
+         {"model.ple.ngram_embedding.shard_9.weight_scale": torch.tensor([1.0], dtype=torch.float32)}),
+        ("unsh_inv", {"model.ple.ngram_embedding.weight": torch.ones((2, 128), dtype=torch.float8_e4m3fn),
+                      "model.ple.ngram_embedding.weight_scale": torch.tensor([0.5], dtype=torch.bfloat16)},
+         {"model.ple.ngram_embedding.shard_0.weight_scale_inv": torch.tensor([1.0], dtype=torch.float32)}),
+    ):
+        d_fp8 = _mk_single(f"fp8_{label}")
+        save_file({**base_t, **extra}, str(d_fp8 / "p.safetensors"))
+        with pytest.raises(ValueError, match="FP8 PLE"):
+            UTQAdapter(d_fp8)
+
+    d_ok_fp8 = _mk_single("fp8_unsh_ok")
+    save_file(
+        {
+            "model.ple.ngram_embedding.weight": torch.ones((2, 128), dtype=torch.float8_e4m3fn),
+            "model.ple.ngram_embedding.weight_scale": torch.tensor([0.5], dtype=torch.bfloat16),
+        },
+        str(d_ok_fp8 / "p.safetensors"),
+    )
+    assert UTQAdapter(d_ok_fp8).autopsy()["ram_offload_bytes"] == 258
+
+    # config.json quantization_config version/feature guards & aux shard metadata guards
+    for label, qcfg in (
+        ("cfg_v99", {"quant_method": "utq", "min_reader_version": 99}),
+        ("cfg_feat", {"quant_method": "utq", "required_features": ["future_magic"]}),
+    ):
+        d_qc = _mk_single(label)
+        (d_qc / "config.json").write_text(json.dumps({"quantization_config": qcfg}))
+        with pytest.raises(ValueError):
+            UTQAdapter(d_qc)
+    d_qc_flat = _mk_single("cfg_flat_no_peb", tensors=_ragged_tensors(rng, pfx),
+                           meta=_meta(required_features_json='["per_expert_bpw"]'))
+    qc_flat = {"quant_method": "utq", "packaging_mode": "complete", "required_features": ["lsb_ring"]}
+    (d_qc_flat / "config.json").write_text(json.dumps({"quantization_config": qc_flat}))
+    with pytest.raises(ValueError, match="per_expert_bpw"):
+        UTQAdapter(d_qc_flat)
+
+    for label, aux_meta in (
+        ("aux_v99", {"utq_role": "aux", "min_reader_version": "99"}),
+        ("aux_feat", {"utq_role": "aux", "required_features_json": '["future_magic"]'}),
+    ):
+        d_ax = _mk_single(label)
+        save_file({"model.norm.weight": torch.ones((4,), dtype=torch.bfloat16)}, str(d_ax / "a.safetensors"),
+                  metadata=aux_meta)
+        with pytest.raises(ValueError):
+            UTQAdapter(d_ax)
+    d_ax_pt = _mk_single("aux_pt_ok")
+    save_file({"model.norm.weight": torch.ones((4,), dtype=torch.bfloat16)}, str(d_ax_pt / "a.safetensors"),
+              metadata={"format": "pt"})
+    assert "model.norm.weight" in UTQAdapter(d_ax_pt).list_tensors()
+
+
+def test_native_autopsy_memory_split_and_projection_only_ple(tmp_path: Path):
+    from quant.kl_eval import render_card as rc
+
+    rng = np.random.default_rng(23)
+    dense_pfx = "model.language_model.layers.0.mlp.shared_expert.gate_proj"
+    lm_pfx, rag_pfx = "lm_head", "model.language_model.layers.0.mlp.experts.down_proj"
+    utq = _dense_trellis(rng, 1, 16, 8, dense_pfx)
+    utq.update(_dense_trellis(rng, 1, 16, 12, lm_pfx))
+    rag = _ragged_tensors(rng, rag_pfx)
+    utq.update(rag)
+    save_np(utq, str(tmp_path / "model-utq-L000.safetensors"), metadata=_meta(
+        codebook_map_json=json.dumps({dense_pfx: 2, lm_pfx: 2}),
+        bpw_x2_map_json=json.dumps({dense_pfx: 8, lm_pfx: 12}),
+        orig_shapes_json=json.dumps({dense_pfx: [29, 115]}),
+        required_features_json=json.dumps(["lsb_ring", "packed_1bit_u32_signs", "per_expert_bpw"]),
+    ))
+
+    ple_nf4 = torch.from_numpy(rng.integers(0, 256, size=(8, 64), dtype=np.uint8))
+    ple_s = torch.from_numpy((rng.random((8, 2), dtype=np.float32) * 0.2 + 0.01).astype(np.float16))
+    mtp_nf4 = torch.from_numpy(rng.integers(0, 256, size=(4, 64), dtype=np.uint8))
+    mtp_s = torch.from_numpy((rng.random((4, 2), dtype=np.float32) * 0.2 + 0.01).astype(np.float16))
+    fp8_w0 = torch.zeros((4, 64), dtype=torch.float8_e4m3fn)
+    fp8_w1 = torch.zeros((4, 64), dtype=torch.float8_e4m3fn)
+    fp8_s = torch.tensor([0.25], dtype=torch.bfloat16)
+    vis_w = torch.ones((16, 32), dtype=torch.bfloat16)
+    router_w = torch.ones((8, 16), dtype=torch.bfloat16)
+    aux = {
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_0.weight": ple_nf4,
+        "model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_0.weight_scale": ple_s,
+        "mtp.fc.weight": mtp_nf4, "mtp.fc.weight_scale": mtp_s,
+        "model.ple.ngram_embedding.shard_0.weight": fp8_w0, "model.ple.ngram_embedding.shard_1.weight": fp8_w1,
+        "model.ple.ngram_embedding.weight_scale": fp8_s,
+        "model.visual.patch_embed.proj.weight": vis_w, "model.language_model.layers.0.mlp.gate.weight": router_w,
+    }
+    save_file(aux, str(tmp_path / "model-aux.safetensors"))
+
+    ad = UTQAdapter(tmp_path)
+    aut = ad.autopsy()
+    expected_raw = sum(v.nbytes for v in utq.values()) + sum(t.numel() * t.element_size() for t in aux.values())
+    vis_b = vis_w.numel() * vis_w.element_size()
+    mtp_b = mtp_nf4.numel() * mtp_nf4.element_size() + mtp_s.numel() * mtp_s.element_size()
+    ple_b = ple_nf4.numel() + ple_s.numel() * 2 + fp8_w0.numel() + fp8_w1.numel() + fp8_s.numel() * 2
+    assert aut["active_weight_bytes"] == expected_raw
+    assert aut["ram_offload_bytes"] == ple_b and aut["gpu_vram_bytes"] == expected_raw - vis_b - mtp_b - ple_b
+    assert aut["allocation_traps"]["lm_head_lt_6bpw"] is False
+    assert aut["routed_bpw_payload"] <= aut["routed_bpw_inc_meta"]
+    rm = ad.build_run_meta(arm="test-utq", family="qwen4", teacher_repo="Qwen/Qwen4-35B-A3B",
+                           teacher_revision="0" * 40, tokenizer_fingerprint_sha256="1" * 64)
+    assert rm["offload_note"] == "PLE in System RAM" and rm["ple_mode"] in ("nf4_gs64", "fp8")
+    _, _, diff = rc.validate_bpw_consistency(
+        rm["effective_bpw"], rm["active_weight_bytes"], rm["total_params"], where="test-utq", strict=True,
+    )
+    assert diff is not None and diff < 1e-9
+
+    # Projection-only .ple. weight (no table) must emit ple_mode='none' and ple_or_engram='none'
+    d_pp = tmp_path / "ple_proj_only"
+    d_pp.mkdir()
+    save_np(
+        _dense_trellis(rng, 1, 16, 4, "proj"), str(d_pp / "t.safetensors"),
+        metadata=_meta(codebook_id="0", bpw_x2="4"),
+    )
+    save_file(
+        {"model.layers.0.ple.linear.weight": torch.zeros((16, 16), dtype=torch.bfloat16)},
+        str(d_pp / "p.safetensors"),
+    )
+    rm_pp = UTQAdapter(d_pp).build_run_meta(arm="proj-only", family="qwen4", teacher_repo="Qwen/Qwen4-35B-A3B",
+                                            teacher_revision="0" * 40, tokenizer_fingerprint_sha256="1" * 64)
+    assert rm_pp["ple_mode"] == "none" and rm_pp["quant_component_map"]["ple_or_engram"] == "none"
+
+
+def test_build_run_meta_and_leaderboard_invariants(tmp_path: Path):
+    from quant.kl_eval import build_leaderboard as bl
+    from quant.kl_eval import render_card as rc
+
+    rng = np.random.default_rng(53)
+    save_np(
+        _dense_trellis(rng, 1, 16, 4, "proj"), str(tmp_path / "model.safetensors"),
+        metadata=_meta(codebook_id="0", bpw_x2="4"),
+    )
+    ad = UTQAdapter(tmp_path)
+    gib = float(1 << 30)
+    gpu_b, ram_b, disk_b = int(round(12.0 * gib)), int(round(10.0 * gib)), int(round(23.0 * gib))
+    dec_p, tot_p = 35_000_000_000, 56_000_000_000
+    fake_aut = {
+        "active_weight_bytes": disk_b, "disk_bytes": disk_b, "disk_bpw": 8.0 * disk_b / tot_p,
+        "total_params": tot_p, "decoder_params": dec_p, "effective_bpw": 8.0 * disk_b / tot_p,
+        "decoder_effective_bpw": 8.0 * gpu_b / dec_p, "routed_bpw": 3.0,
+        "gpu_vram_bytes": gpu_b, "gpu_vram_gib": gpu_b / gib,
+        "ram_offload_bytes": ram_b, "ram_offload_gib": ram_b / gib,
+        "total_footprint_gib": (gpu_b + ram_b) / gib, "visual_excluded_gib": 0.75, "mtp_excluded_gib": 0.25,
+        "offload_note": "PLE in System RAM",
+        "footprint_scope": (
+            "decoder-only GPU VRAM (utq.v1 weights, excluding vision/MTP); "
+            "PLE/Engram table offloaded to System RAM"
+        ),
+        "quant_component_map": {"routed_experts": "UTQ_RAGGED (3.00 bpw)", "ple_or_engram": "NF4_GS64 (4.25 bpw)"},
+        "allocation_traps": {"lm_head_lt_6bpw": True, "router_lt_fp16": False},
+    }
+    rm = ad.build_run_meta(
+        arm="qwen4-utq-synthetic-offload", family="qwen4", teacher_repo="Qwen/Qwen4-35B-A3B",
+        teacher_revision="0" * 40, tokenizer_fingerprint_sha256="1" * 64,
+        autopsy_report=fake_aut, quant_repo="example/Synthetic-MoE-UTQ-3.0bpw", quant_revision="a" * 40,
+    )
+    assert rm["model_id_or_path"] == f"example/Synthetic-MoE-UTQ-3.0bpw@{'a' * 40}"
+    _, _, bpw_diff = rc.validate_bpw_consistency(
+        rm["effective_bpw"], rm["active_weight_bytes"], rm["total_params"], where="synth", strict=True,
+    )
+    assert bpw_diff is not None and bpw_diff < 1e-6
+    mem = bl._memory_split(rm, rm["disk_size_gib"], "qwen4-utq-synthetic-offload")
+    assert (mem["gpu_vram_gib"], mem["ram_offload_gib"], mem["total_footprint_gib"]) == (12.0, 10.0, 22.0)
+    arm = {
+        "arm": "qwen4-utq-synthetic-offload", "slug": "qwen4-utq-synthetic-offload", "family_key": "qwen4",
+        "trust_tier": "verified", "hf_repo": "example/Synthetic-MoE-UTQ-3.0bpw", "revision": "a" * 40,
+        "is_pinned": True, "disk_size_gib": round(rm["disk_size_gib"], 3), "effective_bpw": rm["effective_bpw"],
+        "footprint_scope": rm["footprint_scope"], "visual_excluded_gib": 0.75, "mtp_excluded_gib": 0.25,
+        "teacher_entropy_max_diff": 0.0, "fast": {"macro_all_kl": 0.100000, "fidelity_pct": 90.48}, **mem,
+    }
+    assert bl.validate_leaderboard_invariants({"arms": [arm]}, require_pinned_shas=True) == []
+
+    # Partial provenance: quant_repo alone preserved; quant_revision without quant_repo refused
+    rm_repo = ad.build_run_meta(arm="r", family="qwen4", teacher_repo="Qwen/Qwen4-35B-A3B",
+                                teacher_revision="0" * 40, tokenizer_fingerprint_sha256="1" * 64,
+                                quant_repo="example/Synthetic-Repo")
+    assert rm_repo["hf_repo"] == "example/Synthetic-Repo"
+    with pytest.raises(ValueError, match="quant_revision requires quant_repo"):
+        ad.build_run_meta(arm="r", family="qwen4", teacher_repo="Qwen/Qwen4-35B-A3B",
+                          teacher_revision="0" * 40, tokenizer_fingerprint_sha256="1" * 64, quant_revision="b" * 40)
