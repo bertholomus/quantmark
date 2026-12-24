@@ -242,6 +242,7 @@ PUBLIC_THIRD_PARTY_FITQ_REPOS: frozenset[str] = frozenset(
         "morrowmake/qwen4-35b-a3b-fitq-3.20bpw-morrowmake",
         "morrowmake/qwen4-35b-a3b-fitq2-1.75bpw",
         "morrowmake/qwen4-35b-a3b-fitq2-2.75bpw",
+        "morrowmake/qwen4-35b-a3b-fitq2-3.75bpw",
         "radbrad86/qwen4-35b-a3b-fitq-3.50bpw-alphacentauri",
         "launch80/qwen4-35b-a3b-fitq",
         "aktor-lab/qwen4-35b-a3b-fitq-4.00bpw",
