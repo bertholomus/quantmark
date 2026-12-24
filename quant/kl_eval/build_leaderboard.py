@@ -6229,8 +6229,8 @@ __PRIVATE_BANNER__
               <button class="seg-btn" type="button" data-scope="all" id="scope-all-btn" aria-pressed="false">All</button>
             </div>
             <div class="seg-group" id="rank-mode-group" role="group" aria-label="Ranking method">
-              <button class="seg-btn active" type="button" data-rankmode="kl" id="rank-kl-btn" aria-pressed="true" data-tip="macro_kl">Pure KL</button>
-              <button class="seg-btn qm-score-btn" type="button" data-rankmode="qmscore" id="rank-qmscore-btn" aria-pressed="false" data-tip="qm_score">QuantMark Score</button>
+              <button class="seg-btn qm-score-btn active" type="button" data-rankmode="qmscore" id="rank-qmscore-btn" aria-pressed="true" data-tip="qm_score">QuantMark Score</button>
+              <button class="seg-btn" type="button" data-rankmode="kl" id="rank-kl-btn" aria-pressed="false" data-tip="macro_kl">Pure KL</button>
             </div>
             <div class="seg-group" id="layout-group" role="group" aria-label="List layout">
               <button class="seg-btn active" type="button" data-layout="grouped" id="layout-grouped-btn" aria-pressed="true" data-tip="hw_tiers">By Hardware</button>
@@ -6264,6 +6264,7 @@ __PRIVATE_BANNER__
           <div class="mobile-sort-row">
             <label class="mobile-sort-label" for="mobile-sort">Sort by</label>
             <select class="mobile-sort-select" id="mobile-sort" aria-label="Sort quants">
+              <option value="qm">QuantMark Score</option>
               <option value="kl">Overall Fidelity / KL</option>
               <option value="size">Size (GiB)</option>
               <option value="model">Model Family</option>
@@ -6958,7 +6959,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       qm_score: {
         t: "QuantMark Score (0-100, Zero-Slider Formula)",
         b: "Composite hardware-tier score = 100 * QualityFit * ContextFit * HostFit among quants that pass the real usable VRAM budget, 128K context minimum, and host-RAM fit gate. QualityFit = clamp((Fidelity - 80) / 20); ContextFit = clamp(log2(MaxCtx / 8K) / log2(256K / 8K)) with hard floor >= 128K; HostFit checks offloaded tables against paired system RAM (1.0 on unified memory).",
-        h: "Toggle between Pure KL (highest fidelity fitting >= 128K context) and QuantMark Score (balances fidelity with 128K-256K context headroom and host-RAM fit)."
+        h: "Toggle between QuantMark Score (default, balances fidelity with 128K-256K context headroom and host-RAM fit) and Pure KL (highest fidelity fitting >= 128K context)."
       },
       max_ctx: {
         t: "Estimated Max Context (BF16 KV, 128K Min Bar)",
@@ -6968,7 +6969,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       hw_tiers: {
         t: "Grouped Hardware-Capacity Lists",
         b: "Ranks qualifying quants separately for each GPU / Spark size (8 GB, 12 GB, 16 GB, 24 GB, 32 GB, 48 GB, 64 GB, 96 GB, DGX Spark 128 GB, etc.) using real usable capacity and the 128K minimum context bar. Colors match the shaded bands on the Pareto chart above.",
-        h: "Switch to Flat List anytime to view all sizes together in one table."
+        h: "Switch to All Quants anytime to view all sizes together in one table."
       }
     };
     function fmtTipKey(fmtLabel) {
@@ -7011,7 +7012,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       browseMode: "model", hwBrowsePreset: "1x32", hwModelsSelected: new Set(),
       model: null, hwPreset: "any", customVram: null, customRam: null, unified: false, sizeMode: "vram",
       qualityMode: "macro", scopeMode: "sweet",
-      rankMode: "kl", layoutMode: "grouped", tierExpanded: new Set(), tierOpenOverrides: new Map(),
+      rankMode: "qmscore", layoutMode: "grouped", tierExpanded: new Set(), tierOpenOverrides: new Map(),
       search: "", format: "ALL", makers: null, approx: false, tier: "ALL", /* approx: plot top-K lower-bound runs; makers: null = all, else a Set of provider names */
       view: "split", xMetric: "vram", yMetric: "fidelity", sortKey: "kl", sortDir: "asc", showAll: false,
       activeSlug: null, drawerTab: "domains", compareSlug: null, comboItems: [], comboActive: -1,
@@ -8248,7 +8249,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       /* encodeURIComponent keeps parentheses, and chat apps cut a link at ")". */
       const enc = m => encodeURIComponent(m).replace(/[!'()*]/g, c => "%" + c.charCodeAt(0).toString(16).toUpperCase());
       return (state.scopeMode === "all" ? "&scope=all" : "")
-        + (state.rankMode === "qmscore" ? "&rank=qmscore" : "")
+        + (state.rankMode === "kl" ? "&rank=kl" : "")
         + (state.layoutMode === "flat" ? "&layout=flat" : "")
         + (state.approx ? "&approx=1" : "")
         + (state.makers && state.makers.size ? `&makers=${[...state.makers].map(enc).join(",")}` : "");
@@ -8868,17 +8869,26 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       if (rst) rst.hidden = n === 0 && !state.makers;
     }
     function updateSortIndicators() {
+      const rigNow = rigSpec();
+      const qmRigActive = state.rankMode === "qmscore" && Boolean(rigNow && rigNow.budgetGib !== null);
+      const effectiveSortKey = (state.sortKey === "kl" && qmRigActive) ? "qm" : state.sortKey;
       document.querySelectorAll("thead th.sortable").forEach(th => {
-        const active = th.dataset.sort === state.sortKey;
+        const active = th.dataset.sort === effectiveSortKey;
         th.classList.toggle("sort-active", active);
-        th.setAttribute("aria-sort", active ? (state.sortDir === "asc" ? "ascending" : "descending") : "none");
+        const isDescByDefault = th.dataset.sort === "qm";
+        const visualAsc = isDescByDefault ? (state.sortDir !== "asc") : (state.sortDir === "asc");
+        th.setAttribute("aria-sort", active ? (visualAsc ? "ascending" : "descending") : "none");
         const ar = th.querySelector(".arrow");
-        if (ar) ar.textContent = active ? (state.sortDir === "asc" ? "▲" : "▼") : "";
+        if (ar) ar.textContent = active ? (visualAsc ? "▲" : "▼") : "";
       });
       const ms = document.getElementById("mobile-sort");
-      if (ms) ms.value = state.sortKey;
+      if (ms) ms.value = effectiveSortKey;
       const md = document.getElementById("mobile-sort-dir");
-      if (md) md.textContent = state.sortDir === "asc" ? "ASC ▲" : "DESC ▼";
+      if (md) {
+        const isDescByDefault = effectiveSortKey === "qm";
+        const visualAsc = isDescByDefault ? (state.sortDir !== "asc") : (state.sortDir === "asc");
+        md.textContent = visualAsc ? "ASC ▲" : "DESC ▼";
+      }
       updateMobileFiltersBadge();
     }
     function sizeStrings(a) {
@@ -8993,7 +9003,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       const scoreColSub = isQm ? "Quality x Ctx x Host" : "128K+ qualifiers";
 
       if (!tiers.length) {
-        groupedEl.innerHTML = `<div class="empty-state"><h3>No qualifying quants in current tiers</h3><div>All matching quants exceed standard hardware budgets with 128K context. Switch to Flat List or All scope to inspect every quant.</div></div>`;
+        groupedEl.innerHTML = `<div class="empty-state"><h3>No qualifying quants in current tiers</h3><div>All matching quants exceed standard hardware budgets with 128K context. Switch to All Quants or All scope to inspect every quant.</div></div>`;
         foot.innerHTML = `<span>0 hardware tiers shown (${rows.length} matching quant${rows.length === 1 ? "" : "s"})</span>`;
         syncRigUi();
         return;
@@ -9191,8 +9201,8 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
                       <th>Quant / Provider</th>
                       <th class="right"><span class="th-static" data-tip="vram_bpw">VRAM &amp; Host RAM</span></th>
                       <th class="right"><span class="th-static" data-tip="max_ctx">Est. Max Ctx<span class="th-sub">BF16 KV (&ge;128K)</span></span></th>
-                      <th class="sortable right${isQm ? " sort-active" : ""}" aria-sort="${isQm ? "descending" : "none"}"><button class="th-btn" type="button" data-group-rank="qmscore" data-tip="qm_score">QM Score<span class="th-sub">0-100 fit</span><span class="arrow"></span></button></th>
-                      <th class="sortable right${!isQm ? " sort-active" : ""}" aria-sort="${!isQm ? "ascending" : "none"}"><button class="th-btn" type="button" data-group-rank="kl" data-tip="fidelity">Fidelity / KL<span class="th-sub">128K+ qualifiers</span><span class="arrow"></span></button></th>
+                      <th class="sortable right${isQm ? " sort-active" : ""}" aria-sort="${isQm ? "descending" : "none"}"><button class="th-btn" type="button" data-group-rank="qmscore" data-tip="qm_score">QM Score<span class="th-sub">0-100 fit</span><span class="arrow">${isQm ? "▼" : ""}</span></button></th>
+                      <th class="sortable right${!isQm ? " sort-active" : ""}" aria-sort="${!isQm ? "ascending" : "none"}"><button class="th-btn" type="button" data-group-rank="kl" data-tip="fidelity">Fidelity / KL<span class="th-sub">128K+ qualifiers</span><span class="arrow">${!isQm ? "▲" : ""}</span></button></th>
                       <th><span class="th-static" data-tip="domains_10">10 Domains</span></th>
                       <th class="right"><span class="th-static" data-tip="cvar5">Tail CVaR-5%</span></th>
                       <th class="center"><span class="th-static" data-tip="benchmax">Benchmax</span></th>
@@ -9299,7 +9309,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         : "";
       foot.innerHTML = `
         <span>Grouped into ${tiers.length} hardware tier${tiers.length === 1 ? "" : "s"} (${rows.length} matching ${rows.length === 1 ? "entry" : "entries"}${esc(scopeFootNote)}) · Ranked by <strong>${isQm ? "QuantMark Score" : "Pure KL"}</strong> with real usable VRAM &amp; 128K minimum context.</span>
-        <div><button class="btn" type="button" id="switch-flat-btn">Switch to Flat List</button></div>`;
+        <div><button class="btn" type="button" id="switch-flat-btn">Switch to All Quants</button></div>`;
       const sf = document.getElementById("switch-flat-btn");
       if (sf) sf.addEventListener("click", () => setLayoutMode("flat"));
     }
@@ -9633,11 +9643,9 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       if (thLbl) thLbl.textContent = state.sizeMode === "total" ? "Total / Host RAM" : "VRAM / Host RAM";
       const klLbl = document.getElementById("kl-th-label");
       if (klLbl) {
-        klLbl.textContent = isQmRig
-          ? "QuantMark Score"
-          : (state.qualityMode === "nkl"
-            ? "NKL / KL"
-            : (state.qualityMode === "excl_rm" ? "Excl. RealMark (9)" : "Fidelity / KL"));
+        klLbl.textContent = state.qualityMode === "nkl"
+          ? "NKL / KL"
+          : (state.qualityMode === "excl_rm" ? "Excl. RealMark (9)" : "Fidelity / KL");
       }
       syncRigUi();
       const moreBtn = rows.length > DEFAULT_TOP_N
@@ -11528,7 +11536,11 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       if (el) el.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
     }
     function setRankMode(mode) {
-      state.rankMode = mode === "qmscore" ? "qmscore" : "kl";
+      state.rankMode = mode === "kl" ? "kl" : "qmscore";
+      if (state.sortKey === "qm" || state.sortKey === "kl") {
+        state.sortKey = "kl";
+        state.sortDir = "asc";
+      }
       setSegActive("#rank-mode-group [data-rankmode]", "rankmode", state.rankMode);
       syncBrowseUrl();
       renderTable();
@@ -11562,7 +11574,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
           state.tier = "ALL";
           state.hwPreset = "any";
           state.qualityMode = "macro";
-          state.rankMode = "kl";
+          state.rankMode = "qmscore";
           state.layoutMode = "grouped";
           state.customVram = null;
           state.customRam = null;
@@ -11659,7 +11671,15 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         });
       });
       const toggleSort = (k) => {
-        if (state.sortKey === k) {
+        const rigNow = rigSpec();
+        const qmRigActive = state.rankMode === "qmscore" && Boolean(rigNow && rigNow.budgetGib !== null);
+        const effKey = (state.sortKey === "kl" && qmRigActive) ? "qm" : state.sortKey;
+        if (k === "kl" && qmRigActive && state.sortKey === "kl") {
+          setRankMode("kl");
+          return;
+        }
+        if (effKey === k) {
+          state.sortKey = k;
           state.sortDir = state.sortDir === "asc" ? "desc" : "asc";
         } else {
           state.sortKey = k;
@@ -11871,7 +11891,8 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         const scopeRaw = urlParam("scope");
         const rankRaw = urlParam("rank");
         const layoutRaw = urlParam("layout");
-        if (rankRaw === "qmscore") state.rankMode = "qmscore";
+        if (rankRaw === "kl") state.rankMode = "kl";
+        else if (rankRaw === "qmscore") state.rankMode = "qmscore";
         if (layoutRaw === "flat") state.layoutMode = "flat";
         if (!found && (hwRaw || modeRaw === "hardware")) {
           state.browseMode = "hardware";

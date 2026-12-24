@@ -2911,11 +2911,11 @@ def test_grouped_hw_tiers_quantmark_score_and_pareto_bands(tmp_path: Path) -> No
 
                 page.goto(f"http://127.0.0.1:{port}/index.html#model=qwen4", wait_until="networkidle", timeout=20000)
 
-                # 1. Default grouped hardware tiers render cleanly
+                # 1. Default grouped hardware tiers render cleanly with QuantMark Score as default sort
                 assert page.locator("#hw-grouped-shell").is_visible()
                 assert page.locator("#flat-table-scroll").is_hidden()
                 assert page.locator('#layout-group [data-layout="grouped"]').get_attribute("aria-pressed") == "true"
-                assert page.locator('#rank-mode-group [data-rankmode="kl"]').get_attribute("aria-pressed") == "true"
+                assert page.locator('#rank-mode-group [data-rankmode="qmscore"]').get_attribute("aria-pressed") == "true"
 
                 # 12 GB GPU honest empty-tier disclosure
                 sec12 = page.locator("#hw-tier-sec-12gb")
@@ -2926,19 +2926,26 @@ def test_grouped_hw_tiers_quantmark_score_and_pareto_bands(tmp_path: Path) -> No
                 slugs16 = page.eval_on_selector_all("#hw-tier-sec-16gb tbody tr[data-slug]", "els => els.map(e => e.dataset.slug)")
                 assert slugs16 == ["qwen4-k2-small"], f"Unexpected 16GB slugs: {slugs16}"
 
-                # 24 GB GPU Pure KL ranks qwen4-k4-tight #1 (higher fidelity) ahead of qwen4-k3-balanced
-                slugs24_kl = page.eval_on_selector_all("#hw-tier-sec-24gb tbody tr[data-slug]", "els => els.map(e => e.dataset.slug)")
-                assert slugs24_kl[:2] == ["qwen4-k4-tight", "qwen4-k3-balanced"], f"Unexpected 24GB KL order: {slugs24_kl}"
+                # 24 GB GPU default QuantMark Score ranks 286K-ctx balanced arm #1 ahead of qwen4-k4-tight
+                slugs24_qm = page.eval_on_selector_all("#hw-tier-sec-24gb tbody tr[data-slug]", "els => els.map(e => e.dataset.slug)")
+                assert slugs24_qm[0] == "qwen4-k3-balanced", f"Expected default QuantMark Score to lift 286K-ctx balanced arm to #1 on 24GB, got: {slugs24_qm}"
+                assert page.locator("#hw-tier-sec-24gb .qm-score-main").count() >= 2
                 row24_txt = page.locator("#hw-tier-sec-24gb tbody tr").first.inner_text()
                 assert "host RAM" in row24_txt and "ctx" in row24_txt
 
-                # 2. Clicking QuantMark Score toggles scores/rankings and updates URL
+                # 2. Clicking Pure KL toggles rankings and updates URL to rank=kl
+                page.locator('#rank-mode-group [data-rankmode="kl"]').click()
+                assert page.locator('#rank-mode-group [data-rankmode="kl"]').get_attribute("aria-pressed") == "true"
+                assert "rank=kl" in page.url
+                slugs24_kl = page.eval_on_selector_all("#hw-tier-sec-24gb tbody tr[data-slug]", "els => els.map(e => e.dataset.slug)")
+                assert slugs24_kl[:2] == ["qwen4-k4-tight", "qwen4-k3-balanced"], f"Unexpected 24GB KL order: {slugs24_kl}"
+
+                # Clicking QuantMark Score switches back cleanly
                 page.locator('#rank-mode-group [data-rankmode="qmscore"]').click()
                 assert page.locator('#rank-mode-group [data-rankmode="qmscore"]').get_attribute("aria-pressed") == "true"
-                assert "rank=qmscore" in page.url
-                slugs24_qm = page.eval_on_selector_all("#hw-tier-sec-24gb tbody tr[data-slug]", "els => els.map(e => e.dataset.slug)")
-                assert slugs24_qm[0] == "qwen4-k3-balanced", f"Expected QuantMark Score to lift 286K-ctx balanced arm to #1 on 24GB, got: {slugs24_qm}"
-                assert page.locator("#hw-tier-sec-24gb .qm-score-main").count() >= 2
+                assert "rank=kl" not in page.url
+                slugs24_qm2 = page.eval_on_selector_all("#hw-tier-sec-24gb tbody tr[data-slug]", "els => els.map(e => e.dataset.slug)")
+                assert slugs24_qm2[0] == "qwen4-k3-balanced", f"Unexpected 24GB QM order after toggle back: {slugs24_qm2}"
 
                 # 3. Matched Pareto chart bands & jump labels
                 assert page.locator("#pareto-svg .p-hw-band").count() >= 3
