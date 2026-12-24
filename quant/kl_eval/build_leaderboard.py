@@ -3579,6 +3579,11 @@ def load_arm_record(
             if rc._opt_float(meta.get("container_overhead_gib")) is not None
             else {}
         ),
+        **(
+            {"bpw_sanity_override_reason": rc.safe_text(str(meta.get("bpw_sanity_override_reason")))}
+            if str(meta.get("bpw_sanity_override_reason") or "").strip()
+            else {}
+        ),
         "teacher_short": rc._parse_teacher_short(meta),
         "teacher_repo": teacher_repo,
         "teacher_dtype": teacher_dtype,
