@@ -161,11 +161,11 @@ def test_mlx_config_without_mlx_tensors_is_not_mlx(tmp_path):
     assert not is_mlx_checkpoint(tmp_path)
 
 
-def test_trellis_tensors_are_refused(tmp_path):
+def test_trellis_without_rotations_is_refused(tmp_path):
     _ckpt(tmp_path)
     from safetensors.torch import load_file
     t = load_file(str(tmp_path / "model.safetensors"))
     t["model.layers.1.mlp.down_proj.trellis"] = torch.zeros((4, 8, 2, 16), dtype=torch.int32)
     save_file(t, str(tmp_path / "model.safetensors"))
-    with pytest.raises(RuntimeError, match="trellis"):
+    with pytest.raises(RuntimeError, match="suh"):
         MLXAdapter(tmp_path)
