@@ -11,8 +11,9 @@ using only NumPy, PyTorch, and safetensors (zero external runtime dependencies):
   packed 1-bit ``U32`` Rademacher signs (with ``signs_alias_json`` and shared gate/up signs),
   orthonormal FWHT-128, and ``orig_shapes_json`` cropping.
 - Per-expert ragged 3D MoE tensors (``.trellis_flat``, ``.expert_bpw_x2``, ``.expert_codebook_id``).
-- Auxiliary passthrough formats: ``int8_gs64``, ``nf4_gs64`` (PLE/MTP), ``F8_E4M3`` FP8 PLE
-  (shared or per-shard scalar ``.weight_scale``), and plain tensors (preserving integer/bool dtypes).
+- Auxiliary passthrough formats: ``int8_gs64``, ``nf4_gs64`` (PLE/MTP), ``F8_E4M3`` FP8 (PLE scalar
+  ``.weight_scale`` or general blockwise/per-channel/UE8M0 passthrough scales), and plain tensors
+  (preserving integer/bool dtypes).
 """
 from __future__ import annotations
 
@@ -21,6 +22,7 @@ import functools
 import hashlib
 import json
 import math
+import re
 import struct
 from pathlib import Path
 from typing import Any
@@ -65,6 +67,24 @@ _UTQ_PART_SUFFIXES = (
     ".expert_bpw_x2", ".expert_codebook_id", ".expert_offsets",
 )
 _FLOAT_SCALE_DTYPES: frozenset[str] = frozenset({"F16", "BF16", "F32"})
+_FP8_PASSTHROUGH_SCALE_DTYPES: frozenset[str] = frozenset({"F16", "BF16", "F32", "U8", "F8_E8M0"})
+_FP8_PASSTHROUGH_SCALE_SUFFIXES: tuple[str, ...] = (".weight_scale_inv", ".weight_scale", ".scale_inv", ".scale")
+_FP8_ALT_SCALE_SUFFIXES: tuple[str, ...] = ("_weight_scale_inv", "_weight_scale", "_scale_inv")
+_STRICT_ORPHAN_SCALE_SUFFIXES: tuple[str, ...] = (
+    ".weight_scale_inv", ".weight_scale", ".scale_inv", ".scale",
+    "_weight_scale_inv", "_weight_scale",
+)
+_BACKBONE_LAYER_RX = re.compile(r"^(?:(?:model\.language_model|language_model\.model|model)\.)?layers\.(\d+)\.")
+_PLE_NGRAM_RX = re.compile(r"(?:^|[._])ngram_embedding(?:$|[._])")
+_VISUAL_COMPONENTS: frozenset[str] = frozenset({
+    "visual", "vision", "vision_tower", "vision_model", "aligner",
+    "mm_projector", "multi_modal_projector", "embed_vision",
+})
+_MOE_EXPERT_LAYOUTS: tuple[tuple[str, str, str, str], ...] = (
+    (".mlp.experts", "gate_proj.weight", "up_proj.weight", "down_proj.weight"),
+    (".ffn.experts", "w1.weight", "w3.weight", "w2.weight"),
+    (".block_sparse_moe.experts", "w1.weight", "w3.weight", "w2.weight"),
+)
 _HAD128_INV = 1.0 / math.sqrt(128.0)
 
 
@@ -350,6 +370,68 @@ def dequant_utq_nf4_gs64(
     return (unpacked * scale_f16.to(torch.float32).unsqueeze(-1)).reshape(*lead, k_dim).to(dtype=dtype)
 
 
+def _resolve_fp8_block_dim(dim: int, s_dim: int, hint: int | None, axis: str) -> int:
+    if s_dim <= 0 or s_dim > dim:
+        raise ValueError(f"Incompatible FP8 block scale {axis}={s_dim} for dim={dim}")
+    if s_dim == dim:
+        return 1
+    if hint is not None:
+        if hint <= 0 or (dim + hint - 1) // hint != s_dim:
+            raise ValueError(f"FP8 scale {axis}={s_dim} does not match explicit block size {hint} for dim={dim}")
+        return int(hint)
+    if dim % s_dim == 0:
+        cand = dim // s_dim
+        if cand > 0 and (cand & (cand - 1)) == 0:
+            return cand
+    raise ValueError(
+        f"Ambiguous FP8 block scale {axis}={s_dim} for dim={dim} without explicit weight_block_size"
+    )
+
+
+def dequant_utq_fp8_passthrough(
+    weight_fp8: torch.Tensor,
+    scale: torch.Tensor,
+    *,
+    block_shape: tuple[int, int] | None = None,
+    dtype: torch.dtype = torch.bfloat16,
+) -> torch.Tensor:
+    """Dequantize an ``F8_E4M3`` passthrough tensor with scalar, per-channel, or blockwise/UE8M0 scales."""
+    wf = weight_fp8.to(torch.float32)
+    e8m0_dt = getattr(torch, "float8_e8m0fnu", None)
+    if scale.dtype == torch.uint8 or (e8m0_dt is not None and scale.dtype == e8m0_dt):
+        u8 = scale.view(torch.uint8).to(device=wf.device)
+        if bool((u8 == 255).any()):
+            raise ValueError("Invalid UE8M0 scale value 255 (NaN)")
+        sf = torch.pow(2.0, u8.to(torch.float32) - 127.0)
+    else:
+        sf = scale.to(device=wf.device, dtype=torch.float32)
+    if sf.ndim == 0 or int(sf.numel()) == 1:
+        return (wf * sf.reshape(())).to(dtype=dtype)
+    if sf.shape == wf.shape:
+        return (wf * sf).to(dtype=dtype)
+    if wf.ndim not in (2, 3):
+        raise ValueError(f"Unsupported FP8 passthrough rank {wf.ndim} for shape {tuple(wf.shape)}")
+    rows, cols = int(wf.shape[-2]), int(wf.shape[-1])
+    if wf.ndim == 2 and sf.ndim == 1:
+        if int(sf.shape[0]) == rows:
+            return (wf * sf.unsqueeze(-1)).to(dtype=dtype)
+        if int(sf.shape[0]) == cols:
+            return (wf * sf.unsqueeze(0)).to(dtype=dtype)
+        raise ValueError(f"Incompatible 1D FP8 scale shape {tuple(sf.shape)} for weight {tuple(wf.shape)}")
+    if sf.shape == wf.shape[:-1]:
+        return (wf * sf.unsqueeze(-1)).to(dtype=dtype)
+    if sf.shape == (*wf.shape[:-1], 1) or sf.shape == (*wf.shape[:-2], 1, cols) or sf.shape == (*wf.shape[:-2], 1, 1):
+        return (wf * sf).to(dtype=dtype)
+    if sf.ndim == wf.ndim and sf.shape[:-2] == wf.shape[:-2]:
+        sr, sc = int(sf.shape[-2]), int(sf.shape[-1])
+        bo_hint, bi_hint = (int(block_shape[0]), int(block_shape[1])) if block_shape is not None else (None, None)
+        br = _resolve_fp8_block_dim(rows, sr, bo_hint, "rows")
+        bc = _resolve_fp8_block_dim(cols, sc, bi_hint, "cols")
+        sf_exp = sf.repeat_interleave(br, dim=-2)[..., :rows, :].repeat_interleave(bc, dim=-1)[..., :cols]
+        return (wf * sf_exp).to(dtype=dtype)
+    raise ValueError(f"Incompatible FP8 scale shape {tuple(sf.shape)} for weight {tuple(wf.shape)}")
+
+
 def _read_shard_metadata(path: Path) -> dict[str, Any]:
     with path.open("rb") as f:
         raw_len = f.read(8)
@@ -393,7 +475,36 @@ def _check_features(feats: Any, label: str) -> list[str]:
     return list(feats)
 
 
-def _validate_utq_config(ckpt_dir: Path) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+def _extract_num_hidden_layers(hf_cfg: dict[str, Any] | None) -> int | None:
+    if not isinstance(hf_cfg, dict):
+        return None
+    for sub in (hf_cfg, hf_cfg.get("text_config")):
+        if isinstance(sub, dict):
+            n = sub.get("num_hidden_layers")
+            if isinstance(n, int) and not isinstance(n, bool) and n > 0:
+                return n
+    return None
+
+
+def _extract_fp8_block_shape(hf_cfg: dict[str, Any] | None) -> tuple[int, int] | None:
+    if isinstance(hf_cfg, dict):
+        qcfg = hf_cfg.get("quantization_config")
+        for sub in (qcfg, hf_cfg):
+            if isinstance(sub, dict) and "weight_block_size" in sub and sub["weight_block_size"] is not None:
+                blk = sub["weight_block_size"]
+                if (
+                    isinstance(blk, (list, tuple))
+                    and len(blk) == 2
+                    and all(isinstance(d, int) and not isinstance(d, bool) and d > 0 for d in blk)
+                ):
+                    return (int(blk[0]), int(blk[1]))
+                raise ValueError(f"config.json: invalid weight_block_size={blk!r} (expected two positive ints)")
+    return None
+
+
+def _validate_utq_config(
+    ckpt_dir: Path,
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None, int | None, tuple[int, int] | None]:
     cfg: dict[str, Any] | None = None
     cfg_path = ckpt_dir / "utq_config.json"
     if cfg_path.is_file():
@@ -441,22 +552,25 @@ def _validate_utq_config(ckpt_dir: Path) -> tuple[dict[str, Any] | None, dict[st
             for tname, sp in wmap.items():
                 _check_safe_rel_path(ckpt_dir, sp, f"model.safetensors.index.json:weight_map[{tname!r}]")
     qcfg: dict[str, Any] | None = None
+    hf_cfg: dict[str, Any] | None = None
     hf_cfg_path = ckpt_dir / "config.json"
     if hf_cfg_path.is_file():
-        hf_cfg = json.loads(hf_cfg_path.read_text(encoding="utf-8"))
-        cand = hf_cfg.get("quantization_config") if isinstance(hf_cfg, dict) else None
-        if isinstance(cand, dict) and (
-            str(cand.get("quant_method") or "").lower() == "utq"
-            or str(cand.get("format") or "").lower() == "utq.v1"
-        ):
-            qcfg = cand
-            if "min_reader_version" in qcfg:
-                mv = _strict_int(qcfg["min_reader_version"], "config.json:quantization_config.min_reader_version")
-                if not (1 <= mv <= UTQ_MAX_READER_VERSION):
-                    raise ValueError(f"config.json: unsupported min_reader_version={mv}")
-            if "required_features" in qcfg:
-                _check_features(qcfg["required_features"], "config.json:quantization_config")
-    return cfg, qcfg
+        raw_hf_cfg = json.loads(hf_cfg_path.read_text(encoding="utf-8"))
+        if isinstance(raw_hf_cfg, dict):
+            hf_cfg = raw_hf_cfg
+            cand = hf_cfg.get("quantization_config")
+            if isinstance(cand, dict) and (
+                str(cand.get("quant_method") or "").lower() == "utq"
+                or str(cand.get("format") or "").lower() == "utq.v1"
+            ):
+                qcfg = cand
+                if "min_reader_version" in qcfg:
+                    mv = _strict_int(qcfg["min_reader_version"], "config.json:quantization_config.min_reader_version")
+                    if not (1 <= mv <= UTQ_MAX_READER_VERSION):
+                        raise ValueError(f"config.json: unsupported min_reader_version={mv}")
+                if "required_features" in qcfg:
+                    _check_features(qcfg["required_features"], "config.json:quantization_config")
+    return cfg, qcfg, _extract_num_hidden_layers(hf_cfg), _extract_fp8_block_shape(hf_cfg)
 
 
 def _validate_utq_shard_meta(meta: dict[str, Any], sname: str, *, has_rect: bool, has_flat: bool) -> list[str]:
@@ -506,28 +620,38 @@ def _validate_utq_shard_meta(meta: dict[str, Any], sname: str, *, has_rect: bool
     return feats
 
 
-def _is_ple_key(name: str) -> bool:
-    return "ngram_embedding" in name or ".ple." in name
-
-
-_PLE_TABLE_TOKS = (
-    "ngram_embedding", "embed_tokens_per_layer", "per_layer_token_embd", "token_embd_per_layer", "engram",
-)
-_VISUAL_TOKS = ("vision_tower", "visual.", "vision_model", "mm_projector", "multi_modal_projector")
+def _is_ple_ngram_key(name: str) -> bool:
+    """True only for Qwen4-style N-gram PLE table paths (never matching ``engram_embedding`` or ``.ple.linear``)."""
+    return bool(_PLE_NGRAM_RX.search(name.lower()))
 
 
 def _is_ple_table_key(name: str) -> bool:
+    """True only for host-RAM offloaded PLE (ngram_embedding) or Engram table tensors."""
     low = name.lower()
-    return any(tok in low for tok in _PLE_TABLE_TOKS)
+    if _is_ple_ngram_key(low):
+        return True
+    parts = low.split(".")
+    for i, part in enumerate(parts):
+        if part in ("engram_embed", "engram_embedding", "engram_table"):
+            return True
+        if part == "engram" and i + 1 < len(parts) and parts[i + 1] in ("embed", "table", "weight"):
+            return True
+    return False
 
 
 def _is_visual_key(name: str) -> bool:
-    low = name.lower()
-    return any(tok in low for tok in _VISUAL_TOKS)
+    parts = name.lower().split(".")
+    return any(p in _VISUAL_COMPONENTS for p in parts)
 
 
-def _is_mtp_key(name: str) -> bool:
-    return name.startswith("mtp.") or ".mtp." in name or ".mtp_" in name
+def _is_mtp_key(name: str, num_hidden_layers: int | None = None) -> bool:
+    if name.startswith("mtp.") or ".mtp." in name or ".mtp_" in name:
+        return True
+    if num_hidden_layers is not None and not _is_visual_key(name):
+        m = _BACKBONE_LAYER_RX.match(name)
+        if m is not None and int(m.group(1)) >= num_hidden_layers:
+            return True
+    return False
 
 
 def _raw_tensor_nbytes(info: dict[str, Any]) -> int:
@@ -613,14 +737,22 @@ def _open_utq_if_detected(
 
 
 def _ple_table_dtype_label(ram_dtypes: set[str]) -> tuple[str, str]:
-    pairs = (
-        ("NF4_GS64", ("nf4_gs64", "NF4")), ("FP8_E4M3", ("fp8", "FP8")),
-        ("BF16", ("bf16", "BF16")), ("F16", ("fp16", "FP16")),
-    )
-    for key, pair in pairs:
-        if key in ram_dtypes:
-            return pair
-    return "none", ""
+    if not ram_dtypes:
+        return "none", ""
+    known = {
+        "NF4_GS64": ("nf4-gs64", "NF4"),
+        "FP8_E4M3": ("fp8_e4m3", "FP8"),
+        "INT8_GS64": ("int8-gs64", "INT8"),
+        "BF16": ("bf16", "BF16"),
+        "F16": ("fp16", "FP16"),
+        "F32": ("fp32", "FP32"),
+    }
+    if len(ram_dtypes) > 1:
+        return "mixed", "mixed"
+    only = next(iter(ram_dtypes))
+    if only in known:
+        return known[only]
+    return only.lower(), only
 
 
 def _resolve_shard_signs(pfx: str, keys: set[str], signs_alias: dict[str, str], sname: str) -> str:
@@ -699,7 +831,9 @@ class UTQAdapter(QuantAdapter):
         self._fuse_moe_experts = bool(fuse_moe_experts)
         if not self.ckpt_dir.is_dir():
             raise FileNotFoundError(f"UTQ checkpoint folder not found: {self.ckpt_dir}")
-        utq_cfg, hf_qcfg = _validate_utq_config(self.ckpt_dir)
+        utq_cfg, hf_qcfg, num_hidden_layers, fp8_block_shape = _validate_utq_config(self.ckpt_dir)
+        self._num_hidden_layers = num_hidden_layers
+        self._fp8_block_shape = fp8_block_shape
         files, raw, owners, shard_meta = (
             _preinspected if _preinspected is not None else _inspect_utq_dir(self.ckpt_dir, variant)
         )
@@ -722,7 +856,7 @@ class UTQAdapter(QuantAdapter):
             hf_qcfg.get("packaging_mode") == "complete" or "required_features" in hf_qcfg
         ) and "per_expert_bpw" not in (hf_qcfg.get("required_features") or []):
             raise ValueError("config.json: .trellis_flat requires 'per_expert_bpw' in required_features")
-        n_int8, n_nf4, n_fp8_ple = self._register_aux_and_plain(raw, owners, consumed)
+        n_int8, n_nf4, n_fp8_ple, n_fp8_pt = self._register_aux_and_plain(raw, owners, consumed)
         self._moe_fused, self._moe_replaced_split = self._register_moe_aliases()
         self._report = self._build_autopsy(files, raw, owners)
         super().__init__(AdapterSpec(
@@ -731,6 +865,7 @@ class UTQAdapter(QuantAdapter):
             extra={
                 "n_trellis_tensors": n_trellis, "n_ragged_tensors": n_ragged,
                 "n_int8_gs64": n_int8, "n_nf4_gs64": n_nf4, "n_fp8_ple": n_fp8_ple,
+                "n_fp8_passthrough": n_fp8_pt,
                 "n_fused_moe_aliases": len(self._moe_fused), "rates_bpw_histogram": dict(sorted(rate_hist.items())),
             },
         ))
@@ -896,17 +1031,18 @@ class UTQAdapter(QuantAdapter):
 
     def _register_aux_and_plain(
         self, raw: dict[str, Any], owners: dict[str, str], consumed: set[str]
-    ) -> tuple[int, int, int]:
-        n_int8 = n_nf4 = n_fp8_ple = 0
-        all_keys = set(owners)
+    ) -> tuple[int, int, int, int]:
+        n_int8 = n_nf4 = n_fp8_ple = n_fp8_pt = 0
+        all_keys = {k for k in owners if not k.startswith("__pad")}
         orphans = sorted(k for k in (all_keys - consumed) if k.endswith(_UTQ_PART_SUFFIXES))
         if orphans:
             raise ValueError(f"Orphan UTQ tensor(s) without valid owning projection: {orphans[:5]!r}")
         for k in sorted(all_keys - consumed):
-            if k in consumed:
+            if k in consumed or k.endswith(_STRICT_ORPHAN_SCALE_SUFFIXES) or k.endswith(_FP8_ALT_SCALE_SUFFIXES):
                 continue
             dt = str(raw[k].get("dtype") or "")
-            sc_k = f"{k[:-7] if k.endswith('.weight') else k}.weight_scale"
+            stem = k[:-7] if k.endswith(".weight") else k
+            sc_k = f"{stem}.weight_scale"
             if dt == "I8":
                 if sc_k not in all_keys:
                     raise ValueError(f"int8_gs64 tensor {k!r} missing companion {sc_k!r}")
@@ -917,20 +1053,29 @@ class UTQAdapter(QuantAdapter):
                     "payload_raw": [k], "owned_raw": [k, sc_k], "shared_raw": [], "autopsy_dtype": "INT8_GS64",
                 }
                 n_int8 += 1
-            elif dt == "U8" and (_is_ple_key(k) or _is_mtp_key(k)):
-                if sc_k not in all_keys:
-                    raise ValueError(f"nf4_gs64 tensor {k!r} missing companion {sc_k!r}")
+            elif dt == "U8" and (_is_ple_ngram_key(k) or _is_mtp_key(k, self._num_hidden_layers)):
                 rsh = tuple(int(x) for x in raw[k]["shape"])
-                if len(rsh) < 1:
-                    raise ValueError(f"nf4_gs64 tensor {k!r} must have rank >= 1")
-                consumed.update((k, sc_k))
-                self._logical[k] = {
-                    "kind": "nf4_gs64", "weight": k, "scale": sc_k,
-                    "logical_shape": (*rsh[:-1], rsh[-1] * 2), "primary": k,
-                    "payload_raw": [k], "owned_raw": [k, sc_k], "shared_raw": [], "autopsy_dtype": "NF4_GS64",
-                }
-                n_nf4 += 1
-            elif dt == "F8_E4M3" and _is_ple_key(k):
+                if sc_k in all_keys:
+                    if len(rsh) < 1:
+                        raise ValueError(f"nf4_gs64 tensor {k!r} must have rank >= 1")
+                    consumed.update((k, sc_k))
+                    self._logical[k] = {
+                        "kind": "nf4_gs64", "weight": k, "scale": sc_k,
+                        "logical_shape": (*rsh[:-1], rsh[-1] * 2), "primary": k,
+                        "payload_raw": [k], "owned_raw": [k, sc_k], "shared_raw": [], "autopsy_dtype": "NF4_GS64",
+                    }
+                    n_nf4 += 1
+                elif (
+                    _is_ple_ngram_key(k)
+                    or (
+                        len(rsh) in (2, 3)
+                        and rsh[-1] >= 32
+                        and rsh[-1] % 32 == 0
+                        and (k.endswith(".weight") or k.endswith("_proj"))
+                    )
+                ):
+                    raise ValueError(f"nf4_gs64 tensor {k!r} missing companion {sc_k!r}")
+            elif dt == "F8_E4M3" and _is_ple_ngram_key(k):
                 wsh = raw[k].get("shape") or []
                 if len(wsh) != 2 or int(wsh[0]) <= 0 or int(wsh[1]) <= 0:
                     raise ValueError(f"FP8 PLE weight {k!r}: expected positive 2D shape, got {wsh!r}")
@@ -944,47 +1089,95 @@ class UTQAdapter(QuantAdapter):
                     "shared_raw": [] if sc_owned else [chosen_sc], "autopsy_dtype": "FP8_E4M3",
                 }
                 n_fp8_ple += 1
+            elif dt == "F8_E4M3":
+                cands: list[str] = []
+                for base_s in (stem, k):
+                    for suf in _FP8_PASSTHROUGH_SCALE_SUFFIXES:
+                        ck = f"{base_s}{suf}"
+                        if ck not in cands:
+                            cands.append(ck)
+                for suf in (*_FP8_ALT_SCALE_SUFFIXES, "_scale"):
+                    ck = f"{k}{suf}"
+                    if ck not in cands:
+                        cands.append(ck)
+                found_sc = [ck for ck in cands if ck in all_keys]
+                if not found_sc:
+                    raise ValueError(
+                        f"FP8 passthrough tensor {k!r} missing companion scale "
+                        f"({_FP8_PASSTHROUGH_SCALE_SUFFIXES})"
+                    )
+                if len(found_sc) > 1:
+                    raise ValueError(f"Ambiguous FP8 scale tensors for {k!r}: {found_sc!r}")
+                chosen_sc = found_sc[0]
+                if chosen_sc in consumed:
+                    raise ValueError(f"FP8 scale tensor {chosen_sc!r} already claimed by another weight")
+                sc_dt = str(raw[chosen_sc].get("dtype") or "")
+                if sc_dt not in _FP8_PASSTHROUGH_SCALE_DTYPES:
+                    raise ValueError(f"FP8 scale {chosen_sc!r}: unsupported dtype {sc_dt!r}")
+                consumed.update((k, chosen_sc))
+                self._logical[k] = {
+                    "kind": "fp8_passthrough", "weight": k, "scale": chosen_sc,
+                    "logical_shape": tuple(int(x) for x in raw[k]["shape"]), "primary": k,
+                    "payload_raw": [k], "owned_raw": [k, chosen_sc], "shared_raw": [],
+                    "autopsy_dtype": "FP8_E4M3",
+                }
+                n_fp8_pt += 1
+        orphan_scales = sorted(
+            k for k in (all_keys - consumed)
+            if k.endswith(_STRICT_ORPHAN_SCALE_SUFFIXES) or k.endswith(_FP8_ALT_SCALE_SUFFIXES)
+        )
+        if orphan_scales:
+            raise ValueError(f"Orphan quantization scale tensor(s) without owning weight: {orphan_scales[:5]!r}")
         for k in sorted(all_keys - consumed):
             self._logical[k] = {
                 "kind": "plain", "key": k, "logical_shape": tuple(int(x) for x in raw[k]["shape"]),
                 "primary": k, "payload_raw": [k], "owned_raw": [k], "shared_raw": [],
                 "autopsy_dtype": str(raw[k].get("dtype") or "UNKNOWN"),
             }
-        return n_int8, n_nf4, n_fp8_ple
+        return n_int8, n_nf4, n_fp8_ple, n_fp8_pt
 
     def _register_moe_aliases(self) -> tuple[dict[str, dict[str, Any]], set[str]]:
         moe_fused: dict[str, dict[str, Any]] = {}
         moe_replaced: set[str] = set()
-        exp_prefixes = {
-            lname[: -len(suf)] + ".mlp.experts"
-            for lname in self._logical
-            for suf in (".mlp.experts.gate_proj.weight", ".mlp.experts.up_proj.weight", ".mlp.experts.down_proj.weight")
-            if lname.endswith(suf)
-        }
-        for exp_pfx in sorted(exp_prefixes):
-            gk, uk, fk = f"{exp_pfx}.gate_proj.weight", f"{exp_pfx}.up_proj.weight", f"{exp_pfx}.gate_up_proj"
-            if ((gk in self._logical or uk in self._logical)
-                    and (fk in self._logical or f"{fk}.weight" in self._logical)):
-                raise ValueError(f"Conflicting physical fused and split MoE gate/up tensors for {exp_pfx!r}")
-            if gk in self._logical and uk in self._logical:
-                gs = tuple(int(x) for x in self._logical[gk]["logical_shape"])
-                us = tuple(int(x) for x in self._logical[uk]["logical_shape"])
-                if len(gs) != len(us) or gs != us:
-                    raise ValueError(f"MoE gate/up shape mismatch for {exp_pfx!r}: gate={gs}, up={us}")
-                if len(gs) == 3:
-                    moe_fused[fk] = {
-                        "kind": "fused_gate_up", "gate": gk, "up": uk,
-                        "shape": (gs[0], gs[1] + us[1], gs[2]), "gate_inter": gs[1],
-                    }
-                    moe_replaced.update((gk, uk))
-            dk, ak = f"{exp_pfx}.down_proj.weight", f"{exp_pfx}.down_proj"
-            if dk in self._logical:
-                if ak in self._logical:
-                    raise ValueError(f"Conflicting physical fused and split MoE down tensors for {exp_pfx!r}")
-                ds = tuple(int(x) for x in self._logical[dk]["logical_shape"])
-                if len(ds) == 3:
-                    moe_fused[ak] = {"kind": "alias", "target": dk, "shape": ds}
-                    moe_replaced.add(dk)
+        for parent_suf, gate_leaf, up_leaf, down_leaf in _MOE_EXPERT_LAYOUTS:
+            exp_prefixes = {
+                lname[: -len(f"{parent_suf}.{leaf}")] + parent_suf
+                for lname in self._logical
+                for leaf in (gate_leaf, up_leaf, down_leaf)
+                if lname.endswith(f"{parent_suf}.{leaf}")
+            }
+            for exp_pfx in sorted(exp_prefixes):
+                gk, uk, fk = f"{exp_pfx}.{gate_leaf}", f"{exp_pfx}.{up_leaf}", f"{exp_pfx}.gate_up_proj"
+                if ((gk in self._logical or uk in self._logical)
+                        and (fk in self._logical or f"{fk}.weight" in self._logical)):
+                    raise ValueError(f"Conflicting physical fused and split MoE gate/up tensors for {exp_pfx!r}")
+                gu_shape: tuple[int, ...] | None = None
+                if gk in self._logical and uk in self._logical:
+                    gs = tuple(int(x) for x in self._logical[gk]["logical_shape"])
+                    us = tuple(int(x) for x in self._logical[uk]["logical_shape"])
+                    if len(gs) != len(us) or gs != us:
+                        raise ValueError(f"MoE gate/up shape mismatch for {exp_pfx!r}: gate={gs}, up={us}")
+                    if len(gs) == 3:
+                        gu_shape = gs
+                        moe_fused[fk] = {
+                            "kind": "fused_gate_up", "gate": gk, "up": uk,
+                            "shape": (gs[0], gs[1] + us[1], gs[2]), "gate_inter": gs[1],
+                        }
+                        moe_replaced.update((gk, uk))
+                dk, ak = f"{exp_pfx}.{down_leaf}", f"{exp_pfx}.down_proj"
+                if dk in self._logical:
+                    if ak in self._logical or (f"{ak}.weight" != dk and f"{ak}.weight" in self._logical):
+                        raise ValueError(f"Conflicting physical fused and split MoE down tensors for {exp_pfx!r}")
+                    ds = tuple(int(x) for x in self._logical[dk]["logical_shape"])
+                    if gu_shape is not None:
+                        exp_ds = (gu_shape[0], gu_shape[2], gu_shape[1])
+                        if ds != exp_ds:
+                            raise ValueError(
+                                f"MoE down_proj shape mismatch for {exp_pfx!r}: down={ds}, expected {exp_ds}"
+                            )
+                    if len(ds) == 3:
+                        moe_fused[ak] = {"kind": "alias", "target": dk, "shape": ds}
+                        moe_replaced.add(dk)
         return moe_fused, moe_replaced
 
     def _build_autopsy(self, files: dict[str, Any], raw: dict[str, Any], owners: dict[str, str]) -> dict[str, Any]:
@@ -1004,10 +1197,12 @@ class UTQAdapter(QuantAdapter):
             params = int(math.prod(shape)) if shape else 1
             nb = int(per_bytes[lname])
             raw_keys = (*entry["owned_raw"], *entry["shared_raw"])
+            is_aux_non_dec = _is_visual_key(lname) or _is_mtp_key(lname, self._num_hidden_layers)
+            mod = "vision_or_mtp" if is_aux_non_dec else classify_tensor_module(lname)
             tensor_infos.append(TensorInfo(
                 name=lname, shape=shape, dtype=str(entry["autopsy_dtype"]), nbytes=nb, params=params,
                 effective_bpw=(8.0 * nb / params) if params > 0 else 0.0,
-                module=classify_tensor_module(lname), layer=extract_layer_index(lname),
+                module=mod, layer=extract_layer_index(lname),
                 source_file=owners[entry["primary"]],
                 raw_dtypes=tuple(sorted({str(raw[rk].get("dtype") or "") for rk in raw_keys})),
             ))
@@ -1023,7 +1218,7 @@ class UTQAdapter(QuantAdapter):
         for ti in tensor_infos:
             if _is_visual_key(ti.name):
                 vis_b += ti.nbytes
-            elif _is_mtp_key(ti.name):
+            elif _is_mtp_key(ti.name, self._num_hidden_layers):
                 mtp_b += ti.nbytes
             elif _is_ple_table_key(ti.name):
                 ram_b += ti.nbytes
@@ -1034,14 +1229,17 @@ class UTQAdapter(QuantAdapter):
             else:
                 dec_b += ti.nbytes
                 dec_p += ti.params
-        indep_raw = sum(_raw_tensor_nbytes(raw[k]) for k in owners)
+        pad_keys = {k for k in owners if k.startswith("__pad")}
+        indep_raw = sum(_raw_tensor_nbytes(raw[k]) for k in owners if k not in pad_keys)
         if (dec_b + ram_b + vis_b + mtp_b != int(report["active_weight_bytes"])
-                or len(counted) != len(owners)
+                or len(counted) != (len(owners) - len(pad_keys))
                 or int(report["active_weight_bytes"]) != indep_raw):
             raise AssertionError("UTQ autopsy raw-byte conservation failed")
 
         r_pay = r_inc = r_par = 0
         for lname, entry in self._logical.items():
+            if (_is_visual_key(lname) or _is_mtp_key(lname, self._num_hidden_layers)):
+                continue
             if classify_tensor_module(lname) == "routed_experts":
                 r_pay += sum(_raw_tensor_nbytes(raw[rk]) for rk in entry.get("payload_raw", ()))
                 r_inc += int(per_bytes[lname])
@@ -1057,7 +1255,7 @@ class UTQAdapter(QuantAdapter):
         tbl_kind = "Engram" if (has_engram and not has_ple) else "PLE"
         if ram_b > 0 and ram_p > 0:
             pb = 8.0 * float(ram_b) / float(ram_p)
-            fmt_map = {"nf4_gs64": "nf4_gs64", "fp8": "fp8_e4m3", "bf16": "bf16 exact", "fp16": "fp16 exact"}
+            fmt_map = {"nf4-gs64": "nf4-gs64", "fp8_e4m3": "fp8_e4m3", "bf16": "bf16 exact", "fp16": "fp16 exact"}
             fmt_desc = fmt_map.get(ple_short, ple_short)
             report["ple_mode_short"] = ple_short
             report["ple_table_component_desc"] = f"{fmt_desc} ({pb:.2f} bpw, {ram_gib:.2f} GiB)"
@@ -1065,6 +1263,7 @@ class UTQAdapter(QuantAdapter):
             report["ple_mode_short"] = "none"
             report["ple_table_component_desc"] = "none"
 
+        ovh_b = max(0, int(report["disk_bytes"]) - int(report["active_weight_bytes"]))
         report.update({
             "gpu_vram_bytes": int(dec_b), "gpu_vram_gib": float(dec_b) / gib,
             "ram_offload_bytes": int(ram_b), "ram_offload_gib": ram_gib,
@@ -1074,6 +1273,9 @@ class UTQAdapter(QuantAdapter):
             "decoder_params": int(dec_p),
             "decoder_effective_bpw": (8.0 * dec_b / dec_p) if dec_p > 0 else None,
         })
+        if ovh_b > 0:
+            report["container_overhead_bytes"] = int(ovh_b)
+            report["container_overhead_gib"] = float(ovh_b) / gib
         if vis_b > 0:
             report["visual_excluded_gib"] = float(vis_b) / gib
         if mtp_b > 0:
@@ -1150,6 +1352,10 @@ class UTQAdapter(QuantAdapter):
             w = self._read_raw(e["weight"]).to(device=device, dtype=torch.float32)
             s = self._read_raw(e["scale"]).to(device=device, dtype=torch.float32).reshape(())
             return (w * s).to(dtype=dtype)
+        if kind == "fp8_passthrough":
+            w = self._read_raw(e["weight"]).to(device=device)
+            s = self._read_raw(e["scale"]).to(device=device)
+            return dequant_utq_fp8_passthrough(w, s, block_shape=self._fp8_block_shape, dtype=dtype)
         raise ValueError(f"Unsupported UTQ logical tensor kind: {kind!r}")
 
     def autopsy(self) -> dict[str, Any]:
@@ -1207,6 +1413,9 @@ class UTQAdapter(QuantAdapter):
             meta["visual_excluded_gib"] = float(vis_e)
         if mtp_e is not None and float(mtp_e) > 0.0:
             meta["mtp_excluded_gib"] = float(mtp_e)
+        ovh_g = rep.get("container_overhead_gib")
+        if ovh_g is not None and float(ovh_g) > 0.0:
+            meta["container_overhead_gib"] = float(ovh_g)
         if rep.get("routed_bpw_payload") is not None:
             meta["routed_bpw"] = round(float(rep["routed_bpw_payload"]), 4)
         if rep.get("routed_bpw_inc_meta") is not None:

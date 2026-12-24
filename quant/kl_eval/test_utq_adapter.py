@@ -20,6 +20,7 @@ from quant.kl_eval.loaders import (
     MLXAdapter,
     UTQAdapter,
     build_utq_signed_i8_lut,
+    dequant_utq_fp8_passthrough,
     dequant_utq_int8_gs64,
     dequant_utq_nf4_gs64,
     dequant_utq_trellis,
@@ -140,21 +141,27 @@ def _cfg(**overrides) -> dict:
     return c
 
 
-def _dense_trellis(rng: np.random.Generator, n_rt: int, n_cb: int, rx2: int, pfx: str) -> dict[str, np.ndarray]:
+def _dense_trellis(
+    rng: np.random.Generator, n_rt: int, n_cb: int, rx2: int, pfx: str, *, experts: int | None = None
+) -> dict[str, np.ndarray]:
+    t_sh = (experts, n_rt, n_cb, 4 * rx2) if experts is not None else (n_rt, n_cb, 4 * rx2)
+    s_sh = (experts, n_rt * 32) if experts is not None else (n_rt * 32,)
     return {
-        f"{pfx}.trellis": rng.integers(0, 2**32, size=(n_rt, n_cb, 4 * rx2), dtype=np.uint32),
-        f"{pfx}.scales": rng.random((n_rt * 32,), dtype=np.float32) * 0.05 + 0.01,
+        f"{pfx}.trellis": rng.integers(0, 2**32, size=t_sh, dtype=np.uint32),
+        f"{pfx}.scales": rng.random(s_sh, dtype=np.float32) * 0.05 + 0.01,
         f"{pfx}.signs": rng.integers(0, 2**32, size=(n_cb * 8 // 32,), dtype=np.uint32),
     }
 
 
-def _ragged_tensors(rng: np.random.Generator, pfx: str, eb_dt=np.uint8, ec_dt=np.uint8) -> dict[str, np.ndarray]:
-    e0 = rng.integers(0, 2**32, size=(1 * 16 * 8,), dtype=np.uint32)
-    e1 = rng.integers(0, 2**32, size=(1 * 16 * 32,), dtype=np.uint32)
+def _ragged_tensors(
+    rng: np.random.Generator, pfx: str, eb_dt=np.uint8, ec_dt=np.uint8, *, n_rt: int = 1, n_cb: int = 16
+) -> dict[str, np.ndarray]:
+    e0 = rng.integers(0, 2**32, size=(n_rt * n_cb * 8,), dtype=np.uint32)
+    e1 = rng.integers(0, 2**32, size=(n_rt * n_cb * 32,), dtype=np.uint32)
     return {
         f"{pfx}.trellis_flat": np.concatenate([e0, e1]),
-        f"{pfx}.scales": rng.random((2, 32), dtype=np.float32) * 0.05 + 0.01,
-        f"{pfx}.signs": rng.integers(0, 2**32, size=(4,), dtype=np.uint32),
+        f"{pfx}.scales": rng.random((2, n_rt * 32), dtype=np.float32) * 0.05 + 0.01,
+        f"{pfx}.signs": rng.integers(0, 2**32, size=(n_cb * 8 // 32,), dtype=np.uint32),
         f"{pfx}.expert_bpw_x2": np.array([2, 8], dtype=eb_dt),
         f"{pfx}.expert_codebook_id": np.array([0, 2], dtype=ec_dt),
     }
@@ -285,14 +292,17 @@ def test_moe_fused_gate_up_and_down_aliases(tmp_path: Path):
     l0, l1 = "model.language_model.layers.0.mlp.experts", "model.language_model.layers.1.mlp.experts"
     tensors: dict[str, np.ndarray] = {}
     for proj in ("gate_proj", "up_proj", "down_proj"):
+        n_rt = 4 if proj == "down_proj" else 1
         pfx = f"{l0}.{proj}"
-        tensors[f"{pfx}.trellis"] = rng.integers(0, 2**32, size=(2, 1, 16, 16), dtype=np.uint32)
-        tensors[f"{pfx}.scales"] = rng.random((2, 32), dtype=np.float32) * 0.05 + 0.01
+        tensors[f"{pfx}.trellis"] = rng.integers(0, 2**32, size=(2, n_rt, 16, 16), dtype=np.uint32)
+        tensors[f"{pfx}.scales"] = rng.random((2, n_rt * 32), dtype=np.float32) * 0.05 + 0.01
         tensors[f"{pfx}.signs"] = rng.integers(0, 2**32, size=(4,), dtype=np.uint32)
-        tensors.update(_ragged_tensors(rng, f"{l1}.{proj}"))
+        tensors.update(_ragged_tensors(rng, f"{l1}.{proj}", n_rt=n_rt))
+    orig_shapes = {f"{l0}.down_proj": [2, 128, 32], f"{l1}.down_proj": [2, 128, 32]}
     save_np(tensors, str(tmp_path / "model-utq.safetensors"), metadata=_meta(
         codebook_map_json=json.dumps({f"{l0}.{p}": 0 for p in ("gate_proj", "up_proj", "down_proj")}),
         bpw_x2_map_json=json.dumps({f"{l0}.{p}": 4 for p in ("gate_proj", "up_proj", "down_proj")}),
+        orig_shapes_json=json.dumps(orig_shapes),
         required_features_json=json.dumps(["lsb_ring", "packed_1bit_u32_signs", "per_expert_bpw"]),
     ))
     fused = UTQAdapter(tmp_path, fuse_moe_experts=True)
@@ -319,6 +329,16 @@ def test_moe_fused_gate_up_and_down_aliases(tmp_path: Path):
         ("mixed_rank", {
             "model.layers.0.mlp.experts.gate_proj.weight": torch.zeros((16, 128), dtype=torch.bfloat16),
             "model.layers.0.mlp.experts.up_proj.weight": torch.zeros((2, 16, 128), dtype=torch.bfloat16),
+        }),
+        ("bad_down_shape", {
+            "model.layers.0.mlp.experts.gate_proj.weight": torch.zeros((2, 32, 128), dtype=torch.bfloat16),
+            "model.layers.0.mlp.experts.up_proj.weight": torch.zeros((2, 32, 128), dtype=torch.bfloat16),
+            "model.layers.0.mlp.experts.down_proj.weight": torch.zeros((3, 32, 128), dtype=torch.bfloat16),
+        }),
+        ("rank2_down_shape", {
+            "model.layers.0.mlp.experts.gate_proj.weight": torch.zeros((2, 32, 128), dtype=torch.bfloat16),
+            "model.layers.0.mlp.experts.up_proj.weight": torch.zeros((2, 32, 128), dtype=torch.bfloat16),
+            "model.layers.0.mlp.experts.down_proj.weight": torch.zeros((128, 32), dtype=torch.bfloat16),
         }),
     ):
         d = tmp_path / label
@@ -570,7 +590,7 @@ def test_native_autopsy_memory_split_and_projection_only_ple(tmp_path: Path):
     assert aut["routed_bpw_payload"] <= aut["routed_bpw_inc_meta"]
     rm = ad.build_run_meta(arm="test-utq", family="qwen4", teacher_repo="Qwen/Qwen4-35B-A3B",
                            teacher_revision="0" * 40, tokenizer_fingerprint_sha256="1" * 64)
-    assert rm["offload_note"] == "PLE in System RAM" and rm["ple_mode"] in ("nf4_gs64", "fp8")
+    assert rm["offload_note"] == "PLE in System RAM" and rm["ple_mode"] == "mixed"
     _, _, diff = rc.validate_bpw_consistency(
         rm["effective_bpw"], rm["active_weight_bytes"], rm["total_params"], where="test-utq", strict=True,
     )
@@ -649,3 +669,234 @@ def test_build_run_meta_and_leaderboard_invariants(tmp_path: Path):
     with pytest.raises(ValueError, match="quant_revision requires quant_repo"):
         ad.build_run_meta(arm="r", family="qwen4", teacher_repo="Qwen/Qwen4-35B-A3B",
                           teacher_revision="0" * 40, tokenizer_fingerprint_sha256="1" * 64, quant_revision="b" * 40)
+
+
+def test_trailing_mtp_layer_and_container_overhead_conservation(tmp_path: Path):
+    """Trailing backbone layers >= num_hidden_layers are excluded as MTP and conserve disk_size_gib."""
+    rng = np.random.default_rng(71)
+    pfx_l0 = "model.language_model.layers.0.mlp.experts.down_proj"
+    save_np(
+        _dense_trellis(rng, 1, 16, 4, pfx_l0, experts=2),
+        str(tmp_path / "model-utq-L000.safetensors"),
+        metadata=_meta(codebook_id="0", bpw_x2="4"),
+    )
+    mtp_nf4 = torch.from_numpy(rng.integers(0, 256, size=(4, 64), dtype=np.uint8))
+    mtp_sc = torch.from_numpy((rng.random((4, 2), dtype=np.float32) * 0.2 + 0.01).astype(np.float16))
+    mtp_exp_bf16 = torch.ones((2, 16, 32), dtype=torch.bfloat16)
+    mtp_mask = torch.tensor([1, 0, 1, 0], dtype=torch.uint8)
+    vis_hi = torch.ones((8, 16), dtype=torch.bfloat16)
+    vis_nested = torch.ones((4, 16), dtype=torch.bfloat16)
+    pad_buf = torch.zeros((64,), dtype=torch.uint8)
+    save_file({
+        "model.language_model.layers.2.mlp.experts.0.gate_proj.weight": mtp_exp_bf16,
+        "model.language_model.layers.2.eh_proj.weight": mtp_nf4,
+        "model.language_model.layers.2.eh_proj.weight_scale": mtp_sc,
+        "model.language_model.layers.2.mask": mtp_mask,
+        "model.vision_tower.encoder.layers.5.proj.weight": vis_hi,
+        "model.vision.encoder.layers.5.proj.weight": vis_nested,
+        "__pad0": pad_buf,
+    }, str(tmp_path / "model-aux.safetensors"))
+    (tmp_path / "config.json").write_text(json.dumps({
+        "text_config": {"num_hidden_layers": 2, "num_nextn_predict_layers": 1},
+        "quantization_config": {"quant_method": "utq", "format": "utq.v1", "min_reader_version": 1},
+    }))
+
+    ad = UTQAdapter(tmp_path)
+    assert "__pad0" not in ad.list_tensors()
+    assert ad.tensor_kind("model.language_model.layers.2.eh_proj.weight") == "nf4_gs64"
+    assert ad.tensor_kind("model.language_model.layers.2.mask") == "plain"
+    assert ad.load_tensor("model.language_model.layers.2.mask").dtype == torch.uint8
+    torch.testing.assert_close(
+        ad.load_tensor("model.language_model.layers.2.eh_proj.weight", dtype=torch.float32),
+        dequant_utq_nf4_gs64(mtp_nf4, mtp_sc, dtype=torch.float32),
+    )
+    aut = ad.autopsy()
+    mtp_bytes = mtp_exp_bf16.numel() * 2 + mtp_nf4.numel() + mtp_sc.numel() * 2 + mtp_mask.numel()
+    vis_bytes = (vis_hi.numel() + vis_nested.numel()) * 2
+    gib = float(1 << 30)
+    assert abs(aut["mtp_excluded_gib"] - mtp_bytes / gib) < 1e-12
+    assert abs(aut["visual_excluded_gib"] - vis_bytes / gib) < 1e-12
+    assert aut["container_overhead_bytes"] >= pad_buf.numel()
+    # Layer 2 BF16 experts must not pollute routed_bpw (layer 0 is 2.0 bpw payload)
+    assert abs(aut["routed_bpw_payload"] - 2.0) < 1e-9
+    rm = ad.build_run_meta(
+        arm="synth-trailing-mtp", family="glm53", teacher_repo="example/Synthetic-Teacher",
+        teacher_revision="0" * 40, tokenizer_fingerprint_sha256="1" * 64,
+    )
+    reconstructed = (
+        rm["gpu_vram_gib"] + rm["ram_offload_gib"]
+        + rm.get("mtp_excluded_gib", 0.0) + rm.get("visual_excluded_gib", 0.0)
+        + rm.get("container_overhead_gib", 0.0)
+    )
+    assert abs(reconstructed - rm["disk_size_gib"]) < 1e-12
+
+
+def test_non_offload_per_layer_embed_and_embed_vision(tmp_path: Path):
+    """Per-layer embeddings without ngram_embedding/engram stay GPU-resident; embed_vision is excluded."""
+    rng = np.random.default_rng(73)
+    save_np(
+        _dense_trellis(rng, 1, 16, 4, "model.language_model.layers.0.mlp.down_proj"),
+        str(tmp_path / "model-utq.safetensors"),
+        metadata=_meta(codebook_id="0", bpw_x2="4"),
+    )
+    ple_gpu = torch.ones((16, 32), dtype=torch.bfloat16)
+    emb_vis = torch.ones((8, 32), dtype=torch.bfloat16)
+    save_file({
+        "model.language_model.embed_tokens_per_layer.weight": ple_gpu,
+        "model.embed_vision.embedding_projection.weight": emb_vis,
+    }, str(tmp_path / "model-aux.safetensors"))
+
+    ad = UTQAdapter(tmp_path)
+    aut = ad.autopsy()
+    assert aut["ram_offload_bytes"] == 0
+    assert aut["ple_mode_short"] == "none"
+    assert abs(aut["visual_excluded_gib"] - (emb_vis.numel() * 2) / float(1 << 30)) < 1e-12
+
+
+def test_engram_aligner_ffn_moe_aliases_and_fp8_passthrough(tmp_path: Path):
+    """Engram table offload, aligner vision exclusion, w1/w3/w2 MoE fusion, and blockwise/UE8M0 FP8 passthrough."""
+    rng = np.random.default_rng(79)
+    e = 2
+    utq_tensors: dict[str, np.ndarray] = {}
+    for parent in ("layers.0.ffn.experts", "layers.1.block_sparse_moe.experts"):
+        g = _dense_trellis(rng, 8, 16, 4, f"{parent}.w1", experts=e)   # [2, 256, 128]
+        u = _dense_trellis(rng, 8, 16, 4, f"{parent}.w3", experts=e)   # [2, 256, 128]
+        d = _dense_trellis(rng, 4, 32, 4, f"{parent}.w2", experts=e)   # [2, 128, 256]
+        u.pop(f"{parent}.w3.signs")
+        utq_tensors.update(g)
+        utq_tensors.update(u)
+        utq_tensors.update(d)
+    save_np(utq_tensors, str(tmp_path / "model-utq.safetensors"), metadata=_meta(codebook_id="0", bpw_x2="4"))
+
+    # Independent numerical oracle for non-multiple 32x32 blockwise FP8 ([100, 160] -> [4, 5] scales)
+    fp8_rect = torch.from_numpy(rng.normal(size=(100, 160)).astype(np.float32)).to(torch.float8_e4m3fn)
+    fp8_rect_sc = torch.from_numpy((rng.random((4, 5), dtype=np.float32) * 0.5 + 0.25))
+    oracle = torch.empty((100, 160), dtype=torch.float32)
+    fp8_rect_f32 = fp8_rect.float()
+    for br in range(4):
+        r0, r1 = br * 32, min((br + 1) * 32, 100)
+        for bc in range(5):
+            c0, c1 = bc * 32, min((bc + 1) * 32, 160)
+            oracle[r0:r1, c0:c1] = fp8_rect_f32[r0:r1, c0:c1] * float(fp8_rect_sc[br, bc])
+
+    # Ambiguous grid without explicit weight_block_size must fail closed (100/4=25 vs ceil(100/32)=4)
+    with pytest.raises(ValueError, match="Ambiguous FP8 block scale"):
+        dequant_utq_fp8_passthrough(fp8_rect, fp8_rect_sc, block_shape=None, dtype=torch.float32)
+    # Invalid UE8M0 NaN byte 255 must fail closed
+    with pytest.raises(ValueError, match="UE8M0"):
+        dequant_utq_fp8_passthrough(
+            torch.ones((4, 8), dtype=torch.float8_e4m3fn),
+            torch.tensor([[255, 127]] * 4, dtype=torch.uint8),
+            dtype=torch.float32,
+        )
+
+    fp8_ple_proj = torch.ones((32, 64), dtype=torch.float8_e4m3fn)
+    fp8_ple_proj_sc = torch.full((1, 2), 0.5, dtype=torch.float32)
+    fp8_engram = torch.ones((32, 64), dtype=torch.float8_e4m3fn)
+    fp8_engram_u8 = torch.full((32, 2), 128, dtype=torch.uint8)  # UE8M0: 2^(128-127) = 2.0
+    fp8_alt_dot = torch.ones((32, 32), dtype=torch.float8_e4m3fn)
+    fp8_alt_dot_sc = torch.tensor([0.25], dtype=torch.float32)
+    fp8_alt_us = torch.ones((32, 32), dtype=torch.float8_e4m3fn)
+    fp8_alt_us_sc = torch.tensor([0.5], dtype=torch.float32)
+    fp8_alt_us2 = torch.ones((32, 32), dtype=torch.float8_e4m3fn)
+    fp8_alt_us2_sc = torch.tensor([0.75], dtype=torch.float32)
+    engram_projs = {
+        "layers.0.engram.k_weight": torch.ones((4, 8), dtype=torch.bfloat16),
+        "layers.0.engram.embed_proj.weight": torch.ones((4, 8), dtype=torch.bfloat16),
+        "layers.0.engram.embedding_projection.weight": torch.ones((4, 8), dtype=torch.bfloat16),
+        "layers.0.engram.table_proj.weight": torch.ones((4, 8), dtype=torch.bfloat16),
+    }
+    aligner_w = torch.ones((4, 8), dtype=torch.bfloat16)
+    save_file({
+        "layers.0.self_attn.q_proj.weight": fp8_rect,
+        "layers.0.self_attn.q_proj.weight_scale_inv": fp8_rect_sc,
+        "model.layers.0.ple.linear.weight": fp8_ple_proj,
+        "model.layers.0.ple.linear.scale": fp8_ple_proj_sc,
+        "layers.0.engram.embed.weight": fp8_engram,
+        "layers.0.engram.embed.scale": fp8_engram_u8,
+        "layers.0.self_attn.wq.weight": fp8_alt_dot,
+        "layers.0.self_attn.wq.weight.scale": fp8_alt_dot_sc,
+        "layers.0.engram.q_weight": fp8_alt_us,
+        "layers.0.engram.q_weight_scale_inv": fp8_alt_us_sc,
+        "layers.0.engram.v_weight": fp8_alt_us2,
+        "layers.0.engram.v_weight_scale": fp8_alt_us2_sc,
+        **engram_projs,
+        "aligner.w1.weight": aligner_w,
+    }, str(tmp_path / "model-aux.safetensors"))
+    (tmp_path / "config.json").write_text(json.dumps({
+        "quantization_config": {"quant_method": "utq", "weight_block_size": [32, 32]},
+    }))
+
+    ad = UTQAdapter(tmp_path, fuse_moe_experts=True)
+    names = set(ad.list_tensors())
+    for parent in ("layers.0.ffn.experts", "layers.1.block_sparse_moe.experts"):
+        assert f"{parent}.gate_up_proj" in names and f"{parent}.down_proj" in names
+        assert f"{parent}.w1.weight" not in names and f"{parent}.w3.weight" not in names
+        gu = ad.load_tensor(f"{parent}.gate_up_proj", dtype=torch.float32)
+        assert tuple(gu.shape) == (2, 512, 128)
+        assert tuple(ad.load_tensor(f"{parent}.down_proj", dtype=torch.float32).shape) == (2, 128, 256)
+
+    assert ad.tensor_kind("layers.0.self_attn.q_proj.weight") == "fp8_passthrough"
+    assert ad.tensor_kind("model.layers.0.ple.linear.weight") == "fp8_passthrough"
+    assert ad.tensor_kind("layers.0.engram.embed.weight") == "fp8_passthrough"
+    assert ad.tensor_kind("layers.0.self_attn.wq.weight") == "fp8_passthrough"
+    assert ad.tensor_kind("layers.0.engram.q_weight") == "fp8_passthrough"
+    assert ad.tensor_kind("layers.0.engram.v_weight") == "fp8_passthrough"
+    torch.testing.assert_close(
+        ad.load_tensor("layers.0.self_attn.q_proj.weight", dtype=torch.float32), oracle
+    )
+    torch.testing.assert_close(
+        ad.load_tensor("model.layers.0.ple.linear.weight", dtype=torch.float32),
+        torch.full((32, 64), 0.5, dtype=torch.float32),
+    )
+    torch.testing.assert_close(
+        ad.load_tensor("layers.0.engram.embed.weight", dtype=torch.float32),
+        torch.full((32, 64), 2.0, dtype=torch.float32),
+    )
+    torch.testing.assert_close(
+        ad.load_tensor("layers.0.self_attn.wq.weight", dtype=torch.float32),
+        torch.full((32, 32), 0.25, dtype=torch.float32),
+    )
+    torch.testing.assert_close(
+        ad.load_tensor("layers.0.engram.q_weight", dtype=torch.float32),
+        torch.full((32, 32), 0.5, dtype=torch.float32),
+    )
+    torch.testing.assert_close(
+        ad.load_tensor("layers.0.engram.v_weight", dtype=torch.float32),
+        torch.full((32, 32), 0.75, dtype=torch.float32),
+    )
+    aut = ad.autopsy()
+    # Only engram.embed (weight + scale) is offloaded; all 4 engram projection tensors stay GPU-resident
+    assert aut["ram_offload_bytes"] == fp8_engram.numel() + fp8_engram_u8.numel()
+    assert aut["offload_note"] == "Engram in System RAM"
+    assert aut["ple_mode_short"] == "fp8_e4m3"
+    assert abs(aut["visual_excluded_gib"] - (aligner_w.numel() * 2) / float(1 << 30)) < 1e-12
+
+    # Unscaled FP8, ambiguous FP8 scales, and orphan quantization scales must fail closed
+    for label, extra in (
+        ("unscaled_fp8", {"layers.0.proj.weight": fp8_alt_dot}),
+        ("ambig_fp8", {
+            "layers.0.proj.weight": fp8_alt_dot,
+            "layers.0.proj.weight_scale": torch.tensor([1.0], dtype=torch.float32),
+            "layers.0.proj.weight_scale_inv": torch.tensor([1.0], dtype=torch.float32),
+        }),
+        ("orphan_scale", {
+            "layers.0.ffn.experts.ghost.weight_scale": torch.ones((4, 4), dtype=torch.float16),
+        }),
+    ):
+        d = tmp_path / label
+        d.mkdir()
+        save_np(_dense_trellis(rng, 1, 16, 4, "proj"), str(d / "t.safetensors"), metadata=_meta(codebook_id="0", bpw_x2="4"))
+        save_file(extra, str(d / "a.safetensors"))
+        with pytest.raises(ValueError):
+            UTQAdapter(d)
+
+    # Malformed explicit weight_block_size must fail closed rather than fall back to inference
+    d_bad_blk = tmp_path / "bad_blk"
+    d_bad_blk.mkdir()
+    save_np(_dense_trellis(rng, 1, 16, 4, "proj"), str(d_bad_blk / "t.safetensors"), metadata=_meta(codebook_id="0", bpw_x2="4"))
+    (d_bad_blk / "config.json").write_text(json.dumps({
+        "quantization_config": {"quant_method": "utq", "weight_block_size": [0, 32]},
+    }))
+    with pytest.raises(ValueError, match="weight_block_size"):
+        UTQAdapter(d_bad_blk)
