@@ -513,8 +513,13 @@ def test_real_leaderboard_seo_agent_invariants(tmp_path: Path) -> None:
         for tname, cap in saa.VRAM_TIERS:
             vpick = m["best_by_vram_tier"][tname]
             tpick = m["best_by_total_tier"][tname]
+            is_nvme = m.get("offload_storage") == "nvme" or fk == "ds41"
             v_cands = [a for a in fam_arms if cap is None or (saa._memory_of(a)[0] or 99999.0) <= cap + 1e-9]
-            t_cands = [a for a in fam_arms if cap is None or (saa._memory_of(a)[2] or 99999.0) <= cap + 1e-9]
+            t_cands = (
+                v_cands
+                if is_nvme
+                else [a for a in fam_arms if cap is None or (saa._memory_of(a)[2] or 99999.0) <= cap + 1e-9]
+            )
             if not v_cands:
                 assert vpick is None
             else:
@@ -533,7 +538,8 @@ def test_real_leaderboard_seo_agent_invariants(tmp_path: Path) -> None:
                 assert tpick is not None
                 assert REQUIRED_PICK_KEYS.issubset(tpick.keys())
                 if cap is not None:
-                    assert tpick["total_footprint_gib"] <= cap + 1e-9
+                    eff_mem = tpick["gpu_vram_gib"] if is_nvme else tpick["total_footprint_gib"]
+                    assert eff_mem <= cap + 1e-9
                 best_grp = min(saa._arm_rank_group(a) for a in t_cands)
                 same_grp = [a for a in t_cands if saa._arm_rank_group(a) == best_grp]
                 min_kl = min(float(saa._primary_slice(a)["macro_all_kl"]) for a in same_grp)

@@ -106,6 +106,11 @@ _FORMAT_ALIASES: dict[str, str] = {
     "exl3": "exl3",
     "mlx": "mlx",
     "fp8": "fp8",
+    "fp8-fp4": "fp8-fp4",
+    "fp8/fp4": "fp8-fp4",
+    "fp8-mxfp4": "fp8-mxfp4",
+    "fp8+mxfp4": "fp8-mxfp4",
+    "bf16": "bf16",
     "nvfp4": "nvfp4",
     "int4": "int4",
     "lamq": "lamq",
@@ -327,6 +332,8 @@ def _compact_pick(arm: dict[str, Any], *, include_extra: bool = False) -> dict[s
         "hf_direct_url": hf_direct,
         "use_case_pills": _extract_use_case_pills(blk),
     }
+    if arm.get("is_official_base") is True:
+        pick["is_official_base"] = True
     scoring_mode = str(arm.get("scoring_mode") or "exact_full_vocab")
     has_full = arm.get("has_full") if isinstance(arm.get("has_full"), bool) else isinstance(arm.get("full"), dict)
     is_full_10 = arm.get("is_full_10_domain") if isinstance(arm.get("is_full_10_domain"), bool) else (
@@ -403,7 +410,7 @@ def _build_family_pareto(arms: list[dict[str, Any]]) -> dict[str, list[dict[str,
     vram_arms.sort(
         key=lambda a: (
             _memory_of(a)[0] if _memory_of(a)[0] is not None else 99999.0,
-            _finite_float((_primary_slice(a) or {}).get("macro_all_kl")) or 999.0,
+            kl_v if (kl_v := _finite_float((_primary_slice(a) or {}).get("macro_all_kl"))) is not None else 999.0,
             str(a.get("slug") or ""),
         )
     )
@@ -417,7 +424,7 @@ def _build_family_pareto(arms: list[dict[str, Any]]) -> dict[str, list[dict[str,
         tot_arms.sort(
             key=lambda a: (
                 _memory_of(a)[2] if _memory_of(a)[2] is not None else 99999.0,
-                _finite_float((_primary_slice(a) or {}).get("macro_all_kl")) or 999.0,
+                kl_v if (kl_v := _finite_float((_primary_slice(a) or {}).get("macro_all_kl"))) is not None else 999.0,
                 str(a.get("slug") or ""),
             )
         )
@@ -515,13 +522,14 @@ def build_agent_datasets(
         arms.sort(
             key=lambda a: (
                 _arm_rank_group(a),
-                _finite_float((_primary_slice(a) or {}).get("macro_all_kl")) or 999.0,
+                kl_v if (kl_v := _finite_float((_primary_slice(a) or {}).get("macro_all_kl"))) is not None else 999.0,
                 _memory_of(a)[0] if _memory_of(a)[0] is not None else 99999.0,
                 str(a.get("slug") or ""),
             )
         )
         total_active_arms += len(arms)
 
+        is_nvme_offload = str(m.get("offload_storage") or "").strip().lower() == "nvme" or fk == "ds41"
         best_by_vram: dict[str, dict[str, Any] | None] = {}
         best_by_total: dict[str, dict[str, Any] | None] = {}
         for tname, cap in VRAM_TIERS:
@@ -532,9 +540,14 @@ def build_agent_datasets(
                 v_cands = [
                     a for a in arms if (_memory_of(a)[0] is not None and _memory_of(a)[0] <= cap + 1e-9)
                 ]
-                t_cands = [
-                    a for a in arms if (_memory_of(a)[2] is not None and _memory_of(a)[2] <= cap + 1e-9)
-                ]
+                # NVMe-streamed tables (e.g. DeepSeek-V4.1-Flash Engram) do not consume unified RAM or host RAM.
+                t_cands = (
+                    v_cands
+                    if is_nvme_offload
+                    else [
+                        a for a in arms if (_memory_of(a)[2] is not None and _memory_of(a)[2] <= cap + 1e-9)
+                    ]
+                )
             vb = _best_arm(v_cands)
             tb = _best_arm(t_cands)
             best_by_vram[tname] = _compact_pick(vb) if vb is not None else None
@@ -563,6 +576,7 @@ def build_agent_datasets(
             "teacher_repo": str(m.get("teacher_repo") or ""),
             "teacher_precision": str(m.get("teacher_precision") or ""),
             "arch_summary": str(m.get("arch_summary") or ""),
+            "offload_storage": "nvme" if is_nvme_offload else m.get("offload_storage"),
             "arms_count": len(arms),
             "quarantined_arms_count": fam_q_count,
             "formats": sorted(by_fmt_groups.keys()),
@@ -727,7 +741,7 @@ def build_llms_txt(
         "## How to Pick a Quant",
         "",
         "- Discrete GPU + System RAM offload: check `best_by_vram_tier` (`gpu_vram_gib <= VRAM budget`) and verify `ram_offload_gib` fits your host RAM.",
-        "- Unified memory (Apple Silicon, DGX Spark) or strict total memory cap: check `best_by_total_tier` (`total_footprint_gib <= budget`).",
+        "- Unified memory (Apple Silicon, DGX Spark) or strict total memory cap: check `best_by_total_tier` (`total_footprint_gib <= budget`, or `gpu_vram_gib <= budget` for models with NVMe-streamed tables such as `ds41` where `offload_storage == \"nvme\"`).",
         f"- Format preference ({fmt_list_str}): check `best_by_format` or pass `--format`.",
         "- Trust and integrity: `verified` entries use exact full-vocabulary KL (`exact_full_vocab`); `community` entries may use top-K lower bounds and are ranked separately from verified exact full-vocab picks. Always check `benchmax_status` (`OK` vs `WATCH`/`ALARM`).",
         "",
@@ -737,14 +751,15 @@ def build_llms_txt(
 
     for fk, m in models.items():
         top = (m.get("best_by_vram_tier") or {}).get("unbounded")
+        base_tag = " [Official Base]" if (top and top.get("is_official_base") is True) else ""
         top_str = (
-            f"{top['display_label']} ({_fmt_fid(top.get('fidelity_pct'))}, {_fmt_gib(top.get('gpu_vram_gib'))} VRAM)"
+            f"{top['display_label']}{base_tag} ({_fmt_fid(top.get('fidelity_pct'))}, {_fmt_gib(top.get('gpu_vram_gib'))} VRAM)"
             if top
             else "none"
         )
         fmts = ", ".join(m.get("formats") or [])
         lines.append(
-            f"- `{fk}` ({m['display_name']}, teacher `{m['teacher_repo']}`, {m['arms_count']} quants, "
+            f"- `{fk}` ({m['display_name']}, teacher `{m['teacher_repo']}`, {m['arms_count']} entries, "
             f"formats: {fmts}): top overall `{top_str}` | "
             f"JSON: {m['model_api_url']} | Page: {m['model_page_url']}"
         )
@@ -758,14 +773,15 @@ def build_llms_txt(
             f"API: {m['model_api_url']}"
         )
         lines.append("")
-        lines.append("| VRAM Tier | Best Quant | Format | Fidelity | Macro KL | VRAM | Total | BPW | Repo |")
+        lines.append("| VRAM Tier | Best Pick | Format | Fidelity | Macro KL | VRAM | Total | BPW | Repo |")
         lines.append("| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
         v_rows = _distinct_tier_rows(m.get("best_by_vram_tier") or {})
         for tname, pick in v_rows:
             tier_lbl = "Unbounded" if tname == "unbounded" else f"<={tname.upper()}"
             bpw = f"{pick['effective_bpw']:.2f}" if pick.get("effective_bpw") is not None else "-"
+            p_base = " [Base]" if pick.get("is_official_base") is True else ""
             lines.append(
-                f"| {tier_lbl} | {pick['display_label']} (`{pick['slug']}`) | {pick['format'].upper()} | "
+                f"| {tier_lbl} | {pick['display_label']}{p_base} (`{pick['slug']}`) | {pick['format'].upper()} | "
                 f"{_fmt_fid(pick.get('fidelity_pct'))} | {_fmt_kl(pick.get('macro_all_kl'))} | "
                 f"{_fmt_gib(pick.get('gpu_vram_gib'))} | {_fmt_gib(pick.get('total_footprint_gib'))} | "
                 f"{bpw} | {pick.get('hf_repo') or '-'} |"
@@ -1152,9 +1168,26 @@ def build_model_page_html(
             if top_is_topk
             else f"exact KL {_fmt_kl(top_pick.get('macro_all_kl'))}"
         )
-        desc_bits.append(
-            f"Top fidelity: {top_pick['display_label']} at {_fmt_fid(top_pick.get('fidelity_pct'))} ({kl_tag})."
-        )
+        if top_pick.get("is_official_base") is True:
+            top_quant = next((a for a in arms if a.get("is_official_base") is not True), None)
+            if top_quant:
+                tq_is_topk = str(top_quant.get("scoring_mode") or "exact_full_vocab").strip().lower() != "exact_full_vocab"
+                tq_kl = (
+                    f"top-K LB KL >={_fmt_kl(top_quant.get('macro_all_kl'))}"
+                    if tq_is_topk
+                    else f"exact KL {_fmt_kl(top_quant.get('macro_all_kl'))}"
+                )
+                desc_bits.append(
+                    f"Top quantized fidelity: {top_quant['display_label']} at {_fmt_fid(top_quant.get('fidelity_pct'))} ({tq_kl}); official base reference {top_pick['display_label']} included at 100.00%."
+                )
+            else:
+                desc_bits.append(
+                    f"Official base reference: {top_pick['display_label']} at {_fmt_fid(top_pick.get('fidelity_pct'))} ({kl_tag})."
+                )
+        else:
+            desc_bits.append(
+                f"Top fidelity: {top_pick['display_label']} at {_fmt_fid(top_pick.get('fidelity_pct'))} ({kl_tag})."
+            )
     if min_v is not None and max_v is not None:
         desc_bits.append(f"GPU VRAM range: {min_v:.1f} to {max_v:.1f} GiB across {', '.join(formats)}.")
     description = " ".join(desc_bits)
@@ -1286,10 +1319,17 @@ def build_model_page_html(
                 f'<div class="dim">KL {_fmt_kl(a.get("macro_all_kl"))}</div>'
             )
         bm = str(a.get("benchmax_status") or "N/A")
-        bm_cls = "bm-ok" if bm == "OK" else ("bm-warn" if bm in ("WATCH", "COMMUNITY") else "bm-bad")
+        bm_cls = (
+            "bm-ok"
+            if bm == "OK"
+            else ("bm-base" if bm == "BASE" else ("bm-warn" if bm in ("WATCH", "COMMUNITY") else "bm-bad"))
+        )
+        base_tag = ' <span class="badge bm-base">Base</span>' if a.get("is_official_base") is True else ""
         ram = float(a.get("ram_offload_gib") or 0.0)
+        is_nvme_page = str(model_doc.get("offload_storage") or "").strip().lower() == "nvme" or fk == "ds41"
+        off_lbl = "NVMe" if is_nvme_page else "RAM"
         tot_cell = (
-            f'{_fmt_gib(a.get("total_footprint_gib"))} <span class="dim">(+{ram:.1f} RAM)</span>'
+            f'{_fmt_gib(a.get("total_footprint_gib"))} <span class="dim">(+{ram:.1f} {off_lbl})</span>'
             if ram > 0.01
             else _fmt_gib(a.get("total_footprint_gib"))
         )
@@ -1303,7 +1343,7 @@ def build_model_page_html(
         arm_rows_html.append(
             "<tr>"
             f'<td class="mono dim">{idx}</td>'
-            f'<td><strong>{_esc(a["display_label"])}</strong> <span class="badge fmt">{_esc(a["format"].upper())}</span>{frontier_tags}{tier_tag}'
+            f'<td><strong>{_esc(a["display_label"])}</strong> <span class="badge fmt">{_esc(a["format"].upper())}</span>{base_tag}{frontier_tags}{tier_tag}'
             f'<div class="slug-sub mono">{_esc(a["slug"])}</div></td>'
             f'<td>{_esc(a.get("provider") or "-")}</td>'
             f"<td>{method_cell}</td>"
@@ -1342,10 +1382,19 @@ def build_model_page_html(
         else f"All {len(arms)} active arms are verified exact full-vocabulary KL evaluations "
         "(lower Macro KL is closer to the unmodified native teacher)."
     )
-    footnote_parts = [
-        "Frontier badges: VRAM Frontier marks non-dominated arms on GPU VRAM vs Macro KL; "
-        "Total Frontier marks non-dominated arms on Total Footprint (GPU VRAM + System RAM offload) vs Macro KL."
-    ]
+    is_nvme_page_fn = str(model_doc.get("offload_storage") or "").strip().lower() == "nvme" or fk == "ds41"
+    if is_nvme_page_fn:
+        frontier_note = (
+            "Frontier badges: VRAM Frontier marks non-dominated arms on GPU VRAM vs Macro KL; "
+            "Total Frontier marks non-dominated arms on Total Storage (GPU VRAM + NVMe-streamed Engram) vs Macro KL "
+            "(hardware-tier qualification uses decoder VRAM because Engram streams from NVMe)."
+        )
+    else:
+        frontier_note = (
+            "Frontier badges: VRAM Frontier marks non-dominated arms on GPU VRAM vs Macro KL; "
+            "Total Frontier marks non-dominated arms on Total Footprint (GPU VRAM + System RAM offload) vs Macro KL."
+        )
+    footnote_parts = [frontier_note]
     if n_topk > 0:
         footnote_parts.append(
             "Method note: Verified Exact Full-Vocab rows measure exact FP64 full-vocabulary KL divergence across "
@@ -1480,6 +1529,7 @@ def build_model_page_html(
     .badge.comm {{ background: var(--warn-bg); color: var(--warn); white-space: nowrap; }}
     .table-footnote {{ margin: 12px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.5; }}
     .badge.bm-ok {{ background: var(--good-bg); color: var(--good); }}
+    .badge.bm-base {{ background: rgba(245, 194, 72, 0.16); color: #f5c248; border: 1px solid rgba(245, 194, 72, 0.42); }}
     .badge.bm-warn {{ background: var(--warn-bg); color: var(--warn); }}
     .badge.bm-bad {{ background: var(--bad-bg); color: var(--bad); }}
     .pills-cell {{ min-width: 190px; }}
@@ -1915,6 +1965,7 @@ def query_best_quant(
     target_fmt = _normalize_format_query(fmt)
 
     # Full per-model arm list available: filter and rank across all active arms
+    is_nvme_offload = str(model_entry.get("offload_storage") or "").strip().lower() == "nvme" or fk == "ds41"
     if isinstance(model_entry.get("arms"), list):
         cands_by_slug: dict[str, dict[str, Any]] = {}
         for p in model_entry["arms"]:
@@ -1925,7 +1976,7 @@ def query_best_quant(
         filtered: list[dict[str, Any]] = []
         for p in cands:
             pv = _finite_float(p.get("gpu_vram_gib"))
-            pt = _finite_float(p.get("total_footprint_gib"))
+            pt = pv if is_nvme_offload else _finite_float(p.get("total_footprint_gib"))
             if vram_clean is not None and (pv is None or pv > vram_clean + 1e-9):
                 continue
             if total_clean is not None and (pt is None or pt > total_clean + 1e-9):
@@ -1951,15 +2002,22 @@ def query_best_quant(
             "matches_count": len(filtered),
             "pick": picks[0] if picks else None,
         }
+        if is_nvme_offload:
+            result["offload_storage"] = "nvme"
         if top > 1:
             result["picks"] = picks
         if not picks:
             min_v = min((_finite_float(c.get("gpu_vram_gib")) for c in cands if _finite_float(c.get("gpu_vram_gib")) is not None), default=None)
-            min_t = min((_finite_float(c.get("total_footprint_gib")) for c in cands if _finite_float(c.get("total_footprint_gib")) is not None), default=None)
+            min_t = (
+                min_v
+                if is_nvme_offload
+                else min((_finite_float(c.get("total_footprint_gib")) for c in cands if _finite_float(c.get("total_footprint_gib")) is not None), default=None)
+            )
+            min_t_label = f"Total {_fmt_gib(min_t)} (NVMe-streamed table excluded)" if is_nvme_offload else f"Total {_fmt_gib(min_t)}"
             result["reason"] = (
                 f"No {model_entry.get('display_name') or fk} quant matched "
                 f"(vram<={vram_clean}, total<={total_clean}, format={target_fmt}). "
-                f"Smallest available: VRAM {_fmt_gib(min_v)}, Total {_fmt_gib(min_t)}."
+                f"Smallest available: VRAM {_fmt_gib(min_v)}, {min_t_label}."
             )
         return result
 
@@ -2032,7 +2090,12 @@ def cli_best(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--model", "-m", default=None, help="Model family key or name (e.g. qwen4, glm53, qwen38, mistral5-nano, gemma4-26b, gemma4-31b, muse-glimmer-30b, ds41)")
     ap.add_argument("--vram", type=float, default=None, help="Maximum GPU VRAM budget in GiB (e.g. 24)")
-    ap.add_argument("--total-gib", type=float, default=None, help="Maximum total footprint (GPU VRAM + System RAM offload) in GiB (e.g. 64)")
+    ap.add_argument(
+        "--total-gib",
+        type=float,
+        default=None,
+        help="Maximum total runtime memory budget in GiB (GPU VRAM + System RAM offload, or GPU VRAM only for NVMe-streamed tables like ds41; e.g. 64)",
+    )
     ap.add_argument("--format", dest="fmt", default="any", help="Quant format filter: any, gguf, exlr8, fitq, fitq2, exl3, fp8, nvfp4, int4, lamq, mlx")
     ap.add_argument("--top", type=int, default=1, help="Number of top matching picks to return (default: 1)")
     ap.add_argument("--json", dest="as_json", action="store_true", help="Emit machine-readable JSON")
@@ -2132,14 +2195,17 @@ def cli_best(argv: list[str] | None = None) -> int:
     )
 
     print(f"Best {res['display_name']} quant ({q_desc}) {match_suffix}:")
+    is_nvme_res = str(res.get("offload_storage") or "").strip().lower() == "nvme" or str(res.get("model") or "") == "ds41"
     for idx, p in enumerate(picks, start=1):
         prefix = f"#{idx} " if len(picks) > 1 else ""
         ram = float(p.get("ram_offload_gib") or 0.0)
-        mem = (
-            f"{p['gpu_vram_gib']:.2f} GiB VRAM + {ram:.2f} GiB RAM = {p['total_footprint_gib']:.2f} GiB total"
-            if ram > 0.01 and p.get("gpu_vram_gib") is not None and p.get("total_footprint_gib") is not None
-            else f"{_fmt_gib(p.get('gpu_vram_gib'), 2)} VRAM"
-        )
+        if ram > 0.01 and p.get("gpu_vram_gib") is not None and p.get("total_footprint_gib") is not None:
+            if is_nvme_res:
+                mem = f"{p['gpu_vram_gib']:.2f} GiB VRAM + {ram:.2f} GiB NVMe (Engram) = {p['total_footprint_gib']:.2f} GiB storage"
+            else:
+                mem = f"{p['gpu_vram_gib']:.2f} GiB VRAM + {ram:.2f} GiB RAM = {p['total_footprint_gib']:.2f} GiB total"
+        else:
+            mem = f"{_fmt_gib(p.get('gpu_vram_gib'), 2)} VRAM"
         pills = p.get("use_case_pills") or {}
         pills_str = " ".join(f"{k.upper()}:{v:.1f}%" for k, v in pills.items()) if pills else "n/a"
         print(f"  {prefix}{p['display_label']} ({p['slug']})")

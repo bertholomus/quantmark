@@ -358,11 +358,11 @@ def readiness_tier_from_kl(kl: float) -> str:
 
 
 def benchmax_ansi_color(status: str | None) -> str:
-    """Map canonical Benchmax status to ANSI color code (ALARM/FLAG red, WATCH amber, OK green)."""
+    """Map canonical Benchmax status to ANSI color code (ALARM/FLAG red, WATCH amber, OK green, BASE gold)."""
     st = str(status or "N/A").strip().upper()
     if st == "OK":
         return GOOD
-    if st == "WATCH":
+    if st in ("WATCH", "BASE"):
         return AMBER
     if st in ("ALARM", "FLAG", "FAIL", "ALERT"):
         return WARNING
@@ -530,6 +530,8 @@ def clean_family_display(raw_family: str, teacher_id: str = "") -> str:
 def clean_hardware_display(hw: str) -> str:
     s = (hw or "").strip()
     low = s.lower()
+    if low in ("teacher-identity", "teacher_identity", "n/a (teacher identity)"):
+        return "N/A (Teacher Identity)"
     if low in ("rtx5090-32g", "rtx5090", "rtx-5090"):
         return "RTX 5090 32GB"
     if "pro-6000" in low or "rtx6000" in low or "96g" in low:
@@ -1296,7 +1298,8 @@ def load_arm_metrics(
         if public
         else rows_detail
     )
-    tail_rows = sorted(eligible_tail_rows, key=lambda r: (-r["kl"], r["row_id"]))
+    nonzero_tail_rows = [r for r in eligible_tail_rows if float(r["kl"]) > 0.0]
+    tail_rows = sorted(nonzero_tail_rows, key=lambda r: (-r["kl"], r["row_id"]))
     for tr in tail_rows:
         if note_idx >= 4:
             break
@@ -1316,8 +1319,9 @@ def load_arm_metrics(
             f"{tr['row_id']} ({dlbl}, {tier_short}, {tr['tokens']:,} tok) - KL {tr['kl']:.5f} ({pct_tag})."
         )
 
-    if not eligible_tail_rows and domain_rows and note_idx == 0:
-        for wd in sorted(domain_rows, key=lambda r: -r["mean_kl"])[:3]:
+    nonzero_domains = [r for r in domain_rows if float(r["mean_kl"]) > 0.0]
+    if not eligible_tail_rows and nonzero_domains and note_idx == 0:
+        for wd in sorted(nonzero_domains, key=lambda r: -r["mean_kl"])[:3]:
             note_idx += 1
             wd["footnotes"].append(note_idx)
             footnotes.append(
@@ -2034,8 +2038,12 @@ def build_card_ansi(m: dict[str, Any], color: bool = True) -> str:
     gap = 2
 
     dom_pts = [(i, r["mean_kl"]) for i, r in enumerate(m["domain_rows"], 1)]
+    nonzero_dom_idx = [
+        i for i in range(1, len(m["domain_rows"]) + 1)
+        if float(m["domain_rows"][i - 1]["mean_kl"]) > 0.0
+    ]
     sorted_dom_idx = sorted(
-        range(1, len(m["domain_rows"]) + 1),
+        nonzero_dom_idx,
         key=lambda i: -m["domain_rows"][i - 1]["mean_kl"],
     )
     dom_marks = set(sorted_dom_idx[:2])
@@ -2078,7 +2086,7 @@ def build_card_ansi(m: dict[str, Any], color: bool = True) -> str:
         bars=False,
     )
 
-    b_left = format_chart_block(p_left, "Domain KL (C1-6, K1-4)", "nats, x=hi", left_w)
+    b_left = format_chart_block(p_left, "Domain KL (C1-6, K1-4)", "nats, x=hi" if dom_marks else "nats", left_w)
     b_right = format_chart_block(p_right, "KL by context position", "nats", right_w)
 
     def style_chart_row(chunk: str, is_title: bool, is_xlabels: bool) -> str:

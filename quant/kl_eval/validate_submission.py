@@ -41,7 +41,7 @@ SCHEMA_VERSIONS = (SCHEMA_VERSION, SCHEMA_VERSION_V11)
 LOGIT_HASH_SPEC = "argmax_i32_top1lp_q100_v1"
 ROW_RECEIPT_KEYS = {"row_id", "domain", "slice", "scored_tokens", "row_kl", "row_top1_pct", "row_logit_hash"}
 RECEIPT_FIELDS = ("logit_hash_spec", "row_receipts_sha256", "row_receipts")
-VALID_FORMATS = {"gguf", "exl3", "nvfp4", "int4", "fp8", "awq", "mlx", "exlr8", "exlr8-v2", "fitq", "fitq2", "fitqp", "ftq", "lamq", "utq", "htr", "rad", "mxfp4"}
+VALID_FORMATS = {"gguf", "exl3", "nvfp4", "int4", "fp8", "fp8-fp4", "fp8-mxfp4", "bf16", "awq", "mlx", "exlr8", "exlr8-v2", "fitq", "fitq2", "fitqp", "ftq", "lamq", "utq", "htr", "rad", "mxfp4"}
 # First exact full_standard packs (2026-12-23) for models that scale their output. Muse had no output
 # scaling, and the runner of that time capped Gemma student logits twice. Scores made with them are wrong.
 RETIRED_PACK_SHA256 = {
@@ -58,6 +58,7 @@ def retired_pack_error(*pack_sha256: Any) -> str:
             return (f"scored with a retired {family} full_standard teacher pack (wrong output scaling). "
                     "Update quantmark, download the pack again and score again")
     return ""
+
 
 
 VALID_KL_MODE_RE = re.compile(r"^(exact_full_vocab|topk_api_k\d+)$")
@@ -292,6 +293,12 @@ def validate_submission_dict(
             f"{where}: abliterated/uncensored weight repo cannot be mixed into clean-base teacher KL rows"
         )
 
+    is_pinned_official_teacher = bool(
+        expected_teacher is not None
+        and hf_repo == expected_teacher[0]
+        and commit_sha == expected_teacher[1]
+    )
+    aux_cap = 10.0 if is_pinned_official_teacher else 5.0
     for key, low, high in (("disk_size_gib", .1, 2000.), ("effective_bpw", .5, 32.),
                            ("routed_bpw", .5, 32.), ("top1_match_rate", 0., 1.),
                            ("topk_coverage_rate", 0., 1.), ("topk_mass_coverage", 0., 1.),
