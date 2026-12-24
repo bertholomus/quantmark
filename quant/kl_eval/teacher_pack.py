@@ -34,6 +34,24 @@ from quant.kl_eval.schema import ID_TO_DOMAIN, ID_TO_TIER, SLICES, check_sha40, 
 LOGIT_HASH_SPEC: str = "argmax_i32_top1lp_q100_v1"
 PUBLIC_EXACT_PACK_SCHEMA: str = "quantmark-public-teacher-pack-v1.1"
 
+# How a model turns raw lm_head output into final logits: (output_multiplier, softcap), from config.json
+# at the pinned teacher revision. final = softcap * tanh(raw * output_multiplier / softcap).
+# Teachers not listed here use the raw lm_head output.
+NO_SCALING: tuple[float, float] = (1.0, 0.0)
+OUTPUT_SCALING: dict[str, tuple[float, float]] = {
+    "meta-models/Muse-Glimmer-1.5-30B": (0.19611613513818404, 20.0),
+    "google/gemma-4-26B-A4B-it": (1.0, 30.0),
+    "google/gemma-4-31B-it": (1.0, 30.0),
+}
+
+
+def exact_pack_digest(artifacts: dict[str, str], output_multiplier: float, softcap: float) -> str:
+    """Pack digest. Output scaling is part of it, so scores made with different scaling never share a digest."""
+    body: dict[str, Any] = dict(artifacts)
+    if (output_multiplier, softcap) != NO_SCALING:
+        body["output_scaling"] = {"output_multiplier": output_multiplier, "softcap": softcap}
+    return hashlib.sha256(json.dumps(body, sort_keys=True).encode("utf-8")).hexdigest()
+
 
 def compute_row_logit_hash(row_id: str, argmax_ids: np.ndarray, top1_logprobs: np.ndarray) -> str:
     """Deterministic SHA-256 binding a row's per-token argmax IDs and quantized top-1 logprobs.
@@ -61,12 +79,15 @@ def compute_exact_full_vocab_row_metrics(
     teacher_lm_head: Any,
     *,
     row_id: str,
+    output_multiplier: float = 1.0,
     softcap: float = 0.0,
     chunk_size: int = 256,
 ) -> dict[str, Any]:
     """Compute exact full-vocab FP64 forward KL, top-1 agreement %, and row_logit_hash for one row.
 
-    ``student_logits`` has shape ``[T, V]`` (or ``[T, V_padded]`` where ``V_padded >= V``).
+    ``student_logits`` has shape ``[T, V]`` (or ``[T, V_padded]`` where ``V_padded >= V``). They must be
+    the model's FINAL logits: transformers and llama.cpp already apply ``output_multiplier`` and
+    ``softcap`` inside the model, so both are applied here to the teacher only.
     ``teacher_hidden`` has shape ``[T, H]`` (pre-lm_head BF16/FP32 teacher activations).
     ``teacher_lm_head`` has shape ``[V, H]`` (exact BF16/FP32 teacher lm_head weight).
     """
@@ -98,9 +119,15 @@ def compute_exact_full_vocab_row_metrics(
             h_c = teacher_hidden[s0:s1].to(device=dev, dtype=torch.float32)
             t_logits = F.linear(h_c, lm_head_f32)
             s_logits = student_logits[s0:s1, :vocab_size].float()
+            if output_multiplier != 1.0:
+                t_logits = t_logits * output_multiplier
             if softcap > 0.0:
                 t_logits = torch.tanh(t_logits / softcap) * softcap
-                s_logits = torch.tanh(s_logits / softcap) * softcap
+                if float(s_logits.abs().max()) > softcap * 1.001:
+                    raise ValueError(
+                        f"Student logits for {row_id!r} exceed the model's softcap ({softcap:g}): "
+                        "the engine returned raw lm_head output, not final logits"
+                    )
             t_lp = F.log_softmax(t_logits, dim=-1, dtype=torch.float64)
             s_lp = F.log_softmax(s_logits, dim=-1, dtype=torch.float64)
             t_p = t_lp.exp()
@@ -161,7 +188,7 @@ def export_public_full_standard_teacher_pack(
     teacher_dtype: str,
     teacher_full_standard_hidden: Any,
     teacher_lm_head: Any,
-    softcap: float = 0.0,
+    softcap: float | None = None,
 ) -> dict[str, Any]:
     """Export strictly PUBLIC-ONLY exact full-vocab `full_standard` teacher pack (0 private_vault rows).
 
@@ -174,6 +201,9 @@ def export_public_full_standard_teacher_pack(
 
     if not check_sha40(teacher_revision) or not teacher_repo.strip() or not teacher_dtype.strip():
         raise ValueError("Pinned teacher_repo, 40-hex teacher_revision, and teacher_dtype are required")
+    output_multiplier, model_softcap = OUTPUT_SCALING.get(teacher_repo, NO_SCALING)
+    if softcap is not None and float(softcap) != model_softcap:
+        raise ValueError(f"softcap={softcap} does not match {teacher_repo} ({model_softcap}); see OUTPUT_SCALING")
 
     rows, tokens, mask, source_pack_sha, source = _load_full_standard_pack_rows(packed_dir)
     fingerprint = source.get("tokenizer_fingerprint_sha256") or source.get("tokenizer_json_sha256")
@@ -249,7 +279,7 @@ def export_public_full_standard_teacher_pack(
         "teacher_lm_head_bf16.safetensors",
     ]
     artifacts = {name: sha256_file(out_dir / name) for name in artifact_names}
-    public_pack_sha = hashlib.sha256(json.dumps(artifacts, sort_keys=True).encode("utf-8")).hexdigest()
+    public_pack_sha = exact_pack_digest(artifacts, output_multiplier, model_softcap)
 
     manifest = {
         "schema_version": PUBLIC_EXACT_PACK_SCHEMA,
@@ -260,7 +290,8 @@ def export_public_full_standard_teacher_pack(
         "tokenizer_fingerprint_sha256": fingerprint,
         "vocab_size": vocab_size,
         "hidden_size": hidden_size,
-        "softcap": float(softcap),
+        "output_multiplier": output_multiplier,
+        "softcap": model_softcap,
         "split": "full_standard",
         "tier": "public_only",
         "private_vault_excluded": True,
@@ -300,9 +331,15 @@ def load_public_exact_teacher_pack(root: Path, *, verify_hashes: bool = True):
     }
     if set(hashes.keys()) != required:
         raise ValueError(f"Unexpected artifact set in exact teacher pack: {sorted(hashes.keys())}")
-    expected_digest = hashlib.sha256(json.dumps(hashes, sort_keys=True).encode("utf-8")).hexdigest()
-    if expected_digest != m.get("public_pack_sha256"):
-        raise ValueError("public_pack_sha256 digest mismatch")
+    scaling = (float(m.get("output_multiplier", 1.0)), float(m.get("softcap") or 0.0))
+    expected_scaling = OUTPUT_SCALING.get(str(m.get("teacher_repo")), NO_SCALING)
+    if scaling != expected_scaling:
+        raise ValueError(
+            f"Teacher pack output scaling {scaling} does not match {m.get('teacher_repo')} {expected_scaling}. "
+            "This is a retired pack: download it again"
+        )
+    if exact_pack_digest(hashes, *scaling) != m.get("public_pack_sha256"):
+        raise ValueError("public_pack_sha256 digest mismatch: download the teacher pack again")
     if verify_hashes:
         for name, expected_sha in hashes.items():
             if sha256_file(root / name) != expected_sha:

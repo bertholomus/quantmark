@@ -13,6 +13,7 @@ import torch.nn.functional as F
 from quant.kl_eval import exact_runner as er
 from quant.kl_eval import schema
 from quant.kl_eval import teacher_pack as tp
+from quant.kl_eval import validate_submission as vs
 from quant.kl_eval import verify_fast as vf
 from quant.kl_eval.pack_corpus import sha256_file
 
@@ -516,3 +517,56 @@ def test_validate_submission_v1_1_and_leaderboard_ingestion(tmp_path: Path) -> N
     assert "seal_receipt_cmd" not in rec
 
 
+
+
+@pytest.mark.parametrize("family", ["muse-glimmer-30b", "gemma4-26b", "gemma4-31b"])
+def test_output_scaling_applies_to_teacher_only(tmp_path: Path, family: str):
+    """Engines return final logits, so a lossless quant must score 0 and raw lm_head output must be refused."""
+    repo, revision, dtype = vs.TEACHERS[family]
+    mult, cap = tp.OUTPUT_SCALING[repo]
+    pm, t_hidden, lm_head = _make_synthetic_packed_dir(tmp_path / "packed")
+    out_dir = tmp_path / "pack"
+    export = dict(packed_dir=tmp_path / "packed", out_dir=out_dir, teacher_repo=repo, teacher_revision=revision,
+                  teacher_dtype=dtype, teacher_full_standard_hidden=t_hidden * 8, teacher_lm_head=lm_head * 8)
+    with pytest.raises(ValueError, match="does not match"):
+        tp.export_public_full_standard_teacher_pack(**export, softcap=0.0)
+    tp.export_public_full_standard_teacher_pack(**export)
+    m, rows, toks, mask, hidden, lm = tp.load_public_exact_teacher_pack(out_dir)
+    assert (m["output_multiplier"], m["softcap"]) == (mult, cap)
+
+    raw = F.linear(hidden.float(), lm.float())
+    assert float(raw.abs().max()) > cap  # the cap must matter, or this test proves nothing
+    final = cap * torch.tanh(raw * mult / cap)
+    offsets = {toks[i].tobytes(): er._build_row_offsets(rows, mask)[i] for i in range(len(rows))}
+
+    def score(logits):
+        return er.score_rows_exact_with_logit_fn(
+            manifest=m, rows=rows, tokens=toks, mask=mask, teacher_hidden=hidden, teacher_lm_head=lm,
+            row_logit_fn=lambda seq, pos: logits[slice(*offsets[seq.tobytes()])], verbose=False)
+
+    assert max(r["row_kl"] for r in score(final)) < 1e-9
+    assert max(r["row_kl"] for r in score(cap * torch.tanh(final / cap))) > 1e-3  # the old double cap
+    with pytest.raises(ValueError, match="raw lm_head output"):
+        score(raw)
+
+    # A pack without the right scaling, or with the digest of the first packs, is refused.
+    path = out_dir / "manifest.json"
+    old_digest = hashlib.sha256(json.dumps(m["artifacts_sha256"], sort_keys=True).encode()).hexdigest()
+    assert old_digest != m["public_pack_sha256"]
+    for change, message in (({"output_multiplier": 1.0, "softcap": 0.0}, "retired pack"),
+                            ({"public_pack_sha256": old_digest}, "digest mismatch")):
+        path.write_text(json.dumps({**m, **change}), encoding="utf-8")
+        with pytest.raises(ValueError, match=message):
+            tp.load_public_exact_teacher_pack(out_dir)
+
+
+def test_pack_digest_is_unchanged_without_output_scaling():
+    artifacts = {"b": "2" * 64, "a": "1" * 64}
+    assert tp.exact_pack_digest(artifacts, 1.0, 0.0) == hashlib.sha256(json.dumps(artifacts, sort_keys=True).encode()).hexdigest()
+
+
+def test_scores_from_retired_packs_fail_validation():
+    for sha, family in vs.RETIRED_PACK_SHA256.items():
+        errs = vs.validate_submission_dict({"model_family": family, "corpus_sha256": sha}, where="x")
+        assert any(f"retired {family} full_standard teacher pack" in e for e in errs)
+        assert not any("retired" in e for e in vs.validate_submission_dict({"model_family": family, "corpus_sha256": "0" * 64}, where="x"))

@@ -42,6 +42,13 @@ LOGIT_HASH_SPEC = "argmax_i32_top1lp_q100_v1"
 ROW_RECEIPT_KEYS = {"row_id", "domain", "slice", "scored_tokens", "row_kl", "row_top1_pct", "row_logit_hash"}
 RECEIPT_FIELDS = ("logit_hash_spec", "row_receipts_sha256", "row_receipts")
 VALID_FORMATS = {"gguf", "exl3", "nvfp4", "int4", "fp8", "awq", "mlx", "exlr8", "exlr8-v2", "fitq", "fitq2", "fitqp", "ftq", "lamq", "utq", "htr", "rad", "mxfp4"}
+# First exact full_standard packs (2026-12-23) for models that scale their output. Muse had no output
+# scaling, and the runner of that time capped Gemma student logits twice. Scores made with them are wrong.
+RETIRED_PACK_SHA256 = {
+    "4ccec51de1d612cc62395b9e856c390072f2329521bc2179950d1904a769b499": "muse-glimmer-30b",
+    "9db44516fbd800d37d7b9ef3bc057e4925fd5867ceb1747753971768b276fc24": "gemma4-26b",
+    "7cb5cb6bf74b83af908884d1eba4e1137ad24ba41df712ffda233a10e42eb3b9": "gemma4-31b",
+}
 VALID_KL_MODE_RE = re.compile(r"^(exact_full_vocab|topk_api_k\d+)$")
 HF_REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 ABLITERATED_RE = re.compile(r"(abliterat|uncensored|heretic|derestricted)", re.IGNORECASE)
@@ -239,6 +246,12 @@ def validate_submission_dict(
             continue
         if not SHA.fullmatch(str(data.get(key, ""))):
             errs.append(f"{where}: invalid {key}")
+    retired = RETIRED_PACK_SHA256.get(str(data.get("corpus_sha256", "")))
+    if retired:
+        errs.append(
+            f"{where}: scored with a retired {retired} full_standard teacher pack (wrong output scaling). "
+            "Update quantmark, download the pack again and score again"
+        )
     commit_sha = str(data.get("commit_sha") or "")
     if not re.fullmatch("[a-f0-9]{40}", commit_sha):
         errs.append(f"{where}: commit_sha must be a full 40-hex commit SHA (got {commit_sha!r})")

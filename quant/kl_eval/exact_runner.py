@@ -292,11 +292,12 @@ def score_rows_exact_with_logit_fn(
       - ``input_ids_1d``: ``np.ndarray`` of shape ``[S]`` (exact token IDs, NO extra BOS!)
       - ``scored_positions_1d``: ``np.ndarray`` of shape ``[T]`` (0-indexed next-token prediction
         positions where ``mask[row_idx, pos] > 0``)
-    and returns a 2D ``torch.Tensor`` of shape ``[T, V]`` (full-vocabulary student logits at those
-    scored positions).
+    and returns a 2D ``torch.Tensor`` of shape ``[T, V]`` (full-vocabulary FINAL student logits at
+    those scored positions, after any output multiplier or softcap the model applies).
     """
     offsets = _build_row_offsets(rows, mask)
     indices = list(range(len(rows))) if row_indices is None else list(row_indices)
+    output_multiplier = float(manifest.get("output_multiplier", 1.0))
     softcap = float(manifest.get("softcap") or 0.0)
     receipts: list[dict[str, Any]] = []
     t0 = time.time()
@@ -312,6 +313,7 @@ def score_rows_exact_with_logit_fn(
             teacher_hidden[h_s:h_e],
             teacher_lm_head,
             row_id=str(r["row_id"]),
+            output_multiplier=output_multiplier,
             softcap=softcap,
             chunk_size=chunk_size,
         )
