@@ -769,7 +769,12 @@ def _verified_supersedes_community(
             v.get("scoring_mode") == "exact_full_vocab"
             and comm_rec.get("scoring_mode") == "topk_lower_bound"
         )
-        if v.get("trust_tier") != "verified" and not is_exact_over_topk:
+        is_complete_over_partial = (
+            v.get("scoring_mode") == "exact_full_vocab"
+            and bool(v.get("suite_complete"))
+            and not bool(comm_rec.get("suite_complete"))
+        )
+        if v.get("trust_tier") != "verified" and not is_exact_over_topk and not is_complete_over_partial:
             continue
         if str(v.get("family_key") or "").strip().lower() != c_fam:
             continue

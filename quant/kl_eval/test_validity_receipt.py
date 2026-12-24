@@ -144,6 +144,22 @@ def test_p0_8_sha_pin_gate_and_community_dedupe_and_corpus_tokens_sha() -> None:
     comm_gguf_other = {**pinned_arm, "slug": "qwen38-unsloth-q6-k", "trust_tier": "community", "format": "gguf", "manifest": "Qwen3.8-27B-Q6_K.gguf"}
     assert bl._verified_supersedes_community(comm_gguf_other, [ver_gguf]) is None
 
+    # Public-only receipt mirror (suite_complete=True, exact_full_vocab) supersedes partial fast_core exact PR submission
+    pub_mirror_fitq2 = {
+        **ver_ds,
+        "slug": "qwen4-fitq2-wrldsuksgo2mars-k3-cal-v5",
+        "family_key": "qwen4",
+        "hf_repo": "wrldsuksgo2mars/Qwen4-35B-A3B-FITQ2-K3-cal-v5",
+        "format": "fitq2",
+        "manifest": "fitq_manifest.json",
+        "trust_tier": "community",
+        "scoring_mode": "exact_full_vocab",
+        "suite_complete": True,
+    }
+    pr_fast_core_fitq2 = {**pub_mirror_fitq2, "suite_complete": False}
+    assert bl._verified_supersedes_community(pr_fast_core_fitq2, [pub_mirror_fitq2]) is pub_mirror_fitq2
+    assert bl._verified_supersedes_community(pub_mirror_fitq2, [pr_fast_core_fitq2]) is None
+
     # 3. corpus_tokens_sha256 invariant: identical token bindings produce identical hash despite different pack_sha256
     common_pub = {
         "public_domain_ids_sha256": "1" * 64,
