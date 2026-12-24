@@ -71,7 +71,7 @@ _FP8_PASSTHROUGH_SCALE_DTYPES: frozenset[str] = frozenset({"F16", "BF16", "F32",
 _FP8_PASSTHROUGH_SCALE_SUFFIXES: tuple[str, ...] = (".weight_scale_inv", ".weight_scale", ".scale_inv", ".scale")
 _FP8_ALT_SCALE_SUFFIXES: tuple[str, ...] = ("_weight_scale_inv", "_weight_scale", "_scale_inv")
 _STRICT_ORPHAN_SCALE_SUFFIXES: tuple[str, ...] = (
-    ".weight_scale_inv", ".weight_scale", ".scale_inv", ".scale",
+    ".weight_scale_inv", ".weight_scale", ".weight_scale_2", ".scale_inv", ".scale",
     "_weight_scale_inv", "_weight_scale",
 )
 _BACKBONE_LAYER_RX = re.compile(r"^(?:(?:model\.language_model|language_model\.model|model)\.)?layers\.(\d+)\.")
@@ -445,12 +445,26 @@ def _read_shard_metadata(path: Path) -> dict[str, Any]:
 
 
 def _is_utq_meta(meta: dict[str, Any]) -> bool:
-    if meta.get("schema_version") != "utq.v1" and meta.get("format") != "utq.v1":
+    if "schema_version" in meta and meta["schema_version"] != "utq.v1":
+        return False
+    if "format" in meta and meta["format"] != "utq.v1":
         return False
     try:
         return meta.get("bit_order") == "lsb_ring" and int(str(meta.get("mul_const", "")), 0) == UTQ_MUL_CONST
     except (TypeError, ValueError):
         return False
+
+
+def _parse_json_dict(raw_str: Any, label: str) -> dict[str, Any]:
+    if not isinstance(raw_str, str):
+        raise ValueError(f"{label}: expected JSON object string")
+    try:
+        obj = json.loads(raw_str)
+    except Exception as exc:
+        raise ValueError(f"{label}: invalid JSON ({exc})") from exc
+    if not isinstance(obj, dict):
+        raise ValueError(f"{label}: expected JSON object, got {type(obj).__name__}")
+    return obj
 
 
 def _check_safe_rel_path(ckpt_dir: Path, rel: Any, label: str) -> None:
@@ -460,10 +474,27 @@ def _check_safe_rel_path(ckpt_dir: Path, rel: Any, label: str) -> None:
     if p.is_absolute() or ".." in p.parts:
         raise ValueError(f"{label}: unsafe relative shard path {rel!r}")
     root = ckpt_dir.resolve()
+    target = (root / p).resolve()
     try:
-        (root / p).resolve().relative_to(root)
-    except ValueError as exc:
-        raise ValueError(f"{label}: shard path {rel!r} escapes checkpoint root") from exc
+        target.relative_to(root)
+        return
+    except ValueError:
+        pass
+    # Allow Hugging Face Hub snapshot_download() symlinks (snapshots/<rev>/[sub/]<file> -> ../../[../]blobs/<sha>)
+    for anc in root.parents:
+        if anc.name == "snapshots":
+            blobs_raw = anc.parent / "blobs"
+            if blobs_raw.is_dir() and not blobs_raw.is_symlink():
+                blobs_dir = blobs_raw.resolve()
+                try:
+                    target.relative_to(blobs_dir)
+                except ValueError:
+                    pass
+                else:
+                    if target != blobs_dir and target.is_file():
+                        return
+            break
+    raise ValueError(f"{label}: shard path {rel!r} escapes checkpoint root")
 
 
 def _check_features(feats: Any, label: str) -> list[str]:
@@ -527,7 +558,11 @@ def _validate_utq_config(
         if "required_features" in cfg:
             _check_features(cfg["required_features"], "utq_config.json")
         mc = cfg.get("mul_const")
-        if mc is None or isinstance(mc, bool) or int(str(mc), 0) != UTQ_MUL_CONST:
+        try:
+            mc_ok = mc is not None and not isinstance(mc, bool) and int(str(mc), 0) == UTQ_MUL_CONST
+        except ValueError:
+            mc_ok = False
+        if not mc_ok:
             raise ValueError(f"utq_config.json: invalid mul_const={mc!r}")
         if (cfg.get("bit_order") != "lsb_ring" or cfg.get("tile_shape") != "32x8"
                 or cfg.get("signs_dtype") != "packed_1bit_u32"):
@@ -539,16 +574,26 @@ def _validate_utq_config(
             sf = cfg["scale_factor"]
             if isinstance(sf, bool) or not isinstance(sf, (int, float)) or float(sf) != 128.0:
                 raise ValueError(f"utq_config.json: invalid scale_factor={sf!r}")
-        for tname, tinfo in (cfg.get("tensors") or {}).items() if isinstance(cfg.get("tensors"), dict) else ():
-            if isinstance(tinfo, dict) and "shard" in tinfo:
-                _check_safe_rel_path(ckpt_dir, tinfo["shard"], f"utq_config.json:tensors[{tname!r}].shard")
-        pt_shards = cfg.get("passthrough_shards") if isinstance(cfg.get("passthrough_shards"), list) else ()
-        for i, sp in enumerate(pt_shards):
-            _check_safe_rel_path(ckpt_dir, sp, f"utq_config.json:passthrough_shards[{i}]")
+        if "tensors" in cfg and cfg["tensors"] is not None:
+            if not isinstance(cfg["tensors"], dict):
+                raise ValueError("utq_config.json: tensors must be a JSON object")
+            for tname, tinfo in cfg["tensors"].items():
+                if isinstance(tinfo, dict) and "shard" in tinfo:
+                    _check_safe_rel_path(ckpt_dir, tinfo["shard"], f"utq_config.json:tensors[{tname!r}].shard")
+        if "passthrough_shards" in cfg and cfg["passthrough_shards"] is not None:
+            if not isinstance(cfg["passthrough_shards"], list):
+                raise ValueError("utq_config.json: passthrough_shards must be a JSON list")
+            for i, sp in enumerate(cfg["passthrough_shards"]):
+                _check_safe_rel_path(ckpt_dir, sp, f"utq_config.json:passthrough_shards[{i}]")
     idx_path = ckpt_dir / "model.safetensors.index.json"
     if idx_path.is_file():
-        wmap = json.loads(idx_path.read_text(encoding="utf-8")).get("weight_map")
-        if isinstance(wmap, dict):
+        idx_obj = json.loads(idx_path.read_text(encoding="utf-8"))
+        if not isinstance(idx_obj, dict):
+            raise ValueError("model.safetensors.index.json: root must be a JSON object")
+        if "weight_map" in idx_obj:
+            wmap = idx_obj["weight_map"]
+            if not isinstance(wmap, dict):
+                raise ValueError("model.safetensors.index.json: weight_map must be a JSON object")
             for tname, sp in wmap.items():
                 _check_safe_rel_path(ckpt_dir, sp, f"model.safetensors.index.json:weight_map[{tname!r}]")
     qcfg: dict[str, Any] | None = None
@@ -586,13 +631,21 @@ def _validate_utq_shard_meta(meta: dict[str, Any], sname: str, *, has_rect: bool
         mv = _strict_int(meta["min_reader_version"], f"{sname}:min_reader_version")
         if not (1 <= mv <= UTQ_MAX_READER_VERSION):
             raise ValueError(f"{sname}: unsupported min_reader_version={mv}")
-    feats = (
-        _check_features(json.loads(meta["required_features_json"]), sname)
-        if "required_features_json" in meta else []
-    )
+    if "required_features_json" in meta:
+        try:
+            raw_feats = json.loads(meta["required_features_json"])
+        except Exception as exc:
+            raise ValueError(f"{sname}: invalid required_features_json ({exc})") from exc
+        feats = _check_features(raw_feats, sname)
+    else:
+        feats = []
     if has_flat and "per_expert_bpw" not in feats:
         raise ValueError(f"{sname}: .trellis_flat requires 'per_expert_bpw' in required_features_json")
-    if int(str(meta.get("mul_const", "")), 0) != UTQ_MUL_CONST or meta.get("bit_order") != "lsb_ring":
+    try:
+        mc_val = int(str(meta.get("mul_const", "")), 0)
+    except ValueError:
+        mc_val = -1
+    if mc_val != UTQ_MUL_CONST or meta.get("bit_order") != "lsb_ring":
         raise ValueError(f"{sname}: invalid or missing mul_const/bit_order")
     if has_flat:
         if "codebook_id" in meta or ("codebook_map_json" in meta and not has_rect):
@@ -654,12 +707,26 @@ def _is_mtp_key(name: str, num_hidden_layers: int | None = None) -> bool:
     return False
 
 
-def _raw_tensor_nbytes(info: dict[str, Any]) -> int:
+def _raw_tensor_nbytes(info: dict[str, Any], name: str = "") -> int:
+    shape = info.get("shape")
+    if shape is None:
+        shape = ()
+    if not isinstance(shape, (list, tuple)) or any(isinstance(x, bool) or not isinstance(x, int) or x < 0 for x in shape):
+        raise ValueError(f"Tensor {name!r}: invalid shape {shape!r}")
+    dt = str(info.get("dtype") or "")
+    dt_bytes = SAFETENSOR_DTYPE_BYTES.get(dt, 0)
+    expected = int(math.prod(shape)) * dt_bytes if dt_bytes > 0 else None
     offs = info.get("data_offsets")
     if isinstance(offs, (list, tuple)) and len(offs) == 2:
-        return int(offs[1]) - int(offs[0])
-    dt_bytes = SAFETENSOR_DTYPE_BYTES.get(str(info.get("dtype") or ""), 0)
-    return int(math.prod(int(x) for x in (info.get("shape") or ()))) * dt_bytes
+        span = int(offs[1]) - int(offs[0])
+        if span < 0:
+            raise ValueError(f"Tensor {name!r}: negative data_offsets span {span}")
+        if expected is not None and span != expected:
+            raise ValueError(
+                f"Tensor {name!r}: data_offsets span {span} != shape {list(shape)} * {dt_bytes} ({expected})"
+            )
+        return span
+    return expected if expected is not None else 0
 
 
 def _is_mlx_packed_layout(raw: dict[str, Any]) -> bool:
@@ -681,15 +748,17 @@ def _inspect_utq_dir(
 def _is_utq_inventory(ckpt_dir: Path, raw: dict[str, Any], shard_meta: dict[str, dict[str, Any]]) -> bool:
     if not raw or any(k.endswith(_FOREIGN_QUANT_SUFFIXES) for k in raw) or _is_mlx_packed_layout(raw):
         return False
-    has_proj = any(k.endswith((".trellis", ".trellis_flat")) for k in raw)
-    has_meta = any(_is_utq_meta(meta) for meta in shard_meta.values())
+    if any(_is_utq_meta(meta) for meta in shard_meta.values()):
+        return True
+    if any(k.endswith((".trellis", ".trellis_flat")) for k in raw):
+        return False
     if (ckpt_dir / "utq_config.json").is_file():
         try:
             ucfg = json.loads((ckpt_dir / "utq_config.json").read_text(encoding="utf-8"))
         except Exception:
             ucfg = {}
         if isinstance(ucfg, dict) and (ucfg.get("format") == "utq.v1" or ucfg.get("schema_version") == "utq.v1"):
-            return has_proj or has_meta
+            return True
     if (ckpt_dir / "config.json").is_file():
         try:
             qcfg = json.loads((ckpt_dir / "config.json").read_text(encoding="utf-8")).get("quantization_config")
@@ -699,8 +768,8 @@ def _is_utq_inventory(ckpt_dir: Path, raw: dict[str, Any], shard_meta: dict[str,
             str(qcfg.get("quant_method") or "").lower() == "utq"
             or str(qcfg.get("format") or "").lower() == "utq.v1"
         ):
-            return has_proj or has_meta
-    return has_meta
+            return True
+    return False
 
 
 def is_utq_checkpoint(ckpt_dir: Path | str, variant: str | None = None) -> bool:
@@ -847,8 +916,13 @@ class UTQAdapter(QuantAdapter):
         self._logical: dict[str, dict[str, Any]] = {}
         consumed: set[str] = set()
         rate_hist: dict[str, int] = {}
+        declared_features: set[str] = set()
+        if utq_cfg is not None and isinstance(utq_cfg.get("required_features"), list):
+            declared_features.update(utq_cfg["required_features"])
+        if hf_qcfg is not None and isinstance(hf_qcfg.get("required_features"), list):
+            declared_features.update(hf_qcfg["required_features"])
         n_trellis, n_ragged, has_any_flat = self._register_utq_projections(
-            shard_keys, shard_meta, raw, owners, consumed, rate_hist
+            shard_keys, shard_meta, raw, owners, consumed, rate_hist, declared_features
         )
         if has_any_flat and utq_cfg is not None and "per_expert_bpw" not in (utq_cfg.get("required_features") or []):
             raise ValueError("utq_config.json: .trellis_flat requires 'per_expert_bpw' in required_features")
@@ -856,7 +930,7 @@ class UTQAdapter(QuantAdapter):
             hf_qcfg.get("packaging_mode") == "complete" or "required_features" in hf_qcfg
         ) and "per_expert_bpw" not in (hf_qcfg.get("required_features") or []):
             raise ValueError("config.json: .trellis_flat requires 'per_expert_bpw' in required_features")
-        n_int8, n_nf4, n_fp8_ple, n_fp8_pt = self._register_aux_and_plain(raw, owners, consumed)
+        n_int8, n_nf4, n_fp8_ple, n_fp8_pt = self._register_aux_and_plain(raw, owners, consumed, declared_features)
         self._moe_fused, self._moe_replaced_split = self._register_moe_aliases()
         self._report = self._build_autopsy(files, raw, owners)
         super().__init__(AdapterSpec(
@@ -878,6 +952,7 @@ class UTQAdapter(QuantAdapter):
         owners: dict[str, str],
         consumed: set[str],
         rate_hist: dict[str, int],
+        declared_features: set[str],
     ) -> tuple[int, int, bool]:
         n_trellis = n_ragged = 0
         has_any_flat = False
@@ -898,7 +973,11 @@ class UTQAdapter(QuantAdapter):
                         if not (1 <= mv <= UTQ_MAX_READER_VERSION):
                             raise ValueError(f"{sname}: unsupported min_reader_version={mv}")
                     if "required_features_json" in meta:
-                        _check_features(json.loads(meta["required_features_json"]), sname)
+                        try:
+                            raw_f = json.loads(meta["required_features_json"])
+                        except Exception as exc:
+                            raise ValueError(f"{sname}: invalid required_features_json ({exc})") from exc
+                        declared_features.update(_check_features(raw_f, sname))
                 continue
             t_pfxs = {k[:-8] for k in t_keys}
             f_pfxs = {k[:-13] for k in f_keys}
@@ -907,23 +986,31 @@ class UTQAdapter(QuantAdapter):
                 raise ValueError(f"{sname}: conflicting .trellis and .trellis_flat for {dup[0]!r}")
             has_rect, has_flat = bool(t_keys), bool(f_keys)
             has_any_flat = has_any_flat or has_flat
-            _validate_utq_shard_meta(meta, sname, has_rect=has_rect, has_flat=has_flat)
+            declared_features.update(_validate_utq_shard_meta(meta, sname, has_rect=has_rect, has_flat=has_flat))
 
-            signs_alias = dict(json.loads(meta["signs_alias_json"])) if "signs_alias_json" in meta else {}
-            orig_shapes = dict(json.loads(meta["orig_shapes_json"])) if "orig_shapes_json" in meta else {}
+            signs_alias: dict[str, str] = {}
+            if "signs_alias_json" in meta:
+                for sk, sv in _parse_json_dict(meta["signs_alias_json"], f"{sname}:signs_alias_json").items():
+                    if not isinstance(sv, str):
+                        raise ValueError(f"{sname}:signs_alias_json[{sk!r}]: expected string target, got {sv!r}")
+                    signs_alias[str(sk)] = sv
+            orig_shapes = (
+                _parse_json_dict(meta["orig_shapes_json"], f"{sname}:orig_shapes_json")
+                if "orig_shapes_json" in meta else {}
+            )
             default_cb = _strict_int(meta["codebook_id"], f"{sname}:codebook_id") if "codebook_id" in meta else None
             meta_rate = _strict_int(meta["bpw_x2"], f"{sname}:bpw_x2") if "bpw_x2" in meta else None
             cb_map: dict[str, int] | None = None
             if "codebook_map_json" in meta:
                 cb_map = {}
-                for ck, cv in json.loads(meta["codebook_map_json"]).items():
+                for ck, cv in _parse_json_dict(meta["codebook_map_json"], f"{sname}:codebook_map_json").items():
                     if str(ck) in f_pfxs or str(ck) not in t_pfxs:
                         raise ValueError(f"{sname}: invalid codebook_map_json key {ck!r}")
                     cb_map[str(ck)] = _strict_int(cv, f"{sname}:codebook_map_json[{ck!r}]")
             rate_map: dict[str, int] | None = None
             if "bpw_x2_map_json" in meta:
                 rate_map = {}
-                for rk, rv in json.loads(meta["bpw_x2_map_json"]).items():
+                for rk, rv in _parse_json_dict(meta["bpw_x2_map_json"], f"{sname}:bpw_x2_map_json").items():
                     if str(rk) in f_pfxs or str(rk) not in t_pfxs:
                         raise ValueError(f"{sname}: invalid bpw_x2_map_json key {rk!r}")
                     rate_map[str(rk)] = _strict_int(rv, f"{sname}:bpw_x2_map_json[{rk!r}]")
@@ -1030,7 +1117,7 @@ class UTQAdapter(QuantAdapter):
         return n_trellis, n_ragged, has_any_flat
 
     def _register_aux_and_plain(
-        self, raw: dict[str, Any], owners: dict[str, str], consumed: set[str]
+        self, raw: dict[str, Any], owners: dict[str, str], consumed: set[str], declared_features: set[str]
     ) -> tuple[int, int, int, int]:
         n_int8 = n_nf4 = n_fp8_ple = n_fp8_pt = 0
         all_keys = {k for k in owners if not k.startswith("__pad")}
@@ -1044,20 +1131,40 @@ class UTQAdapter(QuantAdapter):
             stem = k[:-7] if k.endswith(".weight") else k
             sc_k = f"{stem}.weight_scale"
             if dt == "I8":
-                if sc_k not in all_keys:
+                if sc_k in all_keys:
+                    if sc_k in consumed:
+                        raise ValueError(f"int8_gs64 scale {sc_k!r} already claimed by another weight")
+                    wsh = tuple(int(x) for x in (raw[k].get("shape") or ()))
+                    if len(wsh) != 2 or wsh[0] <= 0 or wsh[1] < UTQ_AUX_GROUP_SIZE or wsh[1] % UTQ_AUX_GROUP_SIZE:
+                        raise ValueError(f"int8_gs64 tensor {k!r} requires 2D [N, K] with K%64==0, got {wsh}")
+                    exp_sc = [wsh[0], wsh[1] // UTQ_AUX_GROUP_SIZE]
+                    if str(raw[sc_k].get("dtype") or "") != "F16" or raw[sc_k].get("shape") != exp_sc:
+                        raise ValueError(
+                            f"int8_gs64 scale {sc_k!r} expected (F16, {exp_sc}), "
+                            f"got ({raw[sc_k].get('dtype')!r}, {raw[sc_k].get('shape')!r})"
+                        )
+                    consumed.update((k, sc_k))
+                    self._logical[k] = {
+                        "kind": "int8_gs64", "weight": k, "scale": sc_k,
+                        "logical_shape": wsh, "primary": k,
+                        "payload_raw": [k], "owned_raw": [k, sc_k], "shared_raw": [], "autopsy_dtype": "INT8_GS64",
+                    }
+                    n_int8 += 1
+                elif "int8_gs64" in declared_features:
                     raise ValueError(f"int8_gs64 tensor {k!r} missing companion {sc_k!r}")
-                consumed.update((k, sc_k))
-                self._logical[k] = {
-                    "kind": "int8_gs64", "weight": k, "scale": sc_k,
-                    "logical_shape": tuple(int(x) for x in raw[k]["shape"]), "primary": k,
-                    "payload_raw": [k], "owned_raw": [k, sc_k], "shared_raw": [], "autopsy_dtype": "INT8_GS64",
-                }
-                n_int8 += 1
             elif dt == "U8" and (_is_ple_ngram_key(k) or _is_mtp_key(k, self._num_hidden_layers)):
                 rsh = tuple(int(x) for x in raw[k]["shape"])
                 if sc_k in all_keys:
-                    if len(rsh) < 1:
-                        raise ValueError(f"nf4_gs64 tensor {k!r} must have rank >= 1")
+                    if sc_k in consumed:
+                        raise ValueError(f"nf4_gs64 scale {sc_k!r} already claimed by another weight")
+                    if len(rsh) not in (2, 3) or any(d <= 0 for d in rsh) or rsh[-1] < 32 or rsh[-1] % 32:
+                        raise ValueError(f"nf4_gs64 tensor {k!r} requires 2D/3D U8 [..., K//2] with K%64==0, got {rsh}")
+                    exp_sc = [*rsh[:-1], rsh[-1] // 32]
+                    if str(raw[sc_k].get("dtype") or "") != "F16" or raw[sc_k].get("shape") != exp_sc:
+                        raise ValueError(
+                            f"nf4_gs64 scale {sc_k!r} expected (F16, {exp_sc}), "
+                            f"got ({raw[sc_k].get('dtype')!r}, {raw[sc_k].get('shape')!r})"
+                        )
                     consumed.update((k, sc_k))
                     self._logical[k] = {
                         "kind": "nf4_gs64", "weight": k, "scale": sc_k,
@@ -1151,6 +1258,10 @@ class UTQAdapter(QuantAdapter):
                 if ((gk in self._logical or uk in self._logical)
                         and (fk in self._logical or f"{fk}.weight" in self._logical)):
                     raise ValueError(f"Conflicting physical fused and split MoE gate/up tensors for {exp_pfx!r}")
+                if self._fuse_moe_experts and (gk in self._logical) != (uk in self._logical):
+                    present = gk if gk in self._logical else uk
+                    if len(self._logical[present]["logical_shape"]) == 3:
+                        raise ValueError(f"Incomplete split MoE gate/up pair for {exp_pfx!r}")
                 gu_shape: tuple[int, ...] | None = None
                 if gk in self._logical and uk in self._logical:
                     gs = tuple(int(x) for x in self._logical[gk]["logical_shape"])
@@ -1188,7 +1299,7 @@ class UTQAdapter(QuantAdapter):
             for lname in sorted(self._logical):
                 for rk in self._logical[lname][pass_key]:
                     if rk not in counted:
-                        per_bytes[lname] += _raw_tensor_nbytes(raw[rk])
+                        per_bytes[lname] += _raw_tensor_nbytes(raw[rk], rk)
                         counted.add(rk)
         tensor_infos = []
         for lname in sorted(self._logical):
@@ -1230,7 +1341,7 @@ class UTQAdapter(QuantAdapter):
                 dec_b += ti.nbytes
                 dec_p += ti.params
         pad_keys = {k for k in owners if k.startswith("__pad")}
-        indep_raw = sum(_raw_tensor_nbytes(raw[k]) for k in owners if k not in pad_keys)
+        indep_raw = sum(_raw_tensor_nbytes(raw[k], k) for k in owners if k not in pad_keys)
         if (dec_b + ram_b + vis_b + mtp_b != int(report["active_weight_bytes"])
                 or len(counted) != (len(owners) - len(pad_keys))
                 or int(report["active_weight_bytes"]) != indep_raw):
@@ -1302,7 +1413,7 @@ class UTQAdapter(QuantAdapter):
     def tensor_kind(self, name: str) -> str:
         if name in self._logical:
             return str(self._logical[name]["kind"])
-        if name in self._moe_fused:
+        if self._fuse_moe_experts and name in self._moe_fused:
             fe = self._moe_fused[name]
             return "fused_gate_up" if fe["kind"] == "fused_gate_up" else str(self._logical[fe["target"]]["kind"])
         raise KeyError(f"Tensor {name!r} not found in UTQ checkpoint")
@@ -1310,7 +1421,7 @@ class UTQAdapter(QuantAdapter):
     def load_tensor(
         self, name: str, *, device: torch.device | str = "cpu", dtype: torch.dtype = torch.bfloat16
     ) -> torch.Tensor:
-        if name not in self._logical and name in self._moe_fused:
+        if self._fuse_moe_experts and name not in self._logical and name in self._moe_fused:
             fe = self._moe_fused[name]
             if fe["kind"] == "alias":
                 return self.load_tensor(fe["target"], device=device, dtype=dtype)

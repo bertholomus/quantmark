@@ -900,3 +900,189 @@ def test_engram_aligner_ffn_moe_aliases_and_fp8_passthrough(tmp_path: Path):
     }))
     with pytest.raises(ValueError, match="weight_block_size"):
         UTQAdapter(d_bad_blk)
+
+
+def test_hf_snapshot_symlink_layout_and_escape_guard(tmp_path: Path):
+    """HF Hub snapshots/<rev>/*.safetensors -> ../../blobs/<sha> load cleanly; other escapes fail closed."""
+    rng = np.random.default_rng(97)
+    hub_repo = tmp_path / "models--example--synthetic-utq"
+    blobs = hub_repo / "blobs"
+    snap = hub_repo / "snapshots" / ("a" * 40)
+    outside = tmp_path / "outside"
+    blobs.mkdir(parents=True)
+    snap.mkdir(parents=True)
+    outside.mkdir()
+
+    blob_utq = blobs / ("1" * 64)
+    blob_aux = blobs / ("2" * 64)
+    save_np(_dense_trellis(rng, 1, 16, 4, "proj"), str(blob_utq), metadata=_meta(codebook_id="0", bpw_x2="4"))
+    save_file({"model.norm.weight": torch.ones((16,), dtype=torch.bfloat16)}, str(blob_aux))
+    (snap / "model-utq.safetensors").symlink_to(Path("../../blobs") / blob_utq.name)
+    (snap / "model-aux.safetensors").symlink_to(Path("../../blobs") / blob_aux.name)
+    (snap / "utq_config.json").write_text(json.dumps(_cfg(
+        tensors={"proj": {"shard": "model-utq.safetensors"}},
+        passthrough_shards=["model-aux.safetensors"],
+    )))
+    (snap / "model.safetensors.index.json").write_text(json.dumps({
+        "weight_map": {
+            "proj.trellis": "model-utq.safetensors",
+            "proj.scales": "model-utq.safetensors",
+            "proj.signs": "model-utq.safetensors",
+            "model.norm.weight": "model-aux.safetensors",
+        },
+    }))
+
+    ad = resolve_adapter(snap)
+    assert isinstance(ad, UTQAdapter)
+    assert "proj.weight" in ad.list_tensors() and "model.norm.weight" in ad.list_tensors()
+
+    # Subfolder inside snapshots/<rev>/<variant>/ with ../../../blobs/<sha> also loads cleanly
+    sub_snap = snap / "subvariant"
+    sub_snap.mkdir()
+    (sub_snap / "model-utq.safetensors").symlink_to(Path("../../../blobs") / blob_utq.name)
+    (sub_snap / "utq_config.json").write_text(json.dumps(_cfg(tensors={"proj": {"shard": "model-utq.safetensors"}})))
+    assert isinstance(resolve_adapter(sub_snap), UTQAdapter)
+
+    # Broken symlink into blobs/ must fail closed
+    (sub_snap / "broken.safetensors").symlink_to(Path("../../../blobs") / ("f" * 64))
+    (sub_snap / "utq_config.json").write_text(json.dumps(_cfg(
+        tensors={"proj": {"shard": "model-utq.safetensors"}},
+        passthrough_shards=["broken.safetensors"],
+    )))
+    with pytest.raises(ValueError, match="escapes checkpoint root"):
+        UTQAdapter(sub_snap)
+
+    # Symlink escaping outside both snapshot and sibling blobs/ must still fail closed
+    evil_target = outside / "evil.safetensors"
+    save_file({"model.norm.weight": torch.ones((16,), dtype=torch.bfloat16)}, str(evil_target))
+    (snap / "evil.safetensors").symlink_to(evil_target)
+    (snap / "utq_config.json").write_text(json.dumps(_cfg(
+        tensors={"proj": {"shard": "model-utq.safetensors"}},
+        passthrough_shards=["evil.safetensors"],
+    )))
+    with pytest.raises(ValueError, match="escapes checkpoint root"):
+        UTQAdapter(snap)
+
+
+def test_routing_edge_cases_json_errors_and_strict_guards(tmp_path: Path):
+    """Minimal shard detection, stale config isolation, ValueError on malformed JSON, eager guards, and MoE strictness."""
+    from quant.kl_eval.loaders.utq_adapter import _raw_tensor_nbytes
+
+    rng = np.random.default_rng(101)
+
+    # 1. Minimal UTQ shard (mul_const + bit_order + codebook_id, no format/schema_version) routes to UTQAdapter
+    d_min = tmp_path / "minimal_meta"
+    d_min.mkdir()
+    save_np(
+        _dense_trellis(rng, 1, 16, 4, "proj"), str(d_min / "model.safetensors"),
+        metadata={"mul_const": "0x6B859E4D", "bit_order": "lsb_ring", "codebook_id": "0"},
+    )
+    ad_min = resolve_adapter(d_min, dequant_fn=lambda *a: torch.zeros(1))
+    assert isinstance(ad_min, UTQAdapter)
+
+    # 2. Legacy EXL3 dir (I16 .trellis + .su/.sv, no UTQ shard meta) with stale utq_config.json stays EXL3
+    d_leg = tmp_path / "legacy_exl3"
+    d_leg.mkdir()
+    save_file({
+        "l0.trellis": torch.zeros((2, 2, 32), dtype=torch.int16),
+        "l0.su": torch.ones((32,), dtype=torch.float16),
+        "l0.sv": torch.ones((32,), dtype=torch.float16),
+    }, str(d_leg / "model.safetensors"))
+    (d_leg / "utq_config.json").write_text(json.dumps(_cfg()))
+    assert not is_utq_checkpoint(d_leg)
+    assert isinstance(resolve_adapter(d_leg, dequant_fn=lambda *a: torch.zeros(1)), EXL3Adapter)
+
+    # 2b. Corrupt UTQ shard (valid UTQ meta + 2D I32 .trellis) stays UTQ and fails closed (no EXL3 fallback)
+    d_corrupt = tmp_path / "corrupt_utq_trellis"
+    d_corrupt.mkdir()
+    save_file(
+        {"proj.trellis": torch.zeros((4, 4), dtype=torch.int32)},
+        str(d_corrupt / "m.safetensors"),
+        metadata=_meta(codebook_id="0"),
+    )
+    assert is_utq_checkpoint(d_corrupt)
+    with pytest.raises(ValueError, match="invalid trellis dtype/shape"):
+        resolve_adapter(d_corrupt, dequant_fn=lambda *a: torch.zeros(1))
+
+    # 3. Malformed JSON metadata raises ValueError (never TypeError / AttributeError)
+    for label, extra_meta in (
+        ("bad_alias_val", {"codebook_id": "0", "signs_alias_json": json.dumps({"proj": ["not-a-str"]})}),
+        ("bad_orig_list", {"codebook_id": "0", "orig_shapes_json": json.dumps([1, 2])}),
+        ("null_cb_map", {"codebook_map_json": "null"}),
+        ("null_req_feats", {"codebook_id": "0", "required_features_json": "null"}),
+    ):
+        d_m = tmp_path / label
+        d_m.mkdir()
+        save_np(_dense_trellis(rng, 1, 16, 4, "proj"), str(d_m / "m.safetensors"), metadata=_meta(**extra_meta))
+        with pytest.raises(ValueError):
+            UTQAdapter(d_m)
+    for idx_label, idx_payload in (("bad_idx_val", {"weight_map": {"proj": 123}}), ("bad_idx_list", {"weight_map": [1]})):
+        d_idx = tmp_path / idx_label
+        d_idx.mkdir()
+        save_np(_dense_trellis(rng, 1, 16, 4, "proj"), str(d_idx / "m.safetensors"), metadata=_meta(codebook_id="0"))
+        (d_idx / "model.safetensors.index.json").write_text(json.dumps(idx_payload))
+        with pytest.raises(ValueError):
+            UTQAdapter(d_idx)
+
+    # 4. Plain I8 passes when int8_gs64 is undeclared; fails when declared; orphan .weight_scale_2 fails closed
+    d_i8_plain = tmp_path / "i8_plain"
+    d_i8_plain.mkdir()
+    save_np(_dense_trellis(rng, 1, 16, 4, "proj"), str(d_i8_plain / "t.safetensors"), metadata=_meta(codebook_id="0"))
+    save_file({"buf.i8": torch.tensor([1, -2, 3], dtype=torch.int8)}, str(d_i8_plain / "a.safetensors"))
+    ad_i8p = UTQAdapter(d_i8_plain)
+    assert ad_i8p.tensor_kind("buf.i8") == "plain" and ad_i8p.load_tensor("buf.i8").dtype == torch.int8
+
+    d_i8_decl = tmp_path / "i8_declared_missing_sc"
+    d_i8_decl.mkdir()
+    save_np(
+        _dense_trellis(rng, 1, 16, 4, "proj"), str(d_i8_decl / "t.safetensors"),
+        metadata=_meta(codebook_id="0", required_features_json='["int8_gs64"]'),
+    )
+    save_file({"w.weight": torch.zeros((4, 64), dtype=torch.int8)}, str(d_i8_decl / "a.safetensors"))
+    with pytest.raises(ValueError, match="missing companion"):
+        UTQAdapter(d_i8_decl)
+
+    d_ws2 = tmp_path / "orphan_ws2"
+    d_ws2.mkdir()
+    save_np(_dense_trellis(rng, 1, 16, 4, "proj"), str(d_ws2 / "t.safetensors"), metadata=_meta(codebook_id="0"))
+    save_file({"w.weight_scale_2": torch.tensor([1.0], dtype=torch.float32)}, str(d_ws2 / "a.safetensors"))
+    with pytest.raises(ValueError, match="Orphan quantization scale"):
+        UTQAdapter(d_ws2)
+
+    # Eager int8_gs64 / nf4_gs64 geometry validation at init & forged data_offsets check
+    d_bad_aux = tmp_path / "bad_int8_sc"
+    d_bad_aux.mkdir()
+    save_np(_dense_trellis(rng, 1, 16, 4, "proj"), str(d_bad_aux / "t.safetensors"), metadata=_meta(codebook_id="0"))
+    save_file({
+        "w.weight": torch.zeros((4, 64), dtype=torch.int8),
+        "w.weight_scale": torch.ones((4, 2), dtype=torch.float16),
+    }, str(d_bad_aux / "a.safetensors"))
+    with pytest.raises(ValueError, match="int8_gs64 scale"):
+        UTQAdapter(d_bad_aux)
+
+    with pytest.raises(ValueError, match="data_offsets span"):
+        _raw_tensor_nbytes({"dtype": "BF16", "shape": [8000, 8000], "data_offsets": [0, 128]}, "forged")
+
+    # 5. MoE fusion strictness: fuse_moe_experts=False hides virtual aliases; fuse_moe_experts=True rejects gate-only
+    d_moe = tmp_path / "moe_strict"
+    d_moe.mkdir()
+    save_np(_dense_trellis(rng, 1, 16, 4, "proj"), str(d_moe / "t.safetensors"), metadata=_meta(codebook_id="0"))
+    save_file({
+        "layers.0.mlp.experts.gate_proj.weight": torch.zeros((2, 32, 128), dtype=torch.bfloat16),
+        "layers.0.mlp.experts.up_proj.weight": torch.zeros((2, 32, 128), dtype=torch.bfloat16),
+        "layers.0.mlp.experts.down_proj.weight": torch.zeros((2, 128, 32), dtype=torch.bfloat16),
+    }, str(d_moe / "p.safetensors"))
+    ad_unfused = UTQAdapter(d_moe, fuse_moe_experts=False)
+    with pytest.raises(KeyError):
+        ad_unfused.tensor_kind("layers.0.mlp.experts.gate_up_proj")
+    with pytest.raises(KeyError):
+        ad_unfused.load_tensor("layers.0.mlp.experts.gate_up_proj")
+
+    d_half = tmp_path / "moe_gate_only"
+    d_half.mkdir()
+    save_np(_dense_trellis(rng, 1, 16, 4, "proj"), str(d_half / "t.safetensors"), metadata=_meta(codebook_id="0"))
+    save_file({
+        "layers.0.mlp.experts.gate_proj.weight": torch.zeros((2, 32, 128), dtype=torch.bfloat16),
+    }, str(d_half / "p.safetensors"))
+    with pytest.raises(ValueError, match="Incomplete split MoE"):
+        UTQAdapter(d_half, fuse_moe_experts=True)
