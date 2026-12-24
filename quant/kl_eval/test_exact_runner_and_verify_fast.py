@@ -560,6 +560,38 @@ def test_output_scaling_applies_to_teacher_only(tmp_path: Path, family: str):
             tp.load_public_exact_teacher_pack(out_dir)
 
 
+def test_verify_fast_api_refuses_retired_packs(tmp_path: Path):
+    """The Python API gets a manifest directly, so the check cannot live only in the pack loader."""
+    for sha, family in vs.RETIRED_PACK_SHA256.items():
+        repo = vs.TEACHERS[family][0]
+        mult, cap = tp.OUTPUT_SCALING[repo]
+        rows = [{"row_id": "fast_core:0", "domain": "code", "slice": "fast_core", "scored_tokens": 2}]
+        toks, mask = np.zeros((1, 3), dtype=np.int32), np.ones((1, 2), dtype=np.int8)
+        hidden, lm = torch.ones((2, 1)), torch.tensor([[10.0], [8.0], [-1.0]])
+        final = cap * torch.tanh(F.linear(hidden, lm) * mult / cap)
+        args = dict(rows=rows, tokens=toks, mask=mask, teacher_hidden=hidden, teacher_lm_head=lm,
+                    row_logit_fn=lambda seq, pos: final, verbose=False)
+        good = {"teacher_repo": repo, "teacher_revision": "a" * 40, "teacher_dtype": "bf16", "split": "full_standard",
+                "tokenizer_fingerprint_sha256": "a" * 64, "output_multiplier": mult, "softcap": cap, "public_pack_sha256": "c" * 64}
+        receipts = er.score_rows_exact_with_logit_fn(manifest=good, **args)
+        assert receipts[0]["row_kl"] == 0.0
+        bad = [{**good, "public_pack_sha256": sha}]
+        if family == "muse-glimmer-30b":  # its first manifest had no scaling at all
+            bad.append({**good, "public_pack_sha256": sha, "output_multiplier": 1.0, "softcap": 0.0})
+        for manifest in (good, *bad):
+            payload = er.build_v1_1_submission_payload(
+                manifest=manifest, model_family=family, slug="x", display_label="x", provider="x", fmt="gguf", hf_repo="a/b",
+                commit_sha="a" * 40, quant_file="", file_sha256="", disk_size_gib=1.0, effective_bpw=None, routed_bpw=None,
+                runner="x", hardware="x", submitter="x", row_receipts=receipts)
+            replay = dict(payload=payload, teacher_pack_manifest=manifest, public_rows=rows, public_tokens=toks, public_mask=mask,
+                          public_teacher_hidden=hidden, teacher_lm_head=lm, row_logit_fn=lambda seq, pos: final, verbose=False)
+            if manifest is good:
+                assert vf.verify_submission_fast(**replay)["status"] == "verified"
+            else:
+                with pytest.raises(ValueError, match="retired"):
+                    vf.verify_submission_fast(**replay)
+
+
 def test_pack_digest_is_unchanged_without_output_scaling():
     artifacts = {"b": "2" * 64, "a": "1" * 64}
     assert tp.exact_pack_digest(artifacts, 1.0, 0.0) == hashlib.sha256(json.dumps(artifacts, sort_keys=True).encode()).hexdigest()

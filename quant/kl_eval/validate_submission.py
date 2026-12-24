@@ -49,6 +49,17 @@ RETIRED_PACK_SHA256 = {
     "9db44516fbd800d37d7b9ef3bc057e4925fd5867ceb1747753971768b276fc24": "gemma4-26b",
     "7cb5cb6bf74b83af908884d1eba4e1137ad24ba41df712ffda233a10e42eb3b9": "gemma4-31b",
 }
+
+
+def retired_pack_error(*pack_sha256: Any) -> str:
+    """Message if any of these pack hashes is retired, else an empty string."""
+    for sha in pack_sha256:
+        if family := RETIRED_PACK_SHA256.get(str(sha or "").strip().lower()):
+            return (f"scored with a retired {family} full_standard teacher pack (wrong output scaling). "
+                    "Update quantmark, download the pack again and score again")
+    return ""
+
+
 VALID_KL_MODE_RE = re.compile(r"^(exact_full_vocab|topk_api_k\d+)$")
 HF_REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 ABLITERATED_RE = re.compile(r"(abliterat|uncensored|heretic|derestricted)", re.IGNORECASE)
@@ -246,12 +257,8 @@ def validate_submission_dict(
             continue
         if not SHA.fullmatch(str(data.get(key, ""))):
             errs.append(f"{where}: invalid {key}")
-    retired = RETIRED_PACK_SHA256.get(str(data.get("corpus_sha256", "")))
-    if retired:
-        errs.append(
-            f"{where}: scored with a retired {retired} full_standard teacher pack (wrong output scaling). "
-            "Update quantmark, download the pack again and score again"
-        )
+    if retired := retired_pack_error(data.get("corpus_sha256")):
+        errs.append(f"{where}: {retired}")
     commit_sha = str(data.get("commit_sha") or "")
     if not re.fullmatch("[a-f0-9]{40}", commit_sha):
         errs.append(f"{where}: commit_sha must be a full 40-hex commit SHA (got {commit_sha!r})")

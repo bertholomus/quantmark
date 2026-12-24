@@ -45,6 +45,18 @@ OUTPUT_SCALING: dict[str, tuple[float, float]] = {
 }
 
 
+def check_output_scaling(manifest: dict[str, Any]) -> tuple[float, float]:
+    """Return a pack's (output_multiplier, softcap); refuse one that does not match its teacher model."""
+    scaling = (float(manifest.get("output_multiplier", 1.0)), float(manifest.get("softcap") or 0.0))
+    expected = OUTPUT_SCALING.get(str(manifest.get("teacher_repo")), NO_SCALING)
+    if scaling != expected:
+        raise ValueError(
+            f"Teacher pack output scaling {scaling} does not match {manifest.get('teacher_repo')} {expected}. "
+            "This is a retired pack: download it again"
+        )
+    return scaling
+
+
 def exact_pack_digest(artifacts: dict[str, str], output_multiplier: float, softcap: float) -> str:
     """Pack digest. Output scaling is part of it, so scores made with different scaling never share a digest."""
     body: dict[str, Any] = dict(artifacts)
@@ -331,14 +343,7 @@ def load_public_exact_teacher_pack(root: Path, *, verify_hashes: bool = True):
     }
     if set(hashes.keys()) != required:
         raise ValueError(f"Unexpected artifact set in exact teacher pack: {sorted(hashes.keys())}")
-    scaling = (float(m.get("output_multiplier", 1.0)), float(m.get("softcap") or 0.0))
-    expected_scaling = OUTPUT_SCALING.get(str(m.get("teacher_repo")), NO_SCALING)
-    if scaling != expected_scaling:
-        raise ValueError(
-            f"Teacher pack output scaling {scaling} does not match {m.get('teacher_repo')} {expected_scaling}. "
-            "This is a retired pack: download it again"
-        )
-    if exact_pack_digest(hashes, *scaling) != m.get("public_pack_sha256"):
+    if exact_pack_digest(hashes, *check_output_scaling(m)) != m.get("public_pack_sha256"):
         raise ValueError("public_pack_sha256 digest mismatch: download the teacher pack again")
     if verify_hashes:
         for name, expected_sha in hashes.items():

@@ -3434,6 +3434,9 @@ def load_arm_record(
     manifest = _scrub_local_path(str(meta.get("manifest") or meta.get("quant_file") or ""))
     file_sha256 = _scrub_local_path(str(meta.get("file_sha256") or ""))
     pack_sha256, fast_pack_sha256, proc_pack_sha256 = rc.extract_pack_hashes(summary, meta)
+    # Any field may hold the hash; extract_pack_hashes returns only the first one it finds.
+    if retired := vs.retired_pack_error(*re.findall(r"\b[0-9a-f]{64}\b", json.dumps([summary, meta]).lower())):
+        raise ValueError(f"{arm_dir}: {retired}")
     corpus_tokens_sha256, fast_corpus_tokens_sha256 = compute_corpus_tokens_sha256(summary)
 
     kl_mode = str(meta.get("kl_mode") or "exact_full_vocab")

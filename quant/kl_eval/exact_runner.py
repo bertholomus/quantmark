@@ -295,10 +295,12 @@ def score_rows_exact_with_logit_fn(
     and returns a 2D ``torch.Tensor`` of shape ``[T, V]`` (full-vocabulary FINAL student logits at
     those scored positions, after any output multiplier or softcap the model applies).
     """
+    # Every scoring path (runner, verify-fast replay, private canary) goes through here.
+    output_multiplier, softcap = tp.check_output_scaling(manifest)
+    if retired := vs.retired_pack_error(manifest.get("public_pack_sha256")):
+        raise ValueError(f"Teacher pack refused: {retired}")
     offsets = _build_row_offsets(rows, mask)
     indices = list(range(len(rows))) if row_indices is None else list(row_indices)
-    output_multiplier = float(manifest.get("output_multiplier", 1.0))
-    softcap = float(manifest.get("softcap") or 0.0)
     receipts: list[dict[str, Any]] = []
     t0 = time.time()
 

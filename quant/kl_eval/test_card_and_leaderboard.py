@@ -2998,3 +2998,22 @@ def test_grouped_hw_tiers_quantmark_score_and_pareto_bands(tmp_path: Path) -> No
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+@pytest.mark.parametrize("place", ["top", "nested", "meta"])
+def test_local_arm_with_retired_pack_is_refused(tmp_path: Path, place: str) -> None:
+    adir = _write_arm(tmp_path, "qwen4-retired-k4")
+    bl.load_arm_record(adir, public=True)
+    sp, mp = adir / "scores" / "summary.json", adir / "run_meta.json"
+    summary, meta = json.loads(sp.read_text(encoding="utf-8")), json.loads(mp.read_text(encoding="utf-8"))
+    sha = next(iter(bl.vs.RETIRED_PACK_SHA256))
+    if place == "top":
+        summary["pack_sha256"] = sha
+    elif place == "nested":
+        summary["fast_core_binding"] = {"pack_sha256": sha}
+    else:
+        meta["corpus_sha256"] = sha
+    sp.write_text(json.dumps(summary), encoding="utf-8")
+    mp.write_text(json.dumps(meta), encoding="utf-8")
+    with pytest.raises(ValueError, match="retired"):
+        bl.load_arm_record(adir, public=True)
