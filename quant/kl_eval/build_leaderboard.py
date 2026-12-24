@@ -12574,7 +12574,15 @@ def validate_leaderboard_invariants(
                 vis_excl = float(a.get("visual_excluded_gib") or 0.0)
                 ovh_excl = float(a.get("container_overhead_gib") or 0.0)
                 excl_aux = mtp_excl + vis_excl + ovh_excl
-                if mtp_excl < 0.0 or vis_excl < 0.0 or ovh_excl < 0.0 or ovh_excl > 2.0 or excl_aux > 5.0:
+                if (
+                    mtp_excl < 0.0
+                    or mtp_excl > 16.0
+                    or vis_excl < 0.0
+                    or vis_excl > 5.0
+                    or ovh_excl < 0.0
+                    or ovh_excl > 2.0
+                    or excl_aux > 18.0
+                ):
                     errs.append(
                         f"[{fam}:{arm}] Invalid excluded auxiliary weight size: "
                         f"mtp_excluded_gib={mtp_excl:.3f}, visual_excluded_gib={vis_excl:.3f}, "

@@ -397,6 +397,18 @@ def test_p0_2_ds41_disk_size_unification_and_fail_closed_gates(tmp_path: Path) -
     bad_aux_big["arms"][0]["visual_excluded_gib"] = 6.0
     assert any("Invalid excluded auxiliary weight size" in e for e in bl.validate_leaderboard_invariants(bad_aux_big))
 
+    # Large MoE MTP layer (e.g. 7.4B GLM-5.3 MTP at 6-bit = 5.24 GiB + 1.05 GiB vision) reconciles cleanly
+    ok_large_mtp = json.loads(json.dumps(payload))
+    ok_large_mtp["arms"][0]["disk_size_gib"] = ok_large_mtp["arms"][0]["total_footprint_gib"] + 6.303
+    ok_large_mtp["arms"][0]["mtp_excluded_gib"] = 5.242
+    ok_large_mtp["arms"][0]["visual_excluded_gib"] = 1.050
+    ok_large_mtp["arms"][0]["container_overhead_gib"] = 0.011
+    assert bl.validate_leaderboard_invariants(ok_large_mtp) == []
+
+    bad_mtp_huge = json.loads(json.dumps(ok_large_mtp))
+    bad_mtp_huge["arms"][0]["mtp_excluded_gib"] = 17.0
+    assert any("Invalid excluded auxiliary weight size" in e for e in bl.validate_leaderboard_invariants(bad_mtp_huge))
+
     bad_aux_gap = json.loads(json.dumps(ok_aux))
     bad_aux_gap["arms"][0]["disk_size_gib"] = bad_aux_gap["arms"][0]["total_footprint_gib"] + 3.0
     assert any("Asymmetric disk_size_gib vs total_footprint_gib" in e for e in bl.validate_leaderboard_invariants(bad_aux_gap))

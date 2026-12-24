@@ -295,7 +295,7 @@ def validate_submission_dict(
     for key, low, high in (("disk_size_gib", .1, 2000.), ("effective_bpw", .5, 32.),
                            ("routed_bpw", .5, 32.), ("top1_match_rate", 0., 1.),
                            ("topk_coverage_rate", 0., 1.), ("topk_mass_coverage", 0., 1.),
-                           ("mtp_excluded_gib", 0., 5.), ("visual_excluded_gib", 0., 5.),
+                           ("mtp_excluded_gib", 0., 16.), ("visual_excluded_gib", 0., 5.),
                            ("container_overhead_gib", 0., 2.),
                            ("macro_all_kl", 0., 15.), ("fidelity_pct", 0., 100.)):
         if key in (
@@ -316,12 +316,12 @@ def validate_submission_dict(
         if cov_v is not None and _number(cov_v, 0.0, 1.0) and float(cov_v) <= 0.0:
             errs.append(f"{where}: {cov_k} must be strictly positive (> 0.0), got {cov_v}")
 
-    mtp_excl = float(data["mtp_excluded_gib"]) if _number(data.get("mtp_excluded_gib"), 0.0, 5.0) else 0.0
+    mtp_excl = float(data["mtp_excluded_gib"]) if _number(data.get("mtp_excluded_gib"), 0.0, 16.0) else 0.0
     vis_excl = float(data["visual_excluded_gib"]) if _number(data.get("visual_excluded_gib"), 0.0, 5.0) else 0.0
     ovh_excl = float(data["container_overhead_gib"]) if _number(data.get("container_overhead_gib"), 0.0, 2.0) else 0.0
     excl_aux = mtp_excl + vis_excl + ovh_excl
-    if excl_aux > 5.0:
-        errs.append(f"{where}: excluded auxiliary/container overhead sum ({excl_aux:.3f} GiB) exceeds 5.0 GiB")
+    if excl_aux > 18.0:
+        errs.append(f"{where}: excluded auxiliary/container overhead sum ({excl_aux:.3f} GiB) exceeds 18.0 GiB")
 
     gpu_vram = data.get("gpu_vram_gib")
     ram_offload = data.get("ram_offload_gib")
