@@ -14,6 +14,12 @@ using only NumPy, PyTorch, and safetensors (zero external runtime dependencies):
 - Auxiliary passthrough formats: ``int8_gs64``, ``nf4_gs64`` (PLE/MTP), ``F8_E4M3`` FP8 (PLE scalar
   ``.weight_scale`` or general blockwise/per-channel/UE8M0 passthrough scales), and plain tensors
   (preserving integer/bool dtypes).
+
+Third-party attribution (Apache License 2.0, Section 4(d)):
+Selected tile bit-packing and transform conventions used in ``utq.v1`` — specifically the
+``TILE_32x8`` tail-biting ``bpw_x2`` lane bit-offset layout and the orthonormal Sylvester
+FWHT-128 butterfly — are adapted from or informed by TensorFold
+(Copyright 2026 TensorFold contributors, https://github.com/ashhart/TensorFold, Apache-2.0).
 """
 from __future__ import annotations
 
@@ -736,22 +742,7 @@ def _is_mlx_packed_layout(raw: dict[str, Any]) -> bool:
     )
 
 
-def _inspect_utq_dir(
-    ckpt_dir: Path, variant: str | None = None
-) -> tuple[dict[str, Any], dict[str, Any], dict[str, str], dict[str, dict[str, Any]]]:
-    files = local_files(ckpt_dir)
-    raw, owners = select_safetensors(files, variant)
-    shard_meta = {sname: _read_shard_metadata(Path(files[sname]["full"])) for sname in sorted(set(owners.values()))}
-    return files, raw, owners, shard_meta
-
-
-def _is_utq_inventory(ckpt_dir: Path, raw: dict[str, Any], shard_meta: dict[str, dict[str, Any]]) -> bool:
-    if not raw or any(k.endswith(_FOREIGN_QUANT_SUFFIXES) for k in raw) or _is_mlx_packed_layout(raw):
-        return False
-    if any(_is_utq_meta(meta) for meta in shard_meta.values()):
-        return True
-    if any(k.endswith((".trellis", ".trellis_flat")) for k in raw):
-        return False
+def _has_utq_config_marker(ckpt_dir: Path) -> bool:
     if (ckpt_dir / "utq_config.json").is_file():
         try:
             ucfg = json.loads((ckpt_dir / "utq_config.json").read_text(encoding="utf-8"))
@@ -770,6 +761,69 @@ def _is_utq_inventory(ckpt_dir: Path, raw: dict[str, Any], shard_meta: dict[str,
         ):
             return True
     return False
+
+
+def _selected_shard_names(ckpt_dir: Path, files: dict[str, Any], variant: str | None) -> list[str]:
+    indexes = [p for p in files if p.endswith(".safetensors.index.json")]
+    if indexes:
+        if len(indexes) == 1:
+            index = indexes[0]
+        elif variant:
+            exact = [p for p in indexes if p == variant or Path(p).stem == variant]
+            matches = exact or [p for p in indexes if variant.lower() in p.lower()]
+            if len(matches) != 1:
+                return []
+            index = matches[0]
+        else:
+            return []
+        _check_safe_rel_path(ckpt_dir, index, f"checkpoint index {index!r}")
+        try:
+            idx_obj = json.loads(Path(files[index]["full"]).read_text(encoding="utf-8"))
+        except Exception:
+            return []
+        if not isinstance(idx_obj, dict) or not isinstance(idx_obj.get("weight_map"), dict):
+            return []
+        parent = Path(index).parent
+        return sorted({str(parent / f) for f in idx_obj["weight_map"].values() if isinstance(f, str)})
+    paths = [p for p in files if p.endswith(".safetensors")]
+    if variant:
+        exact = [p for p in paths if p == variant or Path(p).stem == variant]
+        paths = exact or [p for p in paths if variant.lower() in p.lower()]
+    return sorted(paths)
+
+
+def _inspect_utq_dir(
+    ckpt_dir: Path, variant: str | None = None, *, check_paths_first: bool = False
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, str], dict[str, dict[str, Any]]]:
+    files = local_files(ckpt_dir)
+    if check_paths_first:
+        for sname in _selected_shard_names(ckpt_dir, files, variant):
+            _check_safe_rel_path(ckpt_dir, sname, f"checkpoint shard {sname!r}")
+    raw, owners = select_safetensors(files, variant)
+    if check_paths_first:
+        for sname in sorted(set(owners.values())):
+            _check_safe_rel_path(ckpt_dir, sname, f"checkpoint shard {sname!r}")
+    shard_meta = {sname: _read_shard_metadata(Path(files[sname]["full"])) for sname in sorted(set(owners.values()))}
+    return files, raw, owners, shard_meta
+
+
+def _is_utq_inventory(ckpt_dir: Path, raw: dict[str, Any], shard_meta: dict[str, dict[str, Any]]) -> bool:
+    if not raw or any(k.endswith(_FOREIGN_QUANT_SUFFIXES) for k in raw) or _is_mlx_packed_layout(raw):
+        return False
+    if any(_is_utq_meta(meta) for meta in shard_meta.values()):
+        return True
+    # Legacy EXL3 uses I16 .trellis with .su/.sv companions and no UTQ shard metadata; avoid hijacking
+    # genuine legacy EXL3 on a stale utq_config.json while routing metadata-less UTQ/corrupt trellis shards
+    # next to valid utq_config.json to UTQAdapter so they fail closed.
+    trellis_keys = [k for k in raw if k.endswith(".trellis")]
+    if (
+        trellis_keys
+        and not any(k.endswith(".trellis_flat") for k in raw)
+        and all(str((raw[k] or {}).get("dtype") or "") == "I16" for k in trellis_keys)
+        and any(f"{k[:-8]}.su" in raw or f"{k[:-8]}.sv" in raw for k in trellis_keys)
+    ):
+        return False
+    return _has_utq_config_marker(ckpt_dir)
 
 
 def is_utq_checkpoint(ckpt_dir: Path | str, variant: str | None = None) -> bool:
@@ -795,6 +849,10 @@ def _open_utq_if_detected(
     p = Path(ckpt_dir)
     if not p.is_dir():
         return None
+    if _has_utq_config_marker(p):
+        files = local_files(p)
+        for sname in _selected_shard_names(p, files, variant):
+            _check_safe_rel_path(p, sname, f"checkpoint shard {sname!r}")
     try:
         inspected = _inspect_utq_dir(p, variant)
     except Exception:
@@ -904,8 +962,12 @@ class UTQAdapter(QuantAdapter):
         self._num_hidden_layers = num_hidden_layers
         self._fp8_block_shape = fp8_block_shape
         files, raw, owners, shard_meta = (
-            _preinspected if _preinspected is not None else _inspect_utq_dir(self.ckpt_dir, variant)
+            _preinspected
+            if _preinspected is not None
+            else _inspect_utq_dir(self.ckpt_dir, variant, check_paths_first=True)
         )
+        for sname in sorted(set(owners.values())):
+            _check_safe_rel_path(self.ckpt_dir, sname, f"checkpoint shard {sname!r}")
         if not _is_utq_inventory(self.ckpt_dir, raw, shard_meta):
             raise ValueError(f"Not a valid utq.v1 checkpoint directory: {self.ckpt_dir}")
         self._raw_to_shard = {k: str(files[n]["full"]) for k, n in owners.items()}
@@ -1150,7 +1212,7 @@ class UTQAdapter(QuantAdapter):
                         "payload_raw": [k], "owned_raw": [k, sc_k], "shared_raw": [], "autopsy_dtype": "INT8_GS64",
                     }
                     n_int8 += 1
-                elif "int8_gs64" in declared_features:
+                elif "int8_gs64" in declared_features or k.endswith(".weight"):
                     raise ValueError(f"int8_gs64 tensor {k!r} missing companion {sc_k!r}")
             elif dt == "U8" and (_is_ple_ngram_key(k) or _is_mtp_key(k, self._num_hidden_layers)):
                 rsh = tuple(int(x) for x in raw[k]["shape"])
@@ -1280,7 +1342,7 @@ class UTQAdapter(QuantAdapter):
                     if ak in self._logical or (f"{ak}.weight" != dk and f"{ak}.weight" in self._logical):
                         raise ValueError(f"Conflicting physical fused and split MoE down tensors for {exp_pfx!r}")
                     ds = tuple(int(x) for x in self._logical[dk]["logical_shape"])
-                    if gu_shape is not None:
+                    if self._fuse_moe_experts and gu_shape is not None:
                         exp_ds = (gu_shape[0], gu_shape[2], gu_shape[1])
                         if ds != exp_ds:
                             raise ValueError(
