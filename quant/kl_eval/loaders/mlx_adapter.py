@@ -17,6 +17,7 @@ listed in config.json ``"trellis"``; the model repos ship a Metal decoder as rem
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 from typing import Any, Callable
 
@@ -130,9 +131,9 @@ class MLXAdapter(QuantAdapter):
     """Layer-streamed MLX safetensors adapter (affine ``.weight/.scales/.biases``, TCQ ``.trellis/.suh/.svh``
     and unquantized tensors).
 
-    TCQ matrices are stored padded to multiples of 128; ``tcq_shapes`` (``{"<module>.weight": (out, in)}``)
+    TCQ matrices are stored padded to the next multiple of 128; ``tcq_shapes`` (``{"<module>.weight": (out, in)}``)
     crops them, otherwise the padded shape is returned (dimensions that are already multiples of 128 need
-    nothing)."""
+    nothing). The size report counts the cropped shape as parameters, so padding raises the bpw."""
 
     format_name = "mlx"
 
@@ -155,11 +156,10 @@ class MLXAdapter(QuantAdapter):
         if not self._q:
             raise ValueError("config.json has no MLX quantization block (bits + group_size, no quant_method)")
         self._trellis = mlx_trellis_config(self.ckpt_dir)
-        self._tcq_shapes = dict(tcq_shapes or {})
+        self._tcq_shapes = {k: tuple(int(d) for d in v) for k, v in (tcq_shapes or {}).items()}
         self._dequant_fn = dequant_fn
         files = local_files(self.ckpt_dir)
         raw, owners = select_safetensors(files, variant)
-        self._report = st_report(files, raw, owners, self.ckpt_dir.name)
         self._raw_to_shard = {k: str(files[n]["full"]) for k, n in owners.items()}
         keys = set(self._raw_to_shard)
         if not _has_mlx_tensors(keys):
@@ -200,9 +200,21 @@ class MLXAdapter(QuantAdapter):
             consumed.update(parts.values())
             self._logical[wk] = {"kind": "tcq", "parts": parts, "n": n,
                                  "bits": n / 16, "group_size": 0, "mode": "tcq"}
+        missing = sorted(m for m in self._trellis if f"{m}.trellis" not in keys)
+        if missing:
+            raise RuntimeError(f'{len(missing)} module(s) listed in config.json "trellis" have no .trellis tensor '
+                               f"in the checkpoint: {missing[:3]}")
         bad = sorted(k for k in self._tcq_shapes if self._logical.get(k, {}).get("kind") != "tcq")
         if bad:
             raise ValueError(f"tcq_shapes names tensors that are not TCQ modules: {bad[:3]}")
+        for k, shape in self._tcq_shapes.items():
+            parts = self._logical[k]["parts"]
+            padded = tuple(math.prod(raw[parts[role]]["shape"]) for role in ("svh", "suh"))
+            if len(shape) != 2 or not all(0 < d <= p < d + 128 for d, p in zip(shape, padded)):
+                raise ValueError(f"tcq_shapes[{k!r}] = {shape} does not pad to {padded}: need (out, in) with at most "
+                                 "127 padded rows / columns; a larger shape exceeds the stored weight")
+        self._report = st_report(files, raw, owners, self.ckpt_dir.name, true_shapes={
+            self._logical[k]["parts"]["trellis"]: shape for k, shape in self._tcq_shapes.items()})
         for k in sorted(keys - consumed):
             self._logical[k] = {"kind": "plain", "key": k}
         n_q = sum(1 for v in self._logical.values() if v["kind"] != "plain")
