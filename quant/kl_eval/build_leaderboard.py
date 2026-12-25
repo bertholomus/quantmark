@@ -13031,6 +13031,9 @@ def validate_leaderboard_invariants(
                     f"= {vram_f + ram_f:.3f} != total({tot_f:.3f}) (>0.1 GiB)"
                 )
 
+            if mtp_err := vs.mtp_excluded_error(str(fam), a.get("mtp_excluded_gib")):
+                errs.append(f"[{fam}:{arm}] {mtp_err}")
+
             # P0-2: Disk size parity across all verified arms in a family
             disk_g = a.get("disk_size_gib")
             if not is_comm and disk_g is not None:

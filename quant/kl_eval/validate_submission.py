@@ -87,6 +87,19 @@ OFFLOADED_FAMILIES: dict[str, tuple[str, float, float]] = {
     "qwen4": ("PLE", 5.0, 42.0),
     "ds41": ("Engram", 40.0, 420.0),
 }
+# MTP parameters in each pinned teacher snapshot, counted from its safetensors headers.
+# A quant cannot hold more MTP weight than the teacher stored in BF16, so a larger
+# mtp_excluded_gib means other weights were left out of the GPU size.
+TEACHER_MTP_PARAMS: dict[str, int] = {
+    "qwen4": 858_624_768,
+    "qwen38": 424_699_392,
+    "glm53": 7_432_592_416,
+    "ds41": 7_855_814_754,
+    "gemma4-26b": 0,
+    "gemma4-31b": 0,
+    "mistral5-nano": 1_792_611_840,
+    "muse-glimmer-30b": 0,
+}
 # pack_corpus: seven public fast rows per domain and fourteen extension rows.
 MIN_ROWS = {"fast_core": 7, "full_standard": 21, "full_release": 21}
 SHA = re.compile(r"[0-9a-f]{64}")
@@ -97,6 +110,21 @@ PRIVATE_TEXT = re.compile(
     r"|(?:api[_-]?key|password|secret|token)\s*[:=]|private[_-]vault|(?:^|[^\w]|_)dgx\d+(?:\b|_)",
     re.I,
 )
+
+
+def mtp_excluded_error(family: str, mtp_excluded_gib: Any) -> str:
+    """Return an error when more MTP weight is excluded than the teacher's MTP layers hold in BF16 (+1%)."""
+    params = TEACHER_MTP_PARAMS.get(family)
+    if params is None or not _number(mtp_excluded_gib, 0.0, float("inf")):
+        return ""
+    limit = params * 2 * 1.01 / 1024**3
+    if float(mtp_excluded_gib) <= limit:
+        return ""
+    return (
+        f"mtp_excluded_gib={float(mtp_excluded_gib):.3f} exceeds the {family} limit of {limit:.3f} GiB "
+        "(all teacher MTP weights in BF16); count other weights in gpu_vram_gib and leave separate "
+        "draft model files out of disk_size_gib"
+    )
 
 
 def compute_run_digest(payload: dict[str, Any]) -> str:
@@ -323,6 +351,8 @@ def validate_submission_dict(
         if cov_v is not None and _number(cov_v, 0.0, 1.0) and float(cov_v) <= 0.0:
             errs.append(f"{where}: {cov_k} must be strictly positive (> 0.0), got {cov_v}")
 
+    if mtp_err := mtp_excluded_error(fam_key, data.get("mtp_excluded_gib")):
+        errs.append(f"{where}: {mtp_err}")
     mtp_excl = float(data["mtp_excluded_gib"]) if _number(data.get("mtp_excluded_gib"), 0.0, 16.0) else 0.0
     vis_excl = float(data["visual_excluded_gib"]) if _number(data.get("visual_excluded_gib"), 0.0, 5.0) else 0.0
     ovh_excl = float(data["container_overhead_gib"]) if _number(data.get("container_overhead_gib"), 0.0, 2.0) else 0.0

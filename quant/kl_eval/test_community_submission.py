@@ -339,6 +339,18 @@ def test_htr_community_format():
     assert vs.validate_submission_dict(payload) == []
 
 
+def test_mtp_exclusion_is_limited_by_the_teacher():
+    assert vs.TEACHER_MTP_PARAMS.keys() == vs.TEACHERS.keys()
+    # A full BF16 qwen4 MTP layer (1.599 GiB) is fine; more means other weights were hidden.
+    for size, ok in ((0.0, True), (0.514, True), (1.5993, True), (1.7, False), (7.54, False)):
+        errs = vs.validate_submission_dict(reseal(dict(
+            valid_submission(), mtp_excluded_gib=size, disk_size_gib=33.75 + size)))
+        assert (errs == []) is ok, (size, errs)
+        assert ok or any("exceeds the qwen4 limit" in e for e in errs)
+    assert vs.mtp_excluded_error("glm53", 13.8443) == vs.mtp_excluded_error("gemma4-31b", 0.0) == ""
+    assert vs.mtp_excluded_error("glm53", 14.1) and vs.mtp_excluded_error("gemma4-31b", 0.1)
+
+
 def test_submission_inventory_digest_and_policy():
     good = valid_submission()
     assert vs.validate_submission_dict(good) == []

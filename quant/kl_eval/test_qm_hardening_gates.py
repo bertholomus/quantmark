@@ -405,6 +405,12 @@ def test_p0_2_ds41_disk_size_unification_and_fail_closed_gates(tmp_path: Path) -
     ok_large_mtp["arms"][0]["container_overhead_gib"] = 0.011
     assert bl.validate_leaderboard_invariants(ok_large_mtp) == []
 
+    bad_mtp_family = json.loads(json.dumps(ok_large_mtp))
+    bad_mtp_family["arms"][0]["mtp_excluded_gib"] = 15.0
+    bad_mtp_family["arms"][0]["disk_size_gib"] += 15.0 - 5.242
+    errs_mtp = bl.validate_leaderboard_invariants(bad_mtp_family)
+    assert any("exceeds the ds41 limit" in e for e in errs_mtp), errs_mtp
+
     bad_mtp_huge = json.loads(json.dumps(ok_large_mtp))
     bad_mtp_huge["arms"][0]["mtp_excluded_gib"] = 17.0
     assert any("Invalid excluded auxiliary weight size" in e for e in bl.validate_leaderboard_invariants(bad_mtp_huge))
