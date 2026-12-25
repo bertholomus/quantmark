@@ -696,8 +696,8 @@ def test_build_run_meta_and_leaderboard_invariants(tmp_path: Path):
                           teacher_revision="0" * 40, tokenizer_fingerprint_sha256="1" * 64, quant_revision="b" * 40)
 
 
-def test_trailing_mtp_layer_and_container_overhead_conservation(tmp_path: Path):
-    """Trailing backbone layers >= num_hidden_layers are excluded as MTP and conserve disk_size_gib."""
+def test_explicit_mtp_and_container_overhead_conservation(tmp_path: Path):
+    """Explicit mtp.* and vision tensors are excluded; __pad* enters container_overhead_gib conserving disk_size_gib."""
     rng = np.random.default_rng(71)
     pfx_l0 = "model.language_model.layers.0.mlp.experts.down_proj"
     save_np(
@@ -713,26 +713,25 @@ def test_trailing_mtp_layer_and_container_overhead_conservation(tmp_path: Path):
     vis_nested = torch.ones((4, 16), dtype=torch.bfloat16)
     pad_buf = torch.zeros((64,), dtype=torch.uint8)
     save_file({
-        "model.language_model.layers.2.mlp.experts.0.gate_proj.weight": mtp_exp_bf16,
-        "model.language_model.layers.2.eh_proj.weight": mtp_nf4,
-        "model.language_model.layers.2.eh_proj.weight_scale": mtp_sc,
-        "model.language_model.layers.2.mask": mtp_mask,
+        "mtp.layers.0.mlp.experts.0.gate_proj.weight": mtp_exp_bf16,
+        "mtp.eh_proj.weight": mtp_nf4,
+        "mtp.eh_proj.weight_scale": mtp_sc,
+        "mtp.layers.0.mask": mtp_mask,
         "model.vision_tower.encoder.layers.5.proj.weight": vis_hi,
         "model.vision.encoder.layers.5.proj.weight": vis_nested,
         "__pad0": pad_buf,
     }, str(tmp_path / "model-aux.safetensors"))
     (tmp_path / "config.json").write_text(json.dumps({
-        "text_config": {"num_hidden_layers": 2, "num_nextn_predict_layers": 1},
         "quantization_config": {"quant_method": "utq", "format": "utq.v1", "min_reader_version": 1},
     }))
 
     ad = UTQAdapter(tmp_path)
     assert "__pad0" not in ad.list_tensors()
-    assert ad.tensor_kind("model.language_model.layers.2.eh_proj.weight") == "nf4_gs64"
-    assert ad.tensor_kind("model.language_model.layers.2.mask") == "plain"
-    assert ad.load_tensor("model.language_model.layers.2.mask").dtype == torch.uint8
+    assert ad.tensor_kind("mtp.eh_proj.weight") == "nf4_gs64"
+    assert ad.tensor_kind("mtp.layers.0.mask") == "plain"
+    assert ad.load_tensor("mtp.layers.0.mask").dtype == torch.uint8
     torch.testing.assert_close(
-        ad.load_tensor("model.language_model.layers.2.eh_proj.weight", dtype=torch.float32),
+        ad.load_tensor("mtp.eh_proj.weight", dtype=torch.float32),
         dequant_utq_nf4_gs64(mtp_nf4, mtp_sc, dtype=torch.float32),
     )
     aut = ad.autopsy()
@@ -742,10 +741,10 @@ def test_trailing_mtp_layer_and_container_overhead_conservation(tmp_path: Path):
     assert abs(aut["mtp_excluded_gib"] - mtp_bytes / gib) < 1e-12
     assert abs(aut["visual_excluded_gib"] - vis_bytes / gib) < 1e-12
     assert aut["container_overhead_bytes"] >= pad_buf.numel()
-    # Layer 2 BF16 experts must not pollute routed_bpw (layer 0 is 2.0 bpw payload)
+    # MTP BF16 experts must not pollute routed_bpw (layer 0 is 2.0 bpw payload)
     assert abs(aut["routed_bpw_payload"] - 2.0) < 1e-9
     rm = ad.build_run_meta(
-        arm="synth-trailing-mtp", family="glm53", teacher_repo="example/Synthetic-Teacher",
+        arm="synth-explicit-mtp", family="qwen4", teacher_repo="example/Synthetic-Teacher",
         teacher_revision="0" * 40, tokenizer_fingerprint_sha256="1" * 64,
     )
     reconstructed = (
@@ -1159,48 +1158,33 @@ def test_routing_edge_cases_json_errors_and_strict_guards(tmp_path: Path):
 
 
 def test_final_review_hardening_guards(tmp_path: Path):
-    """Conflicting/undeclared MTP layer counts, strict signs aliases, subfolder/overlay config, and manifest crosschecks."""
+    """Explicit-only MTP exclusion, strict signs aliases, subfolder/index/overlay config scoping, and manifest checks."""
     rng = np.random.default_rng(131)
 
-    # 1a. Conflicting top-level vs text_config num_hidden_layers must raise ValueError
-    d_conf = tmp_path / "conflicting_layers"
-    d_conf.mkdir()
-    save_np(_dense_trellis(rng, 1, 16, 4, "model.layers.0.proj"), str(d_conf / "m.safetensors"), metadata=_meta(codebook_id="0"))
-    (d_conf / "config.json").write_text(json.dumps({
-        "num_hidden_layers": 1, "text_config": {"num_hidden_layers": 4},
-    }))
-    with pytest.raises(ValueError, match="conflicting num_hidden_layers"):
-        UTQAdapter(d_conf)
-
-    # 1b. Trailing layers are only excluded as MTP when declared AND carrying MTP tensors (e.g. eh_proj)
-    d_mtp = tmp_path / "bounded_mtp_count"
+    # 1. Every layers.N tensor stays GPU-resident even with small num_hidden_layers + enorm.weight; only mtp.* is excluded
+    d_mtp = tmp_path / "explicit_mtp_only"
     d_mtp.mkdir()
     layer_tensors: dict[str, np.ndarray] = {}
     for li in range(4):
         layer_tensors.update(_dense_trellis(rng, 1, 16, 4, f"model.layers.{li}.mlp.down_proj"))
     save_np(layer_tensors, str(d_mtp / "m.safetensors"), metadata=_meta(codebook_id="0", bpw_x2="4"))
-    # 4 ordinary decoder layers with num_hidden_layers=1 + num_nextn_predict_layers=3 -> 0 excluded
-    (d_mtp / "config.json").write_text(json.dumps({"num_hidden_layers": 1, "num_nextn_predict_layers": 3}))
-    ad_ord = UTQAdapter(d_mtp)
-    assert "mtp_excluded_gib" not in ad_ord.autopsy()
-    rm_ord = ad_ord.build_run_meta(
-        arm="synth-mtp-ordinary", family="glm53", teacher_repo="example/Synthetic-Teacher",
+    save_file(
+        {f"model.layers.{li}.enorm.weight": torch.ones((1,), dtype=torch.bfloat16) for li in range(1, 4)},
+        str(d_mtp / "markers.safetensors"),
+    )
+    (d_mtp / "config.json").write_text(json.dumps({"num_hidden_layers": 1, "mtp_num_hidden_layers": 3}))
+    ad_all = UTQAdapter(d_mtp)
+    assert "mtp_excluded_gib" not in ad_all.autopsy()
+    rm_all = ad_all.build_run_meta(
+        arm="synth-no-spoof-mtp", family="qwen4", teacher_repo="example/Synthetic-Teacher",
         teacher_revision="0" * 40, tokenizer_fingerprint_sha256="1" * 64,
     )
-    assert "mtp_excluded_gib" not in rm_ord
-
-    # When layer 2 carries eh_proj (real MTP) and layer 3 is ordinary, only layer 2 is excluded
-    save_file({"model.layers.2.eh_proj.weight": torch.ones((16, 16), dtype=torch.bfloat16)}, str(d_mtp / "aux.safetensors"))
-    (d_mtp / "config.json").write_text(json.dumps({"num_hidden_layers": 2, "num_nextn_predict_layers": 2}))
-    ad_one = UTQAdapter(d_mtp)
-    rm_one = ad_one.build_run_meta(
-        arm="synth-mtp-one", family="glm53", teacher_repo="example/Synthetic-Teacher",
-        teacher_revision="0" * 40, tokenizer_fingerprint_sha256="1" * 64,
-    )
-    eh_gib = (16 * 16 * 2) / float(1 << 30)
-    layer_gib = rm_one["mtp_excluded_gib"] - eh_gib
-    assert rm_one["mtp_excluded_gib"] > eh_gib
-    assert abs(rm_one["gpu_vram_gib"] - 3.0 * layer_gib) < 1e-6
+    assert "mtp_excluded_gib" not in rm_all
+    # Adding an explicit mtp.* tensor excludes only that tensor
+    save_file({"mtp.fc.weight": torch.ones((16, 16), dtype=torch.bfloat16)}, str(d_mtp / "mtp.safetensors"))
+    ad_exp = UTQAdapter(d_mtp)
+    mtp_gib = (16 * 16 * 2) / float(1 << 30)
+    assert abs(ad_exp.autopsy()["mtp_excluded_gib"] - mtp_gib) < 1e-12
 
     # 2. Implicit up_proj -> gate_proj.signs fallback is rejected without explicit signs_alias_json
     d_imp = tmp_path / "implicit_signs_rejected"
@@ -1371,3 +1355,59 @@ def test_final_review_hardening_guards(tmp_path: Path):
     ad_sub = resolve_adapter(multi, variant="utq_sub")
     assert isinstance(ad_sub, UTQAdapter)
     assert "sub_proj.weight" in ad_sub.list_tensors()
+
+    # 7. Plain subfolder beside UTQ subfolder with root utq_config.json (with or without tensors list) loads as HFQuant;
+    #    aux-only UTQ subdir (schema_version=utq.v1) and nested indexed UTQ subdir still validate root utq_config.json
+    sib = tmp_path / "sibling_subfolders"
+    (sib / "utq").mkdir(parents=True)
+    (sib / "bf16").mkdir(parents=True)
+    (sib / "aux_utq").mkdir(parents=True)
+    save_np(_dense_trellis(rng, 1, 16, 4, "proj"), str(sib / "utq" / "model.safetensors"), metadata=_meta(codebook_id="0"))
+    save_file({"model.norm.weight": torch.ones((16,), dtype=torch.bfloat16)}, str(sib / "bf16" / "model.safetensors"))
+    aux_nf4 = torch.from_numpy(rng.integers(0, 256, size=(4, 64), dtype=np.uint8))
+    aux_sc = torch.from_numpy((rng.random((4, 2), dtype=np.float32) * 0.2 + 0.01).astype(np.float16))
+    save_file(
+        {"model.layers.2.eh_proj.weight": aux_nf4, "model.layers.2.eh_proj.weight_scale": aux_sc},
+        str(sib / "aux_utq" / "aux.safetensors"),
+        metadata={"schema_version": "utq.v1", "utq_role": "aux"},
+    )
+    cfg_no_tensors = _cfg()
+    cfg_no_tensors.pop("tensors", None)
+    for cfg_obj in (_cfg(tensors={"proj": {"shard": "utq/model.safetensors"}}), cfg_no_tensors):
+        (sib / "utq_config.json").write_text(json.dumps(cfg_obj))
+        assert isinstance(resolve_adapter(sib, variant="bf16"), HFQuantAdapter)
+    ad_aux = resolve_adapter(sib, variant="aux_utq")
+    assert isinstance(ad_aux, UTQAdapter)
+    assert ad_aux.tensor_kind("model.layers.2.eh_proj.weight") == "nf4_gs64"
+    (sib / "utq_config.json").write_text(json.dumps(_cfg(min_reader_version=99)))
+    with pytest.raises(ValueError, match="min_reader_version"):
+        resolve_adapter(sib, variant="aux_utq")
+
+    # Nested UTQ index (utq/model.safetensors.index.json) with sole utq_config.json at root still validates root
+    d_nidx = tmp_path / "nested_utq_idx_root_cfg"
+    (d_nidx / "utq").mkdir(parents=True)
+    save_np(_dense_trellis(rng, 1, 16, 4, "proj"), str(d_nidx / "utq" / "m.safetensors"), metadata=_meta(codebook_id="0"))
+    (d_nidx / "utq" / "model.safetensors.index.json").write_text(json.dumps({
+        "weight_map": {"proj.trellis": "m.safetensors", "proj.scales": "m.safetensors", "proj.signs": "m.safetensors"},
+    }))
+    (d_nidx / "utq_config.json").write_text(json.dumps(_cfg(min_reader_version=99)))
+    with pytest.raises(ValueError, match="min_reader_version"):
+        resolve_adapter(d_nidx, variant="utq")
+
+    # 8. Indexed root checkpoint still validates root utq_config.json even if weights/ has its own clean utq_config.json
+    idx_root = tmp_path / "indexed_root_override"
+    (idx_root / "weights").mkdir(parents=True)
+    save_np(_dense_trellis(rng, 1, 16, 4, "proj"), str(idx_root / "weights" / "m.safetensors"), metadata=_meta(codebook_id="0"))
+    (idx_root / "model.safetensors.index.json").write_text(json.dumps({
+        "weight_map": {
+            "proj.trellis": "weights/m.safetensors",
+            "proj.scales": "weights/m.safetensors",
+            "proj.signs": "weights/m.safetensors",
+        },
+    }))
+    (idx_root / "weights" / "utq_config.json").write_text(json.dumps(_cfg(tensors={"proj": {"shard": "m.safetensors"}})))
+    (idx_root / "utq_config.json").write_text(json.dumps(_cfg(min_reader_version=99)))
+    with pytest.raises(ValueError, match="min_reader_version"):
+        UTQAdapter(idx_root)
+    with pytest.raises(ValueError, match="min_reader_version"):
+        resolve_adapter(idx_root)

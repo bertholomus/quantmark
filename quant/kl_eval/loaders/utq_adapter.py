@@ -95,7 +95,6 @@ _STRICT_ORPHAN_SCALE_SUFFIXES: tuple[str, ...] = (
     ".weight_scale_inv", ".weight_scale", ".weight_scale_2", ".scale_inv", ".scale",
     "_weight_scale_inv", "_weight_scale",
 )
-_BACKBONE_LAYER_RX = re.compile(r"^(?:(?:model\.language_model|language_model\.model|model)\.)?layers\.(\d+)\.")
 _PLE_NGRAM_RX = re.compile(r"(?:^|[._])ngram_embedding(?:$|[._])")
 _VISUAL_COMPONENTS: frozenset[str] = frozenset({
     "visual", "vision", "vision_tower", "vision_model", "aligner",
@@ -468,8 +467,10 @@ def _read_shard_metadata(path: Path) -> dict[str, Any]:
 def _is_utq_meta(meta: dict[str, Any]) -> bool:
     if "schema_version" in meta and meta["schema_version"] != "utq.v1":
         return False
-    if "format" in meta and meta["format"] != "utq.v1":
+    if "format" in meta and meta["format"] not in ("utq.v1", "pt"):
         return False
+    if meta.get("schema_version") == "utq.v1" or meta.get("format") == "utq.v1":
+        return True
     try:
         return meta.get("bit_order") == "lsb_ring" and int(str(meta.get("mul_const", "")), 0) == UTQ_MUL_CONST
     except (TypeError, ValueError):
@@ -527,35 +528,6 @@ def _check_features(feats: Any, label: str) -> list[str]:
     return list(feats)
 
 
-_MTP_COUNT_KEYS = ("num_nextn_predict_layers", "mtp_num_hidden_layers", "num_mtp_layers")
-
-
-def _extract_layer_counts(hf_cfg: dict[str, Any] | None) -> tuple[int | None, int | None]:
-    if not isinstance(hf_cfg, dict):
-        return None, None
-    sections = [sub for sub in (hf_cfg, hf_cfg.get("text_config")) if isinstance(sub, dict)]
-    layer_vals: list[int] = []
-    for sub in sections:
-        if "num_hidden_layers" in sub and sub["num_hidden_layers"] is not None:
-            n = sub["num_hidden_layers"]
-            if isinstance(n, bool) or not isinstance(n, int) or n <= 0:
-                raise ValueError(f"config.json: invalid num_hidden_layers={n!r} (expected positive int)")
-            layer_vals.append(n)
-    if len(set(layer_vals)) > 1:
-        raise ValueError(f"config.json: conflicting num_hidden_layers values {layer_vals!r}")
-    mtp_vals: list[int] = []
-    for sub in sections:
-        for key in _MTP_COUNT_KEYS:
-            if key in sub and sub[key] is not None:
-                m = sub[key]
-                if isinstance(m, bool) or not isinstance(m, int) or m < 0:
-                    raise ValueError(f"config.json: invalid {key}={m!r} (expected non-negative int)")
-                mtp_vals.append(m)
-    if len(set(mtp_vals)) > 1:
-        raise ValueError(f"config.json: conflicting MTP layer count values {mtp_vals!r}")
-    return (layer_vals[0] if layer_vals else None), (mtp_vals[0] if mtp_vals else None)
-
-
 def _extract_fp8_block_shape(hf_cfg: dict[str, Any] | None) -> tuple[int, int] | None:
     if isinstance(hf_cfg, dict):
         qcfg = hf_cfg.get("quantization_config")
@@ -574,7 +546,7 @@ def _extract_fp8_block_shape(hf_cfg: dict[str, Any] | None) -> tuple[int, int] |
 
 def _validate_utq_config(
     ckpt_dir: Path,
-) -> tuple[dict[str, Any] | None, dict[str, Any] | None, int | None, int | None, tuple[int, int] | None]:
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None, tuple[int, int] | None]:
     cfg: dict[str, Any] | None = None
     cfg_path = ckpt_dir / "utq_config.json"
     if cfg_path.is_file():
@@ -671,8 +643,7 @@ def _validate_utq_config(
                             raise ValueError(f"config.json: unsupported min_reader_version={mv}")
                     if "required_features" in qcfg:
                         _check_features(qcfg["required_features"], "config.json:quantization_config")
-    n_layers, n_mtp = _extract_layer_counts(hf_cfg)
-    return cfg, qcfg, n_layers, n_mtp, _extract_fp8_block_shape(hf_cfg)
+    return cfg, qcfg, _extract_fp8_block_shape(hf_cfg)
 
 
 def _validate_utq_shard_meta(meta: dict[str, Any], sname: str, *, has_rect: bool, has_flat: bool) -> list[str]:
@@ -754,36 +725,8 @@ def _is_visual_key(name: str) -> bool:
     return any(p in _VISUAL_COMPONENTS for p in parts)
 
 
-_MTP_TRAILING_LAYER_MARKERS = frozenset({"eh_proj", "enorm", "hnorm", "shared_head"})
-
-
-def _find_verified_mtp_layers(
-    raw: dict[str, Any], num_hidden_layers: int | None, num_mtp_layers: int
-) -> frozenset[int]:
-    """Return declared trailing layer indices in ``[num_hidden_layers, +num_mtp_layers)`` that carry MTP tensors."""
-    if num_hidden_layers is None or num_mtp_layers <= 0:
-        return frozenset()
-    lo, hi = num_hidden_layers, num_hidden_layers + num_mtp_layers
-    verified: set[int] = set()
-    for name in raw:
-        if _is_visual_key(name):
-            continue
-        m = _BACKBONE_LAYER_RX.match(name)
-        if m is not None:
-            idx = int(m.group(1))
-            if lo <= idx < hi and any(p in _MTP_TRAILING_LAYER_MARKERS for p in name.lower().split(".")):
-                verified.add(idx)
-    return frozenset(verified)
-
-
-def _is_mtp_key(name: str, verified_mtp_layers: frozenset[int] = frozenset()) -> bool:
-    if name.startswith("mtp.") or ".mtp." in name or ".mtp_" in name:
-        return True
-    if verified_mtp_layers and not _is_visual_key(name):
-        m = _BACKBONE_LAYER_RX.match(name)
-        if m is not None and int(m.group(1)) in verified_mtp_layers:
-            return True
-    return False
+def _is_mtp_key(name: str) -> bool:
+    return name.startswith("mtp.") or ".mtp." in name or ".mtp_" in name
 
 
 def _raw_tensor_nbytes(info: dict[str, Any], name: str = "") -> int:
@@ -892,7 +835,7 @@ def _has_direct_safetensors(d: Path) -> bool:
 
 
 def _variant_config_dirs(ckpt_dir: Path, rel_paths: Any, selected_index: str | None = None) -> list[Path]:
-    """Return config directories nearest to selected shards up to ``ckpt_dir``, stopping at sibling checkpoints."""
+    """Return config directories nearest to selected shards up to ``ckpt_dir``, always including ``index_dir``."""
     rel_list = sorted(set(rel_paths))
     index_dir = (
         (ckpt_dir if Path(selected_index).parent == Path(".") else ckpt_dir / Path(selected_index).parent)
@@ -911,9 +854,13 @@ def _variant_config_dirs(ckpt_dir: Path, rel_paths: Any, selected_index: str | N
             if cur not in seen and cur.is_dir():
                 seen.add(cur)
                 ordered.append(cur)
-            if (cur / "utq_config.json").is_file() or cur == index_dir or cur == ckpt_dir or cur.parent == cur:
+            if cur == ckpt_dir or cur.parent == cur:
+                break
+            if (cur / "utq_config.json").is_file() and (index_dir is None or index_dir in seen):
                 break
             cur = cur.parent
+    if index_dir is not None and index_dir not in seen and index_dir.is_dir():
+        ordered.append(index_dir)
     return ordered
 
 
@@ -958,7 +905,21 @@ def _is_utq_inventory(
     cfg_dirs = (
         _variant_config_dirs(ckpt_dir, owners.values(), selected_index) if owners else [ckpt_dir]
     )
-    return any(_has_utq_config_marker(d) for d in cfg_dirs)
+    shard_dirs = (
+        {ckpt_dir if Path(s).parent == Path(".") else ckpt_dir / Path(s).parent for s in owners.values()}
+        if owners else {ckpt_dir}
+    )
+    index_dir = (
+        (ckpt_dir if Path(selected_index).parent == Path(".") else ckpt_dir / Path(selected_index).parent)
+        if selected_index is not None else None
+    )
+    has_trellis = any(k.endswith((".trellis", ".trellis_flat")) for k in raw)
+    for d in cfg_dirs:
+        if not _has_utq_config_marker(d):
+            continue
+        if d in shard_dirs or d == index_dir or has_trellis:
+            return True
+    return False
 
 
 def is_utq_checkpoint(ckpt_dir: Path | str, variant: str | None = None) -> bool:
@@ -1117,30 +1078,17 @@ class UTQAdapter(QuantAdapter):
             raise ValueError(f"Not a valid utq.v1 checkpoint directory: {self.ckpt_dir}")
         utq_cfgs: list[tuple[Path, dict[str, Any]]] = []
         hf_qcfgs: list[dict[str, Any]] = []
-        n_layers: int | None = None
-        n_mtp: int | None = None
         fp8_blk: tuple[int, int] | None = None
         for cfg_dir in _variant_config_dirs(self.ckpt_dir, owners.values(), sel_index):
-            sub_ucfg, sub_qcfg, sub_layers, sub_mtp, sub_fp8 = _validate_utq_config(cfg_dir)
-            if sub_ucfg is not None and not utq_cfgs:
+            sub_ucfg, sub_qcfg, sub_fp8 = _validate_utq_config(cfg_dir)
+            if sub_ucfg is not None:
                 utq_cfgs.append((cfg_dir, sub_ucfg))
             if sub_qcfg is not None:
                 hf_qcfgs.append(sub_qcfg)
-            if sub_layers is not None:
-                if n_layers is not None and n_layers != sub_layers:
-                    raise ValueError(f"config.json: conflicting num_hidden_layers ({n_layers} vs {sub_layers})")
-                n_layers = sub_layers
-            if sub_mtp is not None:
-                if n_mtp is not None and n_mtp != sub_mtp:
-                    raise ValueError(f"config.json: conflicting MTP layer count ({n_mtp} vs {sub_mtp})")
-                n_mtp = sub_mtp
             if sub_fp8 is not None:
                 if fp8_blk is not None and fp8_blk != sub_fp8:
                     raise ValueError(f"config.json: conflicting weight_block_size ({fp8_blk} vs {sub_fp8})")
                 fp8_blk = sub_fp8
-        self._num_hidden_layers = n_layers
-        self._num_mtp_layers = int(n_mtp or 0)
-        self._verified_mtp_layers = _find_verified_mtp_layers(raw, self._num_hidden_layers, self._num_mtp_layers)
         self._fp8_block_shape = fp8_blk
         self._raw_to_shard = {k: str(files[n]["full"]) for k, n in owners.items()}
         self._raw_info = raw
@@ -1512,7 +1460,7 @@ class UTQAdapter(QuantAdapter):
                     n_int8 += 1
                 elif "int8_gs64" in declared_features or k.endswith(".weight"):
                     raise ValueError(f"int8_gs64 tensor {k!r} missing companion {sc_k!r}")
-            elif dt == "U8" and (_is_ple_ngram_key(k) or _is_mtp_key(k, self._verified_mtp_layers)):
+            elif dt == "U8" and (sc_k in all_keys or _is_ple_ngram_key(k) or _is_mtp_key(k)):
                 rsh = tuple(int(x) for x in raw[k]["shape"])
                 if sc_k in all_keys:
                     if sc_k in consumed:
@@ -1668,7 +1616,7 @@ class UTQAdapter(QuantAdapter):
             params = int(math.prod(shape)) if shape else 1
             nb = int(per_bytes[lname])
             raw_keys = (*entry["owned_raw"], *entry["shared_raw"])
-            is_aux_non_dec = _is_visual_key(lname) or _is_mtp_key(lname, self._verified_mtp_layers)
+            is_aux_non_dec = _is_visual_key(lname) or _is_mtp_key(lname)
             mod = "vision_or_mtp" if is_aux_non_dec else classify_tensor_module(lname)
             tensor_infos.append(TensorInfo(
                 name=lname, shape=shape, dtype=str(entry["autopsy_dtype"]), nbytes=nb, params=params,
@@ -1689,7 +1637,7 @@ class UTQAdapter(QuantAdapter):
         for ti in tensor_infos:
             if _is_visual_key(ti.name):
                 vis_b += ti.nbytes
-            elif _is_mtp_key(ti.name, self._verified_mtp_layers):
+            elif _is_mtp_key(ti.name):
                 mtp_b += ti.nbytes
             elif _is_ple_table_key(ti.name):
                 ram_b += ti.nbytes
@@ -1709,7 +1657,7 @@ class UTQAdapter(QuantAdapter):
 
         r_pay = r_inc = r_par = 0
         for lname, entry in self._logical.items():
-            if (_is_visual_key(lname) or _is_mtp_key(lname, self._verified_mtp_layers)):
+            if (_is_visual_key(lname) or _is_mtp_key(lname)):
                 continue
             if classify_tensor_module(lname) == "routed_experts":
                 r_pay += sum(_raw_tensor_nbytes(raw[rk]) for rk in entry.get("payload_raw", ()))
