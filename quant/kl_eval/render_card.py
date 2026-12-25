@@ -272,6 +272,7 @@ PUBLIC_THIRD_PARTY_FITQ_REPOS: frozenset[str] = frozenset(
         "abliter8-ai/mistral5-nemochonk-nano-fitq2-3.15bpw",
         "abliter8-ai/mistral5-nemochonk-nano-fitq2-1.9bpw",
         "bobmaster/muse-glimmer-1.5-30b-fitq-3.80bpw-16gb",
+        "pora1245/muse-glimmer-1.5-30b-fitq-lightning",
     }
 )
 _HF_OWNER_REPO_RE = re.compile(r"^[a-z0-9_.-]+/[a-z0-9_.-]+$")
