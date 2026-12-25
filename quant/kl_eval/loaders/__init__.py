@@ -22,6 +22,17 @@ from .gguf_adapter import (
     needs_engine_fallback,
 )
 from .mlx_adapter import MLXAdapter, dequant_mlx_affine, is_mlx_checkpoint, unpack_mlx_bits
+from .utq_adapter import (
+    UTQAdapter,
+    _open_utq_if_detected,
+    build_utq_signed_i8_lut,
+    dequant_utq_fp8_passthrough,
+    dequant_utq_int8_gs64,
+    dequant_utq_nf4_gs64,
+    dequant_utq_trellis,
+    dequant_utq_trellis_flat,
+    is_utq_checkpoint,
+)
 from .hf_quant_adapter import (
     HFQuantAdapter,
     RemoteSafetensorsPool,
@@ -59,6 +70,15 @@ def resolve_adapter(
         if not is_hf_repo:
             from ..inspect_quant import local_files, select_safetensors
 
+            utq_ad = _open_utq_if_detected(
+                source,
+                variant=variant,
+                kv_cache_dtype=kv_cache_dtype,
+                engram_dtype=engram_dtype,
+                visibility=visibility,
+            )
+            if utq_ad is not None:
+                return utq_ad
             if is_mlx_checkpoint(source, variant):
                 return MLXAdapter(source, variant=variant, dequant_fn=dequant_fn, kv_cache_dtype=kv_cache_dtype,
                                   engram_dtype=engram_dtype, visibility=visibility)
@@ -98,16 +118,24 @@ __all__ = [
     "QuantAdapter",
     "RemoteSafetensorsPool",
     "SUPPORTED_PYTHON_GGML_TYPES",
+    "UTQAdapter",
     "VALID_EVAL_BACKENDS",
+    "build_utq_signed_i8_lut",
     "dequant_awq_int4",
     "dequant_block_fp8",
     "dequant_mlx_affine",
     "dequant_nvfp4",
+    "dequant_utq_fp8_passthrough",
+    "dequant_utq_int8_gs64",
+    "dequant_utq_nf4_gs64",
+    "dequant_utq_trellis",
+    "dequant_utq_trellis_flat",
     "dequantize_gguf_tensor",
     "detect_wire_format",
     "detect_wire_format_bytes",
     "exl3_runtime_available",
     "is_mlx_checkpoint",
+    "is_utq_checkpoint",
     "needs_engine_fallback",
     "resolve_adapter",
     "unpack_mlx_bits",
