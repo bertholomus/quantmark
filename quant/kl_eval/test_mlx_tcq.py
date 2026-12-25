@@ -175,3 +175,75 @@ def test_unknown_tcq_shapes_key_is_refused(tmp_path):
 def test_non_integer_trellis_codes_are_refused():
     with pytest.raises(TypeError, match="uint32"):
         tcq_weight(np.zeros((4, 8, 2, 16), np.float32), np.ones(128), np.ones(128), n=32)
+
+
+def _drop_module(tmp_path, suffixes):
+    from safetensors.torch import load_file, save_file as save_pt
+    path = str(tmp_path / "model.safetensors")
+    save_pt({k: v for k, v in load_file(path).items() if not k.endswith(suffixes)}, path)
+
+
+@pytest.mark.parametrize("suffixes", [(".trellis", ".suh", ".svh"), (".trellis",)])
+def test_listed_tcq_module_without_tensors_is_refused(tmp_path, suffixes):
+    mod, *_ = _tcq_ckpt(tmp_path)
+    _drop_module(tmp_path, suffixes)
+    with pytest.raises(RuntimeError, match=f"no .trellis tensor.*{mod}"):
+        MLXAdapter(tmp_path)
+
+
+def _padded_ckpt(tmp_path, out_pad, in_pad):
+    from safetensors.torch import save_file as save_pt
+    mod = "model.layers.0.mlp.down_proj"
+    t = np.random.default_rng(5).integers(0, 2**32, size=(out_pad // 32, in_pad // 16, 2, 16), dtype=np.uint64)
+    save_pt({f"{mod}.trellis": torch.from_numpy(t.astype(np.uint32).view(np.int32)),
+             f"{mod}.suh": torch.ones(in_pad, dtype=torch.float16), f"{mod}.svh": torch.ones(out_pad, dtype=torch.float16),
+             "lm_head.weight": torch.zeros((8, 12), dtype=torch.int32),
+             "lm_head.scales": torch.ones((8, 2)), "lm_head.biases": torch.zeros((8, 2))},
+            str(tmp_path / "model.safetensors"))
+    (tmp_path / "config.json").write_text(json.dumps({"model_type": "x", "trellis": {mod: 32},
+                                                      "quantization": {"bits": 3, "group_size": 64}}))
+    return f"{mod}.weight"
+
+
+@pytest.mark.parametrize("true,stored,bpw", [((130, 130), (256, 256), 8.2405), ((130, 300), (256, 384), 5.3038)])
+def test_padded_module_reports_true_params_and_bpw(tmp_path, true, stored, bpw):
+    """2-bit codes: the padding costs bytes but is not parameters."""
+    name = _padded_ckpt(tmp_path, *stored)
+    padded, cropped = resolve_adapter(tmp_path), resolve_adapter(tmp_path, tcq_shapes={name: true})
+    assert tuple(padded.load_tensor(name).shape) == stored
+    assert torch.equal(cropped.load_tensor(name), padded.load_tensor(name)[:true[0], :true[1]])
+    nbytes = stored[0] * stored[1] // 4 + 2 * sum(stored)
+    for ad, params, want in ((padded, stored[0] * stored[1], 8 * nbytes / (stored[0] * stored[1])),
+                             (cropped, true[0] * true[1], bpw)):
+        rep = ad.autopsy()
+        assert rep["modules"]["dense_mlp"]["bytes"] == nbytes and rep["modules"]["dense_mlp"]["params"] == params
+        assert rep["modules"]["dense_mlp"]["bpw"] == rep["per_layer"]["L0"]["dense_mlp"]["bpw"] == round(want, 4)
+    a, b = padded.autopsy(), cropped.autopsy()
+    assert a["total_params"] - b["total_params"] == stored[0] * stored[1] - true[0] * true[1]
+    assert a["active_weight_bytes"] == b["active_weight_bytes"] and a["disk_bytes"] == b["disk_bytes"]
+
+
+@pytest.mark.parametrize("shape", [(300, 130), (100, 300), (130, 385), (0, 300), (-1, 300), (300,)])
+def test_invalid_tcq_shape_is_refused_when_opening(tmp_path, shape):
+    name = _padded_ckpt(tmp_path, 256, 384)
+    with pytest.raises(ValueError, match="does not pad to"):
+        MLXAdapter(tmp_path, tcq_shapes={name: shape})
+
+
+def test_resolve_adapter_refuses_tcq_shapes_it_cannot_use(tmp_path):
+    from safetensors.torch import save_file as save_pt
+    shapes = {"model.norm.weight": (4, 4)}
+    with pytest.raises(ValueError, match="only to local MLX.*remote"):
+        resolve_adapter("a/b", is_hf_repo=True, tcq_shapes=shapes)
+    save_pt({"model.norm.weight": torch.ones(8)}, str(tmp_path / "model.safetensors"))
+    (tmp_path / "config.json").write_text(json.dumps({"model_type": "x"}))
+    with pytest.raises(ValueError, match="only to local MLX.*other safetensors"):
+        resolve_adapter(tmp_path, tcq_shapes=shapes)
+
+
+def test_resolve_adapter_keeps_the_real_error_with_tcq_shapes(tmp_path):
+    name = _padded_ckpt(tmp_path, 256, 384)
+    path = tmp_path / "model.safetensors"
+    path.write_bytes(path.read_bytes()[:-8])
+    with pytest.raises(ValueError, match="Truncated"):
+        resolve_adapter(tmp_path, tcq_shapes={name: (130, 300)})

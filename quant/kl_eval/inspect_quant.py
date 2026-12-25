@@ -1381,9 +1381,15 @@ def select_safetensors(files, variant=None, workers=8):
     return merge_headers(headers, weight_map)
 
 
-def st_report(files, raw, owners, target, revision=None, configs=None, total_params=None):
+def st_report(files, raw, owners, target, revision=None, configs=None, total_params=None, true_shapes=None):
+    """``true_shapes`` (``{tensor name: shape}``) replaces the stored shape of padded tensors, so that padding
+    counts as bytes but not as parameters."""
     paths = sorted(set(owners.values()))
     _, tensors = parse_safetensors_header_dict(raw)
+    for t in tensors:
+        if shape := (true_shapes or {}).get(t.name):
+            t.shape, t.params = tuple(shape), math.prod(shape)
+            t.effective_bpw = 8.0 * t.nbytes / t.params
     for t in tensors:
         t.source_file = owners[t.name]
     return build_autopsy_report(

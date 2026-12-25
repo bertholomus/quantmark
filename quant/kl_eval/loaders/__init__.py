@@ -52,11 +52,21 @@ def resolve_adapter(
     engram_dtype: str = "bf16",
     visibility: str = "public",
     dequant_fn: Any = None,
+    tcq_shapes: dict[str, tuple[int, int]] | None = None,
 ) -> QuantAdapter:
-    """Auto-detect checkpoint wire format and instantiate the matching QuantAdapter."""
+    """Auto-detect checkpoint wire format and instantiate the matching QuantAdapter.
+
+    ``tcq_shapes`` (true shapes of padded TCQ modules) is for local MLX folders; any other checkpoint refuses it."""
+    def refuse_tcq_shapes(found: str) -> None:
+        if tcq_shapes:
+            raise ValueError(f"tcq_shapes applies only to local MLX checkpoints, found {found}")
+
+    if is_hf_repo:
+        refuse_tcq_shapes("a remote repo")
     probe = detect_wire_format(source, is_hf_repo=is_hf_repo, revision=revision, variant=variant)
     wire = probe["wire_format"]
     if wire == "gguf":
+        refuse_tcq_shapes("GGUF")
         if is_hf_repo:
             raise ValueError("GGUFAdapter expects local GGUF file(s); inspect remotely via inspect_quant.py first.")
         return GGUFAdapter(
@@ -78,11 +88,13 @@ def resolve_adapter(
                 visibility=visibility,
             )
             if utq_ad is not None:
+                refuse_tcq_shapes("UTQ")
                 return utq_ad
             if is_mlx_checkpoint(source, variant):
                 return MLXAdapter(source, variant=variant, dequant_fn=dequant_fn, kv_cache_dtype=kv_cache_dtype,
-                                  engram_dtype=engram_dtype, visibility=visibility)
+                                  engram_dtype=engram_dtype, visibility=visibility, tcq_shapes=tcq_shapes)
             raw, _ = select_safetensors(local_files(source), variant)
+            refuse_tcq_shapes("other safetensors")
             suffixed_trellis = [k for k in raw if ".trellis." in k]
             if suffixed_trellis:
                 raise ValueError(
