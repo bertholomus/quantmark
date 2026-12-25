@@ -1,8 +1,8 @@
 {
   "schema_version": "quantmark-leaderboard-v1.0",
-  "generated_at_utc": "2026-12-25T20:48:29Z",
+  "generated_at_utc": "2026-12-25T23:50:42Z",
   "public_mode": true,
-  "arms_count": 441,
+  "arms_count": 442,
   "quarantined_arms_count": 0,
   "paired_diffs_count": 0,
   "models": [
@@ -338,11 +338,11 @@
       "coverage_note": "",
       "fast_core_rows": null,
       "fast_core_expected_rows": null,
-      "suite_complete": true,
+      "suite_complete": false,
       "arch_summary": "27.9B dense transformer (52L, 3:1 SWA-2048 + full attention)",
       "explainer": "Scored token-for-token against Native BF16 meta-models/Muse-Glimmer-1.5-30B teacher logits across full_release (1,180,757 scored tokens: ~418K 10-domain full_standard Macro KL + ~737K separate long_32k) and fast_core (158,433 scored tokens, 10-domain prefix of full_standard). Lower Macro KL (higher Fidelity %) means closer teacher agreement.",
       "status": "active",
-      "arms_count": 45,
+      "arms_count": 46,
       "sweet_spot_arms_count": 36,
       "sweet_spot": {
         "mode": "bpw",
@@ -378,6 +378,7 @@
         "Unsloth",
         "bobmaster",
         "ggml-org",
+        "gostar77",
         "magnitudedev",
         "netprojects",
         "pora1245",
@@ -390,7 +391,8 @@
         "FITQ2",
         "GGUF",
         "INT4",
-        "NVFP4"
+        "NVFP4",
+        "RAD"
       ],
       "full_scored_tokens": 1180757,
       "fast_scored_tokens": 158433,
@@ -302902,6 +302904,279 @@
       "added_at_utc": "2026-12-21T05:48:50Z"
     },
     {
+      "slug": "muse-glimmer-30b-gostar77-iq6r-v4-df2.rad",
+      "arm": "IQ6R-V4 DF2 (Radiance)",
+      "display_label": "IQ6R-V4 DF2 (Radiance)",
+      "provider": "gostar77",
+      "family_key": "muse-glimmer-30b",
+      "family_short": "Muse-Glimmer-1.5-30B",
+      "family_display": "Muse-Glimmer-1.5-30B",
+      "format": "rad",
+      "format_label": "RAD",
+      "activation_quant": "W*A16 (BF16 acts)",
+      "is_qat": false,
+      "ple_mode": "",
+      "hardware": "4x AMD Radeon AI PRO R9700 (TP2)",
+      "eval_backend": "radiance-kld-full-vocab-logits",
+      "kl_mode": "exact_full_vocab",
+      "scoring_mode": "exact_full_vocab",
+      "slice": "full_standard",
+      "suite_complete": false,
+      "topk_k": null,
+      "domains_count": 10,
+      "is_full_10_domain": true,
+      "is_primary_ranked": false,
+      "trust_tier": "community",
+      "submitter": "@gostar77",
+      "hf_repo": "gostar77/muse-glimmer-1.5-30b-iq6r-v4-radiance",
+      "revision": "9bc7727a43794a2177aff73198df1e4befa3a198",
+      "is_pinned": true,
+      "manifest": "muse-glimmer-1.5-30b-iq6r-v4-df2.rad",
+      "file_sha256": "b5359e0dfddd157de101a4afc421a8471e4e20dce6775d0743c7150bdbb63cdc",
+      "pack_sha256": "faeec197be8b7212cb9ae672da62c8d39b9eb4a1bb8ccce7c6b7dc2ccf634a44",
+      "fast_pack_sha256": "faeec197be8b7212cb9ae672da62c8d39b9eb4a1bb8ccce7c6b7dc2ccf634a44",
+      "corpus_tokens_sha256": "",
+      "fast_corpus_tokens_sha256": "",
+      "pack_sha_note": "",
+      "procedural_pack_sha256": "",
+      "teacher_revision": "4bc2b4050e6e7ea0d989131dbe55d7eb5b1a72aa",
+      "tokenizer_fingerprint_sha256": "a6a4a3ac700e0f259c74de45eddc18f699e8b329195e259a0be406dc67dba319",
+      "repro_cmd": "quantmark eval --suite full_standard --model meta-models/Muse-Glimmer-1.5-30B --quant gostar77/muse-glimmer-1.5-30b-iq6r-v4-radiance --format hf --quant-format rad --file muse-glimmer-1.5-30b-iq6r-v4-df2.rad --commit-sha 9bc7727a43794a2177aff73198df1e4befa3a198 --disk-size-gib 26.73 --gpu-vram-gib 23.14 --ram-offload-gib 0.00 --out submissions/muse-glimmer-30b/gostar77/muse-glimmer-30b-gostar77-iq6r-v4-df2.rad.json",
+      "visibility": "public",
+      "is_private": false,
+      "effective_bpw": 7.1375,
+      "gpu_bpw": 7.1375,
+      "total_bpw": 7.1375,
+      "effective_bpw_weights_only": null,
+      "routed_bpw": null,
+      "bpw_for_plot": 7.1375,
+      "bpw_kind": "effective",
+      "bpw_consistency": "missing",
+      "bpw_computed": null,
+      "bpw_abs_diff": null,
+      "footprint_scope": "full",
+      "footprint_scopes": {},
+      "disk_size_gib": 26.734409,
+      "gpu_vram_gib": 23.145,
+      "ram_offload_gib": 0.0,
+      "total_footprint_gib": 23.145,
+      "offload_note": null,
+      "vram_split_recorded": true,
+      "visual_excluded_gib": 3.58,
+      "container_overhead_gib": 0.01,
+      "teacher_short": "Muse-Glimmer-1.5-30B",
+      "teacher_repo": "meta-models/Muse-Glimmer-1.5-30B",
+      "teacher_dtype": "bf16",
+      "teacher_source_checkpoint_dtype": "",
+      "teacher_compute_dtype": "bf16",
+      "top1_pct": {
+        "full_standard": 98.37
+      },
+      "has_full": true,
+      "has_fast": false,
+      "has_proc": false,
+      "full": {
+        "macro_all_kl": 0.0016805000000000001,
+        "macro_core_kl": 0.0013418333333333335,
+        "macro_canary_kl": 0.0021885,
+        "macro_excl_realmark_kl": 0.001522,
+        "fidelity_excl_realmark_pct": 99.85,
+        "realmark_share_pct": 18.51,
+        "weighted_mean_kl": 0.0016805000000000001,
+        "fidelity_pct": 99.83,
+        "worst_domain_floor": null,
+        "use_case_pills": [],
+        "cliff_rate_1": null,
+        "cliff_rate_2": null,
+        "tail_kl_1": null,
+        "cvar5_kl": null,
+        "cvar5_method": "",
+        "expected_clean_run": null,
+        "expected_clean_run_2": null,
+        "control_kl": null,
+        "beta_ctx": null,
+        "beta_ctx_status": null,
+        "nkl": null,
+        "teacher_entropy": null,
+        "top1_match_rate": 0.983697,
+        "flip_regret": null,
+        "hard_flip_05": null,
+        "kl_irrev": null,
+        "beta_star": null,
+        "calib_trap_kl": null,
+        "calib_trap_ratio": null,
+        "fast_core_kl": null,
+        "full_extension_kl": null,
+        "long_32k_kl": null,
+        "rows": 210,
+        "scored_tokens": 228112,
+        "benchmax_status": "COMMUNITY",
+        "benchmax_mode": "community",
+        "benchmax_anchor": null,
+        "benchmax_anchor_label": null,
+        "benchmax_is_anchor": false,
+        "benchmax_did_pct": null,
+        "benchmax_did_ci95_pct": null,
+        "benchmax_did_p": null,
+        "benchmax_ratio": null,
+        "benchmax_gap_pct": null,
+        "benchmax_flagged": [],
+        "benchmax_reason": "",
+        "by_domain": {
+          "agentic": {
+            "label": "Agentic",
+            "is_canary": false,
+            "mean_kl": 0.000375,
+            "fidelity_pct": 99.96,
+            "public_mean": 0.000375,
+            "private_mean": null,
+            "gap_rel_pct": null,
+            "flagged": false,
+            "rows": 21,
+            "scored_tokens": 10840
+          },
+          "canary_legal": {
+            "label": "Legal",
+            "is_canary": true,
+            "mean_kl": 0.004398,
+            "fidelity_pct": 99.56,
+            "public_mean": 0.004398,
+            "private_mean": null,
+            "gap_rel_pct": null,
+            "flagged": false,
+            "rows": 21,
+            "scored_tokens": 41350
+          },
+          "canary_literary": {
+            "label": "Literary",
+            "is_canary": true,
+            "mean_kl": 0.00142,
+            "fidelity_pct": 99.86,
+            "public_mean": 0.00142,
+            "private_mean": null,
+            "gap_rel_pct": null,
+            "flagged": false,
+            "rows": 21,
+            "scored_tokens": 49632
+          },
+          "canary_scientific": {
+            "label": "Scientific",
+            "is_canary": true,
+            "mean_kl": 0.001546,
+            "fidelity_pct": 99.85,
+            "public_mean": 0.001546,
+            "private_mean": null,
+            "gap_rel_pct": null,
+            "flagged": false,
+            "rows": 21,
+            "scored_tokens": 45676
+          },
+          "canary_syslogs": {
+            "label": "Syslogs",
+            "is_canary": true,
+            "mean_kl": 0.00139,
+            "fidelity_pct": 99.86,
+            "public_mean": 0.00139,
+            "private_mean": null,
+            "gap_rel_pct": null,
+            "flagged": false,
+            "rows": 21,
+            "scored_tokens": 22721
+          },
+          "code": {
+            "label": "Code",
+            "is_canary": false,
+            "mean_kl": 0.00118,
+            "fidelity_pct": 99.88,
+            "public_mean": 0.00118,
+            "private_mean": null,
+            "gap_rel_pct": null,
+            "flagged": false,
+            "rows": 21,
+            "scored_tokens": 6269
+          },
+          "multilingual": {
+            "label": "Multilingual",
+            "is_canary": false,
+            "mean_kl": 0.00168,
+            "fidelity_pct": 99.83,
+            "public_mean": 0.00168,
+            "private_mean": null,
+            "gap_rel_pct": null,
+            "flagged": false,
+            "rows": 21,
+            "scored_tokens": 14306
+          },
+          "prose": {
+            "label": "Prose",
+            "is_canary": false,
+            "mean_kl": 0.001329,
+            "fidelity_pct": 99.87,
+            "public_mean": 0.001329,
+            "private_mean": null,
+            "gap_rel_pct": null,
+            "flagged": false,
+            "rows": 21,
+            "scored_tokens": 13380
+          },
+          "realmark_sessions": {
+            "label": "RealMark Sess.",
+            "is_canary": false,
+            "mean_kl": 0.00311,
+            "fidelity_pct": 99.69,
+            "public_mean": 0.00311,
+            "private_mean": null,
+            "gap_rel_pct": null,
+            "flagged": false,
+            "rows": 21,
+            "scored_tokens": 14984
+          },
+          "reasoning": {
+            "label": "Reasoning",
+            "is_canary": false,
+            "mean_kl": 0.000377,
+            "fidelity_pct": 99.96,
+            "public_mean": 0.000377,
+            "private_mean": null,
+            "gap_rel_pct": null,
+            "flagged": false,
+            "rows": 21,
+            "scored_tokens": 8954
+          }
+        },
+        "by_pos_bucket": {},
+        "is_pareto_optimal": false,
+        "is_pareto_vram": false,
+        "is_pareto_total": false,
+        "delta_bpw_eq": null,
+        "delta_bpw_eq_vram": null,
+        "delta_bpw_eq_total": null,
+        "ref_bpw_at_kl": null,
+        "ref_bpw_at_kl_vram": null,
+        "ref_bpw_at_kl_total": null
+      },
+      "fast": null,
+      "proc": null,
+      "card_path": "",
+      "hf_repo_url": "https://huggingface.co/gostar77/muse-glimmer-1.5-30b-iq6r-v4-radiance",
+      "hf_direct_url": "https://huggingface.co/gostar77/muse-glimmer-1.5-30b-iq6r-v4-radiance",
+      "hf_direct_label": "gostar77/muse-glimmer-1.5-30b-iq6r-v4-radiance",
+      "recipes": [
+        {
+          "id": "muse-glimmer-30b-rad-model-card",
+          "title": "Setup Guide from the Quant Author",
+          "engine": "HuggingFace Card",
+          "hardware": "",
+          "summary": "See the author's Hugging Face page for the engine and commands that run this RAD quant.",
+          "url": "https://huggingface.co/gostar77/muse-glimmer-1.5-30b-iq6r-v4-radiance",
+          "cmd": "",
+          "is_tessera": false,
+          "is_alternative": false
+        }
+      ],
+      "added_at_utc": "2026-12-25T23:50:42Z"
+    },
+    {
       "slug": "glm53-exlr8-v04-bit429",
       "arm": "GLM-5.3-Flash EXLR8 v0.4 (bit429)",
       "display_label": "GLM-5.3-Flash EXLR8 v0.4 (bit429)",
@@ -303204,7 +303479,7 @@
           "is_alternative": false
         }
       ],
-      "added_at_utc": "2026-12-25T20:48:29Z"
+      "added_at_utc": "2026-12-25T20:52:45Z"
     },
     {
       "slug": "glm53-exlr8-v04-bit414",
@@ -303509,7 +303784,7 @@
           "is_alternative": false
         }
       ],
-      "added_at_utc": "2026-12-25T20:48:29Z"
+      "added_at_utc": "2026-12-25T20:52:45Z"
     },
     {
       "slug": "glm53-exlr8-v04-k4-bf16d",
@@ -303814,7 +304089,7 @@
           "is_alternative": false
         }
       ],
-      "added_at_utc": "2026-12-25T20:48:29Z"
+      "added_at_utc": "2026-12-25T20:52:45Z"
     },
     {
       "slug": "ds41-hstolte-htr-w1.1-3.125bpw",
@@ -304390,7 +304665,7 @@
           "is_alternative": false
         }
       ],
-      "added_at_utc": "2026-12-25T20:48:29Z"
+      "added_at_utc": "2026-12-25T20:52:45Z"
     },
     {
       "slug": "glm53-exlr8-v04-k3",
@@ -304695,7 +304970,7 @@
           "is_alternative": false
         }
       ],
-      "added_at_utc": "2026-12-25T20:48:29Z"
+      "added_at_utc": "2026-12-25T20:52:45Z"
     },
     {
       "slug": "glm53-exlr8-v04-bit248",
@@ -305000,7 +305275,7 @@
           "is_alternative": false
         }
       ],
-      "added_at_utc": "2026-12-25T20:48:29Z"
+      "added_at_utc": "2026-12-25T20:52:45Z"
     },
     {
       "slug": "glm53-exlr8-v04-bit201",
@@ -305305,7 +305580,7 @@
           "is_alternative": false
         }
       ],
-      "added_at_utc": "2026-12-25T20:48:29Z"
+      "added_at_utc": "2026-12-25T20:52:45Z"
     },
     {
       "slug": "ds41-hstolte-htr-w1.1-1.65bpw",
