@@ -308,6 +308,21 @@ def test_p0_1_dual_pareto_vram_vs_total_and_bpw_metrics(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
+def test_mtp_credit_limit_in_leaderboard_gate():
+    def errs(mtp, tier):
+        arm = {"arm": "a", "family_key": "qwen38", "trust_tier": tier, "gpu_vram_gib": 14.0,
+               "ram_offload_gib": 0.0, "total_footprint_gib": 14.0, "disk_size_gib": 14.8,
+               "mtp_excluded_gib": mtp}
+        return [e for e in bl.validate_leaderboard_invariants({"arms": [arm]}) if "mtp_excluded_gib" in e]
+
+    # The loaders round to three decimals: a value that validate accepts must pass here too.
+    limit = bl.vs.TEACHER_MTP_PARAMS["qwen38"] * 2 * 1.01 / 1024**3
+    for tier in ("community", "verified"):
+        assert errs(None, tier) == errs(bl._r(limit, 3), tier) == []
+        for bad in (0.81, "0.5", float("nan"), -1.0):
+            assert errs(bad, tier), (tier, bad)
+
+
 def test_p0_2_ds41_disk_size_unification_and_fail_closed_gates(tmp_path: Path) -> None:
     res = tmp_path / "results"
     dec_bpw = round(205.0 * GIB8 / float(bl.FAMILY_FOOTPRINT_SPECS["ds41"]["decoder_params"]), 4)
@@ -404,12 +419,6 @@ def test_p0_2_ds41_disk_size_unification_and_fail_closed_gates(tmp_path: Path) -
     ok_large_mtp["arms"][0]["visual_excluded_gib"] = 1.050
     ok_large_mtp["arms"][0]["container_overhead_gib"] = 0.011
     assert bl.validate_leaderboard_invariants(ok_large_mtp) == []
-
-    bad_mtp_family = json.loads(json.dumps(ok_large_mtp))
-    bad_mtp_family["arms"][0]["mtp_excluded_gib"] = 15.0
-    bad_mtp_family["arms"][0]["disk_size_gib"] += 15.0 - 5.242
-    errs_mtp = bl.validate_leaderboard_invariants(bad_mtp_family)
-    assert any("exceeds the ds41 limit" in e for e in errs_mtp), errs_mtp
 
     bad_mtp_huge = json.loads(json.dumps(ok_large_mtp))
     bad_mtp_huge["arms"][0]["mtp_excluded_gib"] = 17.0

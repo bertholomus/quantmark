@@ -87,17 +87,17 @@ OFFLOADED_FAMILIES: dict[str, tuple[str, float, float]] = {
     "qwen4": ("PLE", 5.0, 42.0),
     "ds41": ("Engram", 40.0, 420.0),
 }
-# MTP parameters in each pinned teacher snapshot, counted from its safetensors headers.
-# A quant cannot hold more MTP weight than the teacher stored in BF16, so a larger
-# mtp_excluded_gib means other weights were left out of the GPU size.
+# MTP weights in each pinned teacher snapshot, counted from its safetensors headers.
+# ds41 and mistral5-nano pack two FP4 expert weights per byte: both are counted, their
+# quantization scales are not.
 TEACHER_MTP_PARAMS: dict[str, int] = {
     "qwen4": 858_624_768,
     "qwen38": 424_699_392,
     "glm53": 7_432_592_416,
-    "ds41": 7_855_814_754,
+    "ds41": 14_225_362_530,
     "gemma4-26b": 0,
     "gemma4-31b": 0,
-    "mistral5-nano": 1_792_611_840,
+    "mistral5-nano": 3_300_300_288,
     "muse-glimmer-30b": 0,
 }
 # pack_corpus: seven public fast rows per domain and fourteen extension rows.
@@ -113,15 +113,17 @@ PRIVATE_TEXT = re.compile(
 
 
 def mtp_excluded_error(family: str, mtp_excluded_gib: Any) -> str:
-    """Return an error when more MTP weight is excluded than the teacher's MTP layers hold in BF16 (+1%)."""
-    params = TEACHER_MTP_PARAMS.get(family)
-    if params is None or not _number(mtp_excluded_gib, 0.0, float("inf")):
+    """Check the MTP size credit: at most 16 GiB and at most the teacher's MTP weights in BF16 (+1%)."""
+    if mtp_excluded_gib is None:
         return ""
-    limit = params * 2 * 1.01 / 1024**3
-    if float(mtp_excluded_gib) <= limit:
+    if not _number(mtp_excluded_gib, 0.0, 16.0):
+        return "mtp_excluded_gib outside [0.0, 16.0]"
+    # The board stores three decimals, so compare at that precision in both gates.
+    limit = round(TEACHER_MTP_PARAMS.get(family, 0) * 2 * 1.01 / 1024**3, 3)
+    if round(mtp_excluded_gib, 3) <= limit:
         return ""
     return (
-        f"mtp_excluded_gib={float(mtp_excluded_gib):.3f} exceeds the {family} limit of {limit:.3f} GiB "
+        f"mtp_excluded_gib={mtp_excluded_gib:.3f} exceeds the {family} limit of {limit:.3f} GiB "
         "(all teacher MTP weights in BF16); count other weights in gpu_vram_gib and leave separate "
         "draft model files out of disk_size_gib"
     )
@@ -330,13 +332,13 @@ def validate_submission_dict(
     for key, low, high in (("disk_size_gib", .1, 2000.), ("effective_bpw", .5, 32.),
                            ("routed_bpw", .5, 32.), ("top1_match_rate", 0., 1.),
                            ("topk_coverage_rate", 0., 1.), ("topk_mass_coverage", 0., 1.),
-                           ("mtp_excluded_gib", 0., 16.), ("visual_excluded_gib", 0., 5.),
+                           ("visual_excluded_gib", 0., 5.),
                            ("container_overhead_gib", 0., 2.),
                            ("macro_all_kl", 0., 15.), ("fidelity_pct", 0., 100.)):
         if key in (
             "effective_bpw", "routed_bpw", "top1_match_rate",
             "topk_coverage_rate", "topk_mass_coverage",
-            "mtp_excluded_gib", "visual_excluded_gib", "container_overhead_gib",
+            "visual_excluded_gib", "container_overhead_gib",
         ) and data.get(key) is None:
             continue
         if not _number(data.get(key), low, high):
