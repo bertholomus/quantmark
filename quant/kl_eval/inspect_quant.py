@@ -1527,14 +1527,107 @@ def _exlr8_manifest_active_bytes(
     return active, disk
 
 
+def _validate_exlr8_override_name(item: Any) -> str:
+    if not isinstance(item, str) or not item or "/" in item or "\\" in item or item in (".", ".."):
+        raise ValueError(f"Invalid EXLR8 dense override entry: {item!r}")
+    return item
+
+
+def _parse_exlr8_dense_overrides(dense) -> tuple[list[str], bool]:
+    """Parse manifest dense selector into ordered dense/<opt>/ overrides (matches Tessera shard.rs).
+
+    Returns (overrides, allow_q8_root_fallback).
+    """
+    if dense is None:
+        return [], True
+    if isinstance(dense, str):
+        if not dense:
+            return [], True
+        return [_validate_exlr8_override_name(dense)], (dense == "q8")
+    if isinstance(dense, list):
+        return [_validate_exlr8_override_name(item) for item in dense], False
+    if isinstance(dense, dict):
+        if "overrides" not in dense:
+            if not dense:
+                return [], True
+            raise ValueError(f"Unsupported EXLR8 dense selector keys (expected 'overrides'): {sorted(dense)}")
+        raw = dense.get("overrides")
+        if raw is None:
+            return [], True
+        if isinstance(raw, str):
+            return ([_validate_exlr8_override_name(raw)] if raw else []), False
+        if isinstance(raw, list):
+            return [_validate_exlr8_override_name(item) for item in raw], False
+        raise ValueError(f"Invalid EXLR8 dense.overrides value: {raw!r}")
+    raise ValueError(f"Invalid EXLR8 dense selector: {dense!r}")
+
+
+def _resolve_exlr8_dense_paths(files, dense, *, require_present: bool = True):
+    """Resolve active dense and vocab shards using Tessera last-override-wins semantics."""
+    overrides, allow_root_fallback = _parse_exlr8_dense_overrides(dense)
+    candidates = [p for p in files if p.startswith("dense/") and p.endswith(".safetensors")]
+    if require_present:
+        for opt in overrides:
+            opt_dir = f"dense/{opt}"
+            if not any(str(Path(p).parent) == opt_dir for p in candidates):
+                if allow_root_fallback and opt == "q8":
+                    continue
+                raise ValueError(f"Missing selected dense weights: {opt}")
+
+    search_dirs = [f"dense/{opt}" for opt in reversed(overrides)] + ["dense"]
+
+    def resolve(stem: str) -> str | None:
+        for d in search_dirs:
+            cand = f"{d}/{stem}"
+            if cand in files:
+                return cand
+        return None
+
+    # Choose single-file vs per-layer dense layout from the highest-priority directory
+    # that actually supplies dense shards (never let root exlr8-dense mask layered overrides).
+    use_single_dir: str | None = None
+    use_layered = False
+    for d in search_dirs:
+        if f"{d}/exlr8-dense.safetensors" in files:
+            use_single_dir = d
+            break
+        if any(
+            str(Path(p).parent) == d and re.fullmatch(r"exlr8-dense-\d+\.safetensors", Path(p).name)
+            for p in candidates
+        ):
+            use_layered = True
+            break
+
+    dense_paths = []
+    if use_single_dir is not None:
+        dense_paths.append(f"{use_single_dir}/exlr8-dense.safetensors")
+    elif use_layered:
+        allowed_dirs = set(search_dirs)
+        layer_stems = sorted({
+            Path(p).name
+            for p in candidates
+            if re.fullmatch(r"exlr8-dense-\d+\.safetensors", Path(p).name)
+            and str(Path(p).parent) in allowed_dirs
+        })
+        for stem in layer_stems:
+            resolved = resolve(stem)
+            if resolved is not None:
+                dense_paths.append(resolved)
+
+    vocab_path = resolve("exlr8-vocab.safetensors")
+    if vocab_path is not None:
+        dense_paths.append(vocab_path)
+    return dense_paths, vocab_path
+
+
 def exlr8_inventory(root, manifest, dense, widths, layers, params):
     """Qwen runner: count the manifest-selected physical weight payloads (never multi-width overcounting)."""
     from .loaders.base import footprint
     files = local_files(root)
-    directory = "dense" if dense == "q8" else f"dense/{dense}"
-    selected = [f"{directory}/exlr8-dense.safetensors"]
-    if "dense/exlr8-vocab.safetensors" in files:
-        selected.append("dense/exlr8-vocab.safetensors")
+    dense_paths, _ = _resolve_exlr8_dense_paths(files, dense, require_present=True)
+    if not any("vocab" not in Path(p).name for p in dense_paths):
+        raise ValueError(f"Missing selected EXLR8 dense weight file for dense={dense!r}")
+    selected = list(dense_paths)
     if manifest.endswith(".safetensors"):
         selected.append(manifest)
     if not widths or not layers:
@@ -1581,12 +1674,8 @@ def _exlr8_report(files, manifests, variant, target, revision, total_params):
     projected = sum(t.nbytes for t in routed)
     dense = manifest.get("dense", "q8")
     candidates = [p for p in files if p.startswith("dense/") and p.endswith(".safetensors")]
-    prefix = f"dense/{dense}"
-    if dense == "q8" and not any(str(Path(p).parent) == prefix for p in candidates):
-        prefix = "dense"
-    dense_paths = [p for p in candidates if str(Path(p).parent) == prefix or
-                   p == "dense/exlr8-vocab.safetensors"]
-    if candidates and not any(str(Path(p).parent) == prefix and "vocab" not in p for p in dense_paths):
+    dense_paths, vocab_path = _resolve_exlr8_dense_paths(files, dense, require_present=bool(candidates))
+    if candidates and not any("vocab" not in Path(p).name for p in dense_paths):
         raise ValueError(f"Missing selected dense weights: {dense}")
     selected = [mp, *dense_paths]
     def logical(t):
@@ -1599,7 +1688,7 @@ def _exlr8_report(files, manifests, variant, target, revision, total_params):
     # Keep layer-local names distinct. Treat vocabulary and manifest as ordered
     # overrides, never as duplicate parameters or as additional dense tiers.
     headers = {}
-    vocab = "dense/exlr8-vocab.safetensors"
+    vocab = vocab_path or "dense/exlr8-vocab.safetensors"
     for p in dense_paths:
         header = read_st_header(files[p])
         layer = re.search(r"exlr8-dense-(\d+)\.safetensors$", p)
