@@ -602,9 +602,93 @@ def _strip_quantization_config(cfg: Any) -> None:
             obj.__dict__.pop("quantization_config", None)
 
 
+def _resolve_utq_config_dir(ckpt_dir: Path, variant: str | None = None) -> Path:
+    """Resolve the directory holding `config.json` for a UTQ checkpoint or subfolder variant."""
+    if __package__:
+        from .inspect_quant import local_files
+        from .loaders.utq_adapter import (
+            _check_safe_rel_path,
+            _selected_shards_and_index,
+            _variant_config_dirs,
+        )
+    else:
+        from inspect_quant import local_files  # type: ignore
+        from loaders.utq_adapter import (  # type: ignore
+            _check_safe_rel_path,
+            _selected_shards_and_index,
+            _variant_config_dirs,
+        )
+
+    root = Path(ckpt_dir)
+    root_res = root.resolve()
+
+    def _safe_cfg_dir(d: Path) -> Path | None:
+        if not d.is_dir():
+            return None
+        d_res = d.resolve()
+        if d_res != root_res and not d_res.is_relative_to(root_res):
+            raise ValueError(f"UTQ variant directory escapes checkpoint root: {d}")
+        cfg_file = d / "config.json"
+        if not cfg_file.is_file():
+            return None
+        rel_cfg = str(cfg_file.relative_to(root))
+        _check_safe_rel_path(root, rel_cfg, f"config {rel_cfg!r}")
+        return d
+
+    v = ""
+    vp = Path(".")
+    if variant:
+        v = str(variant).strip().replace("\\", "/")
+        vp = Path(v)
+        if vp.is_absolute() or ".." in vp.parts:
+            raise ValueError(f"Unsafe UTQ variant path: {variant!r}")
+        if v and vp != Path("."):
+            cand = root / vp
+            if cand.is_symlink() or cand.is_dir():
+                c_res = cand.resolve()
+                if c_res != root_res and not c_res.is_relative_to(root_res):
+                    raise ValueError(f"UTQ variant directory escapes checkpoint root: {variant!r}")
+            elif cand.parent != root and (cand.parent.is_symlink() or cand.parent.is_dir()):
+                p_res = cand.parent.resolve()
+                if p_res != root_res and not p_res.is_relative_to(root_res):
+                    raise ValueError(f"UTQ variant directory escapes checkpoint root: {variant!r}")
+
+    if root.is_dir():
+        files = local_files(root)
+        sel_shards, sel_index = _selected_shards_and_index(
+            root, files, variant, check_index_path=True
+        )
+        if sel_shards or sel_index is not None:
+            for d in _variant_config_dirs(root, sel_shards, sel_index):
+                hit = _safe_cfg_dir(d)
+                if hit is not None:
+                    return hit
+
+    if v and vp != Path("."):
+        cand = root / vp
+        start_dir: Path | None = None
+        if cand != root and cand.is_dir():
+            start_dir = cand
+        elif cand.parent != root and cand.parent.is_dir():
+            start_dir = cand.parent
+        if start_dir is not None:
+            cur = start_dir
+            while cur != root and cur.parent != cur:
+                hit = _safe_cfg_dir(cur)
+                if hit is not None:
+                    return hit
+                cur = cur.parent
+
+    hit = _safe_cfg_dir(root)
+    if hit is not None:
+        return hit
+    return root
+
+
 def _build_empty_utq_skeleton(
     ckpt_dir: Path,
     *,
+    variant: str | None = None,
     dtype: Any,
     trust_remote_code: bool = False,
 ) -> Any:
@@ -613,7 +697,8 @@ def _build_empty_utq_skeleton(
     import transformers
     from transformers import AutoConfig, AutoModelForCausalLM
 
-    cfg = AutoConfig.from_pretrained(str(ckpt_dir), trust_remote_code=trust_remote_code)
+    cfg_dir = _resolve_utq_config_dir(ckpt_dir, variant=variant)
+    cfg = AutoConfig.from_pretrained(str(cfg_dir), trust_remote_code=trust_remote_code)
     _strip_quantization_config(cfg)
     for obj in (cfg, getattr(cfg, "text_config", None)):
         if obj is not None:
@@ -670,17 +755,32 @@ def _utq_key_candidates(skel_key: str) -> list[str]:
             cands.append(k)
 
     _add(skel_key)
-    if skel_key.startswith("model."):
-        rest = skel_key[len("model."):]
-        _add(f"model.language_model.{rest}")
-        _add(f"language_model.model.{rest}")
-        _add(rest)
-    elif skel_key.startswith("model.language_model."):
+    if skel_key.startswith("model.language_model."):
         rest = skel_key[len("model.language_model."):]
         _add(f"model.{rest}")
         _add(f"language_model.model.{rest}")
+        _add(f"language_model.{rest}")
+        _add(rest)
+    elif skel_key.startswith("language_model.model."):
+        rest = skel_key[len("language_model.model."):]
+        _add(f"model.{rest}")
+        _add(f"model.language_model.{rest}")
+        _add(f"language_model.{rest}")
+        _add(rest)
+    elif skel_key.startswith("language_model."):
+        rest = skel_key[len("language_model."):]
+        _add(rest)
+        _add(f"model.{rest}")
+        _add(f"model.language_model.{rest}")
+        _add(f"language_model.model.{rest}")
+    elif skel_key.startswith("model."):
+        rest = skel_key[len("model."):]
+        _add(f"model.language_model.{rest}")
+        _add(f"language_model.model.{rest}")
+        _add(f"language_model.{rest}")
         _add(rest)
     else:
+        _add(f"language_model.{skel_key}")
         _add(f"model.{skel_key}")
         _add(f"model.language_model.{skel_key}")
 
@@ -932,20 +1032,41 @@ def _reinit_meta_non_persistent_buffers(
         )
         # Allocate on CPU first with NaN sentinel so we can verify _init_weights actually initialized it.
         for bname, buf in meta_bufs:
-            fill = torch.full(buf.shape, float("nan"), dtype=buf.dtype, device="cpu") if buf.is_floating_point() else torch.zeros(buf.shape, dtype=buf.dtype, device="cpu")
+            if buf.is_floating_point() or buf.is_complex():
+                fill = torch.full(buf.shape, float("nan"), dtype=buf.dtype, device="cpu")
+            else:
+                fill = torch.zeros(buf.shape, dtype=buf.dtype, device="cpu")
             mod.register_buffer(bname, fill, persistent=False)
         if hasattr(model, "_init_weights"):
             model._init_weights(mod)
-        # Fallback for transformers v4 RotaryEmbedding classes whose inv_freq is only built in __init__.
-        still_nan = any(
-            getattr(mod, bname).is_floating_point() and bool(torch.isnan(getattr(mod, bname)).any())
+        # Fallback for transformers v4 RotaryEmbedding / helper modules whose buffers are only built in __init__.
+        needs_fallback = any(
+            (not (getattr(mod, bname).is_floating_point() or getattr(mod, bname).is_complex()))
+            or bool(torch.isnan(getattr(mod, bname)).any())
             for bname, _ in meta_bufs
         )
-        if still_nan and hasattr(mod, "config") and not list(mod.parameters(recurse=False)):
-            fresh = type(mod)(mod.config)
-            for bname, _ in meta_bufs:
-                if hasattr(fresh, bname):
-                    mod.register_buffer(bname, getattr(fresh, bname).to(device="cpu"), persistent=False)
+        if needs_fallback and hasattr(mod, "config") and not list(mod.parameters(recurse=False)):
+            try:
+                fresh = type(mod)(mod.config)
+            except TypeError:
+                fresh = None
+            if fresh is not None:
+                for bname, _ in meta_bufs:
+                    if hasattr(fresh, bname):
+                        mod.register_buffer(bname, getattr(fresh, bname).to(device="cpu"), persistent=False)
+        uninit = []
+        for bname, _ in meta_bufs:
+            cur = getattr(mod, bname, None)
+            if (
+                cur is None
+                or cur.device.type == "meta"
+                or ((cur.is_floating_point() or cur.is_complex()) and bool(torch.isnan(cur).any()))
+            ):
+                uninit.append(f"{mod_name}.{bname}" if mod_name else bname)
+        if uninit:
+            raise ValueError(
+                f"UTQ skeleton has uninitialized non-persistent buffer(s) after reinitialization: {uninit!r}"
+            )
         for bname, _ in meta_bufs:
             cur = getattr(mod, bname)
             if cur.device != target_dev:
@@ -1100,9 +1221,21 @@ def _materialize_utq_adapter_into_skeleton(
     # 2. Tie shared weights (e.g. tied lm_head.weight <-> embed_tokens.weight) ONLY when a tied
     #    parameter was not explicitly provided in the checkpoint. If an explicit lm_head.weight was
     #    loaded on a tie_word_embeddings=True skeleton, disable re-tying so dispatch_model preserves it.
-    if "lm_head.weight" in explicitly_loaded_params:
+    has_explicit_lm_head = any(
+        (p == "lm_head.weight" or p.endswith(".lm_head.weight"))
+        and not _is_utq_optional_non_decoder_key(p)
+        for p in explicitly_loaded_params
+    )
+    if has_explicit_lm_head:
         cfg_obj = getattr(model, "config", None)
-        for obj in (cfg_obj, getattr(cfg_obj, "text_config", None) if cfg_obj is not None else None):
+        lm_mod = getattr(model, "language_model", None)
+        inner_lm_mod = getattr(getattr(model, "model", None), "language_model", None)
+        for obj in (
+            cfg_obj,
+            getattr(cfg_obj, "text_config", None) if cfg_obj is not None else None,
+            getattr(lm_mod, "config", None) if lm_mod is not None else None,
+            getattr(inner_lm_mod, "config", None) if inner_lm_mod is not None else None,
+        ):
             if obj is not None and getattr(obj, "tie_word_embeddings", False):
                 try:
                     obj.tie_word_embeddings = False
@@ -1220,7 +1353,9 @@ def make_utq_row_logit_fn(
     model = (
         _skeleton
         if _skeleton is not None
-        else _build_empty_utq_skeleton(ckpt_path, dtype=req_dtype, trust_remote_code=trust_remote_code)
+        else _build_empty_utq_skeleton(
+            ckpt_path, variant=variant, dtype=req_dtype, trust_remote_code=trust_remote_code
+        )
     )
     skel_keys = set(model.state_dict().keys())
     wants_fused_moe = any(
@@ -1332,22 +1467,70 @@ def _check_utq_footprint_against_submission(
     autopsy_report: dict[str, Any],
     *,
     tol_gib: float = 0.15,
+    tol_bpw: float = 0.05,
     min_disk_gib: float = 0.1,
 ) -> list[str]:
-    """Compare submission footprint fields against a loaded UTQ checkpoint's autopsy."""
+    """Compare submission footprint & BPW fields against a loaded UTQ checkpoint's autopsy."""
+    def _finite_float(v: Any) -> float | None:
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            return None
+        f = float(v)
+        return f if math.isfinite(f) else None
+
     fp = _extract_utq_footprint(autopsy_report)
-    exp_disk = fp.get("disk_size_gib")
-    if exp_disk is None or float(exp_disk) < float(min_disk_gib):
-        return []
     errs: list[str] = []
+
+    for bpw_key in ("effective_bpw", "routed_bpw"):
+        sub_v = payload.get(bpw_key)
+        exp_v = fp.get(bpw_key)
+        if sub_v is None:
+            continue
+        sub_f = _finite_float(sub_v)
+        if sub_f is None:
+            errs.append(f"UTQ footprint invalid {bpw_key}: {sub_v!r}")
+            continue
+        if exp_v is None:
+            errs.append(
+                f"UTQ footprint unsubstantiated {bpw_key}: submission={sub_f:.4f} bpw "
+                f"but checkpoint autopsy has no {bpw_key}"
+            )
+            continue
+        if abs(sub_f - float(exp_v)) > float(tol_bpw):
+            errs.append(
+                f"UTQ footprint mismatch on {bpw_key}: submission={sub_f:.4f} bpw vs "
+                f"checkpoint autopsy={float(exp_v):.4f} bpw (tol={tol_bpw:.2f} bpw)"
+            )
+
+    exp_disk = fp.get("disk_size_gib")
+    exp_ram = fp.get("ram_offload_gib")
+    has_ram_offload = exp_ram is not None and float(exp_ram) > 0.0
+    check_gib = (exp_disk is not None and float(exp_disk) >= float(min_disk_gib)) or has_ram_offload
+    if not check_gib:
+        return errs
+
     for key in ("disk_size_gib", "gpu_vram_gib", "ram_offload_gib"):
         sub_v = payload.get(key)
         exp_v = fp.get(key)
-        if sub_v is None or exp_v is None:
+        if exp_v is None:
             continue
-        if abs(float(sub_v) - float(exp_v)) > float(tol_gib):
+        if sub_v is None:
+            if key == "disk_size_gib" or has_ram_offload:
+                errs.append(
+                    f"UTQ footprint missing required {key}: checkpoint autopsy reports {float(exp_v):.4f} GiB"
+                    + (
+                        f" (ram_offload_gib={float(exp_ram):.4f} GiB)"
+                        if key != "disk_size_gib" and has_ram_offload
+                        else ""
+                    )
+                )
+            continue
+        sub_f = _finite_float(sub_v)
+        if sub_f is None:
+            errs.append(f"UTQ footprint invalid {key}: {sub_v!r}")
+            continue
+        if abs(sub_f - float(exp_v)) > float(tol_gib):
             errs.append(
-                f"UTQ footprint mismatch on {key}: submission={float(sub_v):.4f} GiB vs "
+                f"UTQ footprint mismatch on {key}: submission={sub_f:.4f} GiB vs "
                 f"checkpoint autopsy={float(exp_v):.4f} GiB (tol={tol_gib:.2f} GiB)"
             )
     return errs
@@ -1504,7 +1687,9 @@ def run_exact_full_standard_cli(argv: list[str] | None = None) -> int:
             quant_file=args.file,
             local_path=args.local_path,
         )
-        utq_skeleton = _build_empty_utq_skeleton(utq_artifact, dtype=torch.bfloat16)
+        utq_skeleton = _build_empty_utq_skeleton(
+            utq_artifact, variant=args.file or None, dtype=torch.bfloat16
+        )
         wants_fused_moe = any(
             k.endswith(".experts.gate_up_proj") or k.endswith(".experts.gate_up_proj.weight")
             for k in utq_skeleton.state_dict().keys()

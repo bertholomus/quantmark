@@ -1276,3 +1276,313 @@ def test_utq_exact_runner_tied_weights_explicit_vs_shared(tmp_path: Path) -> Non
         else:
             assert torch.equal(skel.lm_head.weight.data, emb_w)
             assert skel.lm_head.weight is skel.model.embed_tokens.weight
+
+
+def test_utq_reinit_non_persistent_buffers_fails_closed() -> None:
+    """Remaining NaN sentinel in a non-persistent meta buffer raises ValueError instead of leaking NaNs."""
+    class _NoConfigBuf(torch.nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.register_buffer("inv_freq", torch.ones(4, dtype=torch.float32), persistent=False)
+
+    class _ParamAndConfigBuf(torch.nn.Module):
+        def __init__(self, cfg: object) -> None:
+            super().__init__()
+            self.config = cfg
+            self.weight = torch.nn.Parameter(torch.ones(4, dtype=torch.float32))
+            self.register_buffer("inv_freq", torch.ones(4, dtype=torch.float32), persistent=False)
+
+    class _RotaryFallbackBuf(torch.nn.Module):
+        def __init__(self, cfg: object) -> None:
+            super().__init__()
+            self.config = cfg
+            self.register_buffer("inv_freq", torch.arange(4, dtype=torch.float32) + 1.0, persistent=False)
+
+    class _ComplexNoConfigBuf(torch.nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.register_buffer("freqs_cis", torch.ones(4, dtype=torch.complex64), persistent=False)
+
+    class _BadCtorConfigBuf(torch.nn.Module):
+        def __init__(self, cfg: object, required_extra: int) -> None:
+            super().__init__()
+            self.config = cfg
+            self.register_buffer("inv_freq", torch.ones(4, dtype=torch.float32), persistent=False)
+
+    class _IntFallbackBuf(torch.nn.Module):
+        def __init__(self, cfg: object) -> None:
+            super().__init__()
+            self.config = cfg
+            self.register_buffer("position_ids", torch.arange(4, dtype=torch.long), persistent=False)
+
+    with torch.device("meta"):
+        m1 = _NoConfigBuf()
+    with pytest.raises(ValueError, match="uninitialized non-persistent buffer"):
+        er._reinit_meta_non_persistent_buffers(m1, device_map=None, default_device=torch.device("cpu"))
+
+    with torch.device("meta"):
+        m2 = _ParamAndConfigBuf(object())
+    with pytest.raises(ValueError, match="uninitialized non-persistent buffer"):
+        er._reinit_meta_non_persistent_buffers(m2, device_map=None, default_device=torch.device("cpu"))
+
+    with torch.device("meta"):
+        m_cplx = _ComplexNoConfigBuf()
+    with pytest.raises(ValueError, match="uninitialized non-persistent buffer"):
+        er._reinit_meta_non_persistent_buffers(m_cplx, device_map=None, default_device=torch.device("cpu"))
+
+    with torch.device("meta"):
+        m_ctor = _BadCtorConfigBuf(object(), 1)
+    with pytest.raises(ValueError, match="uninitialized non-persistent buffer"):
+        er._reinit_meta_non_persistent_buffers(m_ctor, device_map=None, default_device=torch.device("cpu"))
+
+    with torch.device("meta"):
+        m3 = _RotaryFallbackBuf(object())
+    er._reinit_meta_non_persistent_buffers(m3, device_map=None, default_device=torch.device("cpu"))
+    assert torch.equal(m3.inv_freq, torch.tensor([1.0, 2.0, 3.0, 4.0], dtype=torch.float32))
+
+    with torch.device("meta"):
+        m4 = _IntFallbackBuf(object())
+    er._reinit_meta_non_persistent_buffers(m4, device_map=None, default_device=torch.device("cpu"))
+    assert torch.equal(m4.position_ids, torch.tensor([0, 1, 2, 3], dtype=torch.long))
+
+
+def test_utq_footprint_check_bpw_and_required_offload_split() -> None:
+    """Footprint verification enforces effective_bpw/routed_bpw and forbids omitting offload split."""
+    autopsy = {
+        "disk_bytes": int(round(29.17 * (1 << 30))),
+        "gpu_vram_gib": 17.7779,
+        "ram_offload_gib": 10.133,
+        "decoder_effective_bpw": 4.3581,
+        "routed_bpw_payload": 4.0,
+    }
+    good = {
+        "disk_size_gib": 29.17,
+        "gpu_vram_gib": 17.78,
+        "ram_offload_gib": 10.13,
+        "effective_bpw": 4.36,
+        "routed_bpw": 4.0,
+    }
+    assert er._check_utq_footprint_against_submission(good, autopsy) == []
+
+    # Forged effective_bpw and routed_bpw must fail
+    bad_eff = er._check_utq_footprint_against_submission({**good, "effective_bpw": 3.5}, autopsy)
+    assert any("effective_bpw" in e for e in bad_eff)
+    bad_rb = er._check_utq_footprint_against_submission({**good, "routed_bpw": 2.0}, autopsy)
+    assert any("routed_bpw" in e for e in bad_rb)
+    bad_nan = er._check_utq_footprint_against_submission({**good, "effective_bpw": float("nan")}, autopsy)
+    assert any("effective_bpw" in e for e in bad_nan)
+
+    # Omitting gpu_vram_gib or ram_offload_gib when autopsy reports ram_offload_gib > 0 must fail
+    no_split = {"disk_size_gib": 29.17, "effective_bpw": 4.36, "routed_bpw": 4.0}
+    miss_errs = er._check_utq_footprint_against_submission(no_split, autopsy)
+    assert any("gpu_vram_gib" in e for e in miss_errs)
+    assert any("ram_offload_gib" in e for e in miss_errs)
+
+    miss_ram_only = {"disk_size_gib": 29.17, "gpu_vram_gib": 17.78}
+    assert any("ram_offload_gib" in e for e in er._check_utq_footprint_against_submission(miss_ram_only, autopsy))
+
+    # Non-offloaded checkpoint (ram_offload_gib == 0) still allows omitting gpu_vram_gib / ram_offload_gib
+    dense_autopsy = {
+        "disk_bytes": int(round(12.5 * (1 << 30))),
+        "gpu_vram_gib": 12.5,
+        "ram_offload_gib": 0.0,
+        "decoder_effective_bpw": 4.1,
+    }
+    assert er._check_utq_footprint_against_submission({"disk_size_gib": 12.5, "effective_bpw": 4.1}, dense_autopsy) == []
+    # Submitting routed_bpw when checkpoint autopsy has no routed experts must fail
+    unsub_rb = er._check_utq_footprint_against_submission(
+        {"disk_size_gib": 12.5, "effective_bpw": 4.1, "routed_bpw": 2.0}, dense_autopsy
+    )
+    assert any("unsubstantiated routed_bpw" in e for e in unsub_rb)
+    # Even when disk_size_gib < min_disk_gib, ram_offload_gib > 0 must not skip offload split checks
+    small_offload_autopsy = {
+        "disk_bytes": int(round(0.05 * (1 << 30))),
+        "gpu_vram_gib": 0.03,
+        "ram_offload_gib": 0.02,
+    }
+    small_miss = er._check_utq_footprint_against_submission({"disk_size_gib": 0.05}, small_offload_autopsy)
+    assert any("gpu_vram_gib" in e for e in small_miss) and any("ram_offload_gib" in e for e in small_miss)
+
+
+def test_utq_subfolder_variant_config_and_vlm_key_edge_cases(tmp_path: Path) -> None:
+    """Subfolder variant config.json, leading language_model. stripping, and *.lm_head.weight tying."""
+    # 1. Subfolder variant config.json overrides root config.json
+    repo_dir = tmp_path / "multi_variant_repo"
+    repo_dir.mkdir()
+    # Root config has incompatible hidden_size=16; subfolder variant has real hidden_size=32
+    root_cfg = {
+        "architectures": ["LlamaForCausalLM"],
+        "model_type": "llama",
+        "vocab_size": 64,
+        "hidden_size": 16,
+        "intermediate_size": 32,
+        "num_hidden_layers": 1,
+        "num_attention_heads": 2,
+        "num_key_value_heads": 2,
+    }
+    (repo_dir / "config.json").write_text(json.dumps(root_cfg), encoding="utf-8")
+    _build_synthetic_utq_llama_ckpt(repo_dir / "utq_sub")
+
+    row_fn, close_fn = er.make_utq_row_logit_fn(repo_dir, variant="utq_sub", device="cpu", dtype_str="bf16")
+    try:
+        logits = row_fn(np.array([1, 2, 3, 4], dtype=np.int32), np.array([1, 2], dtype=np.int64))
+        assert tuple(logits.shape) == (2, 64)
+    finally:
+        close_fn()
+
+    with pytest.raises(ValueError, match="Unsafe UTQ variant path"):
+        er._build_empty_utq_skeleton(repo_dir, variant="../escape", dtype=torch.bfloat16)
+
+    # variant="." / "./" / whitespace must not fail; unrelated subdir matching shard prefix must not hijack root config
+    root_only = tmp_path / "root_with_decoy_subdir"
+    _build_synthetic_utq_llama_ckpt(root_only)
+    (root_only / "model").mkdir()
+    (root_only / "model" / "config.json").write_text(json.dumps(root_cfg), encoding="utf-8")
+    for v_dot in (".", "./", "   "):
+        assert er._resolve_utq_config_dir(root_only, variant=v_dot) == root_only
+    assert er._resolve_utq_config_dir(root_only, variant="model") == root_only
+
+    # Symlinked variant directory escape and symlinked config.json escape must raise
+    outside_dir = tmp_path / "outside_secret"
+    outside_dir.mkdir()
+    (outside_dir / "config.json").write_text(json.dumps(root_cfg), encoding="utf-8")
+    (repo_dir / "escape_dir").symlink_to(outside_dir)
+    with pytest.raises(ValueError, match="escapes checkpoint root"):
+        er._resolve_utq_config_dir(repo_dir, variant="escape_dir")
+    esc_cfg_sub = repo_dir / "escape_cfg_sub"
+    esc_cfg_sub.mkdir()
+    (esc_cfg_sub / "config.json").symlink_to(outside_dir / "config.json")
+    with pytest.raises(ValueError, match="escapes|symlink"):
+        er._resolve_utq_config_dir(repo_dir, variant="escape_cfg_sub")
+
+    # HF shared-blob double symlink for subfolder config.json must be accepted
+    hub = tmp_path / "hf_hub"
+    shared_blob = hub / "blobs" / "aa" / ("a" * 64)
+    shared_blob.parent.mkdir(parents=True)
+    shared_blob.write_text((repo_dir / "utq_sub" / "config.json").read_text(encoding="utf-8"), encoding="utf-8")
+    repo_blob = hub / "models--org--m" / "blobs" / ("b" * 40)
+    repo_blob.parent.mkdir(parents=True)
+    repo_blob.symlink_to(shared_blob)
+    snap = hub / "models--org--m" / "snapshots" / ("c" * 40)
+    (snap / "sub_hf").mkdir(parents=True)
+    (snap / "sub_hf" / "config.json").symlink_to(Path("../../../blobs") / ("b" * 40))
+    assert er._resolve_utq_config_dir(snap, variant="sub_hf") == snap / "sub_hf"
+
+    # 2. _utq_key_candidates strips leading language_model. and handles model.language_model.
+    lm_head_cands = er._utq_key_candidates("language_model.lm_head.weight")
+    assert "lm_head.weight" in lm_head_cands
+    assert "model.lm_head.weight" in lm_head_cands
+    lm_layer_cands = er._utq_key_candidates("language_model.model.layers.0.self_attn.q_proj.weight")
+    assert "model.layers.0.self_attn.q_proj.weight" in lm_layer_cands
+    assert "model.language_model.layers.0.self_attn.q_proj.weight" in lm_layer_cands
+    assert "layers.0.self_attn.q_proj.weight" in lm_layer_cands
+    mlm_cands = er._utq_key_candidates("model.language_model.layers.0.self_attn.q_proj.weight")
+    assert "model.layers.0.self_attn.q_proj.weight" in mlm_cands
+
+    # 3. VLM skeleton with language_model.lm_head.weight preserves explicit lm_head and clears tie flag
+    import types
+
+    class _FakeVLMSkel(torch.nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.config = types.SimpleNamespace(
+                tie_word_embeddings=True,
+                text_config=types.SimpleNamespace(tie_word_embeddings=True),
+            )
+            self.language_model = torch.nn.Module()
+            self.language_model.config = types.SimpleNamespace(tie_word_embeddings=True)
+            self.language_model.model = torch.nn.Module()
+            self.language_model.model.embed_tokens = torch.nn.Embedding(16, 8)
+            self.language_model.lm_head = torch.nn.Linear(8, 16, bias=False)
+            self.language_model.lm_head.weight = self.language_model.model.embed_tokens.weight
+
+        def tie_weights(self) -> None:
+            if self.language_model.config.tie_word_embeddings:
+                self.language_model.lm_head.weight = self.language_model.model.embed_tokens.weight
+
+    class _FakeInnerVLMSkel(torch.nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.config = types.SimpleNamespace(tie_word_embeddings=True)
+            self.model = torch.nn.Module()
+            self.model.language_model = torch.nn.Module()
+            self.model.language_model.config = types.SimpleNamespace(tie_word_embeddings=True)
+            self.model.language_model.embed_tokens = torch.nn.Embedding(16, 8)
+            self.model.language_model.lm_head = torch.nn.Linear(8, 16, bias=False)
+            self.model.language_model.lm_head.weight = self.model.language_model.embed_tokens.weight
+
+        def tie_weights(self) -> None:
+            if self.model.language_model.config.tie_word_embeddings:
+                self.model.language_model.lm_head.weight = self.model.language_model.embed_tokens.weight
+
+    class _FakeTiedWithMTP(torch.nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.config = types.SimpleNamespace(tie_word_embeddings=True)
+            self.model = torch.nn.Module()
+            self.model.embed_tokens = torch.nn.Embedding(16, 8)
+            self.lm_head = torch.nn.Linear(8, 16, bias=False)
+            self.lm_head.weight = self.model.embed_tokens.weight
+            self.mtp = torch.nn.Module()
+            self.mtp.lm_head = torch.nn.Linear(8, 16, bias=False)
+
+        def tie_weights(self) -> None:
+            if self.config.tie_word_embeddings:
+                self.lm_head.weight = self.model.embed_tokens.weight
+
+    class _MapAdapter:
+        def __init__(self, tensors: dict[str, torch.Tensor]) -> None:
+            self._t = tensors
+
+        def list_tensors(self) -> list[str]:
+            return sorted(self._t)
+
+        def load_tensor(self, name: str, *, device: Any = "cpu", dtype: Any = torch.bfloat16) -> torch.Tensor:
+            return self._t[name].to(device=device, dtype=dtype)
+
+    emb_w = torch.randn((16, 8), dtype=torch.bfloat16)
+    head_w = (emb_w * -1.5 + 0.25).to(dtype=torch.bfloat16)
+    with torch.device("meta"):
+        vlm = _FakeVLMSkel()
+    er._materialize_utq_adapter_into_skeleton(
+        vlm,
+        _MapAdapter({"model.embed_tokens.weight": emb_w, "lm_head.weight": head_w}),
+        dtype=torch.bfloat16,
+        device_map=None,
+        default_device=torch.device("cpu"),
+    )
+    assert vlm.config.tie_word_embeddings is False
+    assert vlm.config.text_config.tie_word_embeddings is False
+    assert vlm.language_model.config.tie_word_embeddings is False
+    assert torch.equal(vlm.language_model.lm_head.weight.data, head_w)
+    assert not torch.equal(vlm.language_model.lm_head.weight.data, emb_w)
+    assert vlm.language_model.lm_head.weight is not vlm.language_model.model.embed_tokens.weight
+
+    # model.language_model layout exercises inner_lm_mod
+    with torch.device("meta"):
+        ivlm = _FakeInnerVLMSkel()
+    er._materialize_utq_adapter_into_skeleton(
+        ivlm,
+        _MapAdapter({"model.embed_tokens.weight": emb_w, "lm_head.weight": head_w}),
+        dtype=torch.bfloat16,
+        device_map=None,
+        default_device=torch.device("cpu"),
+    )
+    assert ivlm.config.tie_word_embeddings is False
+    assert ivlm.model.language_model.config.tie_word_embeddings is False
+    assert torch.equal(ivlm.model.language_model.lm_head.weight.data, head_w)
+
+    # Optional mtp.lm_head.weight must NOT disable decoder weight tying
+    mtp_w = torch.randn((16, 8), dtype=torch.bfloat16)
+    with torch.device("meta"):
+        tm = _FakeTiedWithMTP()
+    er._materialize_utq_adapter_into_skeleton(
+        tm,
+        _MapAdapter({"model.embed_tokens.weight": emb_w, "mtp.lm_head.weight": mtp_w}),
+        dtype=torch.bfloat16,
+        device_map=None,
+        default_device=torch.device("cpu"),
+    )
+    assert tm.config.tie_word_embeddings is True
+    assert tm.lm_head.weight is tm.model.embed_tokens.weight
+    assert torch.equal(tm.lm_head.weight.data, emb_w)
