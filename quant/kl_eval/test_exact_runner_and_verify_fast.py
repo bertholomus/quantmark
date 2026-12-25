@@ -640,3 +640,639 @@ def test_gguf_file_name_selects_that_file():
     for present in ([q8[0]], [q8[0], "Q8/M-Q8.gguf-00002-of-00002.gguf"], [q8[0], upper[1]]):
         with pytest.raises(ValueError, match="Incomplete"):
             pick(q8[0], *present)
+
+
+def _pack_utq_trellis_tensor(rng: np.random.Generator, pfx: str, rows: int, cols: int, *, bpw_x2: int = 4) -> dict[str, np.ndarray]:
+    """Build a valid synthetic 2D UTQ trellis tensor triple (.trellis U32, .scales F32, .signs U32)."""
+    n_rt = (rows + 31) // 32
+    n_cb = ((cols + 127) // 128) * 16
+    tr = rng.integers(0, 1 << 32, size=(n_rt, n_cb, 4 * bpw_x2), dtype=np.uint32)
+    sc = (rng.random((n_rt * 32,), dtype=np.float32) * 0.05 + 0.01).astype(np.float32)
+    sg = rng.integers(0, 1 << 32, size=((n_cb * 8) // 32,), dtype=np.uint32)
+    return {f"{pfx}.trellis": tr, f"{pfx}.scales": sc, f"{pfx}.signs": sg}
+
+
+def _pack_utq_ragged_moe_tensor(
+    rng: np.random.Generator,
+    pfx: str,
+    n_experts: int,
+    rows: int,
+    cols: int,
+    *,
+    bpw_x2_list: list[int],
+    cb_list: list[int],
+) -> dict[str, np.ndarray]:
+    """Build a valid synthetic 3D ragged UTQ MoE tensor (.trellis_flat U32 + side tables)."""
+    n_rt = (rows + 31) // 32
+    n_cb = ((cols + 127) // 128) * 16
+    chunks = [
+        rng.integers(0, 1 << 32, size=(n_rt * n_cb * 4 * b,), dtype=np.uint32)
+        for b in bpw_x2_list
+    ]
+    flat = np.concatenate(chunks, axis=0)
+    sc = (rng.random((n_experts, n_rt * 32), dtype=np.float32) * 0.05 + 0.01).astype(np.float32)
+    sg = rng.integers(0, 1 << 32, size=((n_cb * 8) // 32,), dtype=np.uint32)
+    return {
+        f"{pfx}.trellis_flat": flat,
+        f"{pfx}.scales": sc,
+        f"{pfx}.signs": sg,
+        f"{pfx}.expert_bpw_x2": np.array(bpw_x2_list, dtype=np.uint8),
+        f"{pfx}.expert_codebook_id": np.array(cb_list, dtype=np.uint8),
+    }
+
+
+def _build_synthetic_utq_llama_ckpt(
+    ckpt_dir: Path,
+    *,
+    drop_key: str | None = None,
+    bad_shape_key: str | None = None,
+    include_optional_aux: bool = True,
+) -> Any:
+    """Create a real tiny LlamaForCausalLM utq.v1 checkpoint (trellis + plain)."""
+    from safetensors.numpy import save_file as save_np
+    from safetensors.torch import save_file as save_pt
+    from transformers import LlamaConfig
+
+    ckpt_dir.mkdir(parents=True, exist_ok=True)
+    cfg = LlamaConfig(
+        vocab_size=64,
+        hidden_size=32,
+        intermediate_size=64,
+        num_hidden_layers=1,
+        num_attention_heads=2,
+        num_key_value_heads=2,
+        max_position_embeddings=64,
+        tie_word_embeddings=False,
+    )
+    cfg_dict = cfg.to_dict()
+    cfg_dict["architectures"] = ["LlamaForCausalLM"]
+    cfg_dict["quantization_config"] = {"quant_method": "utq", "version": "utq.v1"}
+    (ckpt_dir / "config.json").write_text(json.dumps(cfg_dict, indent=2), encoding="utf-8")
+
+    rng = np.random.default_rng(2026)
+    trellis_tensors: dict[str, np.ndarray] = {}
+    orig_shapes: dict[str, list[int]] = {}
+    trellis_specs = [
+        ("model.layers.0.self_attn.q_proj", 32, 32),
+        ("model.layers.0.self_attn.k_proj", 32, 32),
+        ("model.layers.0.self_attn.v_proj", 32, 32),
+        ("model.layers.0.self_attn.o_proj", 32, 32),
+        ("model.layers.0.mlp.gate_proj", 64, 32),
+        ("model.layers.0.mlp.up_proj", 64, 32),
+        ("model.layers.0.mlp.down_proj", 32, 64),
+    ]
+    for pfx, r, c in trellis_specs:
+        if drop_key == f"{pfx}.weight":
+            continue
+        rr = r + 16 if bad_shape_key == f"{pfx}.weight" else r
+        trellis_tensors.update(_pack_utq_trellis_tensor(rng, pfx, rr, c, bpw_x2=4))
+        orig_shapes[pfx] = [rr, c]
+
+    save_np(
+        trellis_tensors,
+        str(ckpt_dir / "model-00001-of-00002.safetensors"),
+        metadata={
+            "format": "utq.v1",
+            "schema_version": "utq.v1",
+            "mul_const": "0x6B859E4D",
+            "bit_order": "lsb_ring",
+            "scale_factor": "128.0",
+            "codebook_id": "0",
+            "orig_shapes_json": json.dumps(orig_shapes),
+        },
+    )
+
+    gen = torch.Generator().manual_seed(99)
+    aux_tensors: dict[str, torch.Tensor] = {
+        "model.embed_tokens.weight": torch.randn((64, 32), generator=gen, dtype=torch.bfloat16) * 0.05,
+        "model.layers.0.input_layernorm.weight": torch.ones((32,), dtype=torch.bfloat16),
+        "model.layers.0.post_attention_layernorm.weight": torch.ones((32,), dtype=torch.bfloat16),
+        "model.norm.weight": torch.ones((32,), dtype=torch.bfloat16),
+        "lm_head.weight": torch.randn((64, 32), generator=gen, dtype=torch.bfloat16) * 0.05,
+    }
+    if include_optional_aux:
+        aux_tensors["model.visual.patch.weight"] = torch.zeros((8, 8), dtype=torch.bfloat16)
+        aux_tensors["mtp.fc.weight"] = torch.zeros((8, 8), dtype=torch.bfloat16)
+    save_pt(aux_tensors, str(ckpt_dir / "model-00002-of-00002.safetensors"))
+    return cfg
+
+
+def test_utq_exact_runner_and_verify_fast_dense_end_to_end(tmp_path: Path, monkeypatch) -> None:
+    """Real tiny Llama utq.v1 checkpoint -> eval --format utq -> validate -> verify-fast --backend auto."""
+    ckpt_dir = tmp_path / "utq_llama"
+    _build_synthetic_utq_llama_ckpt(ckpt_dir)
+
+    packed_dir = tmp_path / "packed"
+    pack_dir = tmp_path / "exact_pack"
+    from quant.kl_eval import pack_corpus as pc
+    from quant.kl_eval.loaders.base import file_digest
+
+    packed_dir.mkdir(parents=True, exist_ok=True)
+    rng = np.random.default_rng(777)
+    vocab_size, seq_len = 64, 10
+    files_manifest: dict[str, Any] = {}
+    public_binding: dict[str, Any] = {}
+    row_meta: dict[str, Any] = {}
+    all_ids: list[np.ndarray] = []
+    all_masks: list[np.ndarray] = []
+
+    for sl, rows_per_dom_tier in (("fast_core", 7), ("full_extension", 14)):
+        n_rows = len(schema.DOMAINS) * rows_per_dom_tier * 2
+        ids = rng.integers(0, vocab_size, size=(n_rows, seq_len), dtype=np.int32)
+        score_mask = np.zeros((n_rows, seq_len - 1), dtype=bool)
+        score_mask[:, 2:7] = True
+        valid_mask = np.ones((n_rows, seq_len - 1), dtype=bool)
+        pos_buckets = np.zeros((n_rows, seq_len - 1), dtype=np.int8)
+        domain_ids = np.zeros((n_rows,), dtype=np.int32)
+        tier_ids = np.zeros((n_rows,), dtype=np.int32)
+        idx = 0
+        for d_i in range(len(schema.DOMAINS)):
+            for t_i in (0, 1):
+                for _ in range(rows_per_dom_tier):
+                    domain_ids[idx] = d_i
+                    tier_ids[idx] = t_i
+                    idx += 1
+        all_ids.append(ids)
+        all_masks.append(score_mask)
+        b = dict(
+            ids=ids, score_mask=score_mask, valid_mask=valid_mask,
+            pos_buckets=pos_buckets, domain_ids=domain_ids, tier_ids=tier_ids,
+        )
+        files_manifest[sl] = pc._save_bundle(packed_dir, sl, b)
+        public_binding[sl] = pc._compute_public_binding_for_arrays(sl, b)
+        row_meta[sl] = [
+            dict(
+                row=i, tier=schema.ID_TO_TIER[int(t)], domain=schema.ID_TO_DOMAIN[int(d)],
+                scored_tokens=int(sm.sum()), valid_tokens=int(vm.sum()),
+            )
+            for i, (t, d, sm, vm) in enumerate(zip(tier_ids, domain_ids, score_mask, valid_mask))
+        ]
+
+    (packed_dir / "row_meta.json").write_text(json.dumps(row_meta), encoding="utf-8")
+    tok_fp = hashlib.sha256(b"utq-synth-tok").hexdigest()
+    t_repo, t_rev, t_dtype = vs.TEACHERS["qwen38"]
+    pack_manifest = {
+        "corpus_version": schema.CORPUS_VERSION,
+        "vocab_size": vocab_size,
+        "teacher_repo": t_repo,
+        "teacher_revision": t_rev,
+        "teacher_dtype": t_dtype,
+        "tokenizer_fingerprint_sha256": tok_fp,
+        "row_meta_sha256": file_digest(packed_dir / "row_meta.json"),
+        "files": files_manifest,
+        "public_binding": public_binding,
+    }
+    (packed_dir / "pack_manifest.json").write_text(json.dumps(pack_manifest, indent=2), encoding="utf-8")
+
+    from quant.kl_eval.loaders.utq_adapter import UTQAdapter
+
+    skel = er._build_empty_utq_skeleton(ckpt_dir, dtype=torch.bfloat16)
+    with UTQAdapter(ckpt_dir) as ad:
+        er._materialize_utq_adapter_into_skeleton(
+            skel, ad, dtype=torch.bfloat16, device_map=None, default_device=torch.device("cpu")
+        )
+    skel.eval()
+    lm_head_w = skel.lm_head.weight.detach().clone().to(dtype=torch.bfloat16)
+    full_ids = np.concatenate(all_ids, axis=0)
+    full_masks = np.concatenate(all_masks, axis=0)
+    hidden_chunks: list[torch.Tensor] = []
+    with torch.no_grad():
+        for i in range(len(full_ids)):
+            pos = np.flatnonzero(full_masks[i] > 0)
+            inp = torch.as_tensor(full_ids[i], dtype=torch.long).unsqueeze(0)
+            h = skel.model(input_ids=inp, use_cache=False).last_hidden_state[0]
+            hidden_chunks.append(h[torch.as_tensor(pos, dtype=torch.long)].to(dtype=torch.bfloat16))
+    t_hidden = torch.cat(hidden_chunks, dim=0).contiguous()
+
+    tp.export_public_full_standard_teacher_pack(
+        packed_dir=packed_dir,
+        out_dir=pack_dir,
+        teacher_repo=t_repo,
+        teacher_revision=t_rev,
+        teacher_dtype=t_dtype,
+        teacher_full_standard_hidden=t_hidden,
+        teacher_lm_head=lm_head_w,
+    )
+
+    utq_init_calls = 0
+    orig_utq_init = UTQAdapter.__init__
+
+    def _spy_utq_init(self, *args, **kwargs):
+        nonlocal utq_init_calls
+        utq_init_calls += 1
+        return orig_utq_init(self, *args, **kwargs)
+
+    monkeypatch.setattr(UTQAdapter, "__init__", _spy_utq_init)
+
+    out_json = tmp_path / "utq_sub.json"
+    rc = er.run_exact_full_standard_cli([
+        "--suite", "full_standard",
+        "--model", "qwen38",
+        "--quant", "synthetic-org/TinyModel-UTQ-Test",
+        "--format", "utq",
+        "--local-path", str(ckpt_dir),
+        "--commit-sha", "a" * 40,
+        "--disk-size-gib", "12.5",
+        "--teacher-pack", str(pack_dir),
+        "--device", "cpu",
+        "--hardware", "cpu-test",
+        "--submitter", "@tester",
+        "--out", str(out_json),
+    ])
+    assert rc == 0
+    assert utq_init_calls == 1
+    payload = json.loads(out_json.read_text(encoding="utf-8"))
+    assert payload["format"] == "utq"
+    assert payload["runner"] == "quantmark_exact_utq_v1_1"
+    assert payload["schema_version"] == er.SUBMISSION_SCHEMA_V1_1
+    assert payload["effective_bpw"] is not None
+    assert payload["macro_all_kl"] < 1e-6
+    assert payload["top1_match_rate"] >= 0.99
+    assert vs.validate_submission_dict(payload, where=str(out_json)) == []
+
+    # Fail-closed pre-scoring validation: invalid footprint returns non-zero BEFORE scoring runs
+    score_calls = 0
+    orig_score = er.score_rows_exact_with_logit_fn
+
+    def _spy_score(*args, **kwargs):
+        nonlocal score_calls
+        score_calls += 1
+        return orig_score(*args, **kwargs)
+
+    monkeypatch.setattr(er, "score_rows_exact_with_logit_fn", _spy_score)
+    bad_json = tmp_path / "utq_bad.json"
+    bad_rc = er.run_exact_full_standard_cli([
+        "--suite", "full_standard",
+        "--model", "qwen38",
+        "--quant", "synthetic-org/TinyModel-UTQ-Test",
+        "--format", "utq",
+        "--local-path", str(ckpt_dir),
+        "--commit-sha", "a" * 40,
+        "--disk-size-gib", "12.5",
+        "--gpu-vram-gib", "5.0",
+        "--ram-offload-gib", "0.0",
+        "--teacher-pack", str(pack_dir),
+        "--device", "cpu",
+        "--out", str(bad_json),
+    ])
+    assert bad_rc == 1
+    assert score_calls == 0
+    assert not bad_json.exists()
+    monkeypatch.setattr(er, "score_rows_exact_with_logit_fn", orig_score)
+
+    # Verify via `verify-fast --backend auto` (must auto-dispatch to UTQAdapter and pass strict hash)
+    ver_json = tmp_path / "ver.json"
+    v_rc = vf.main([
+        str(out_json),
+        "--teacher-pack", str(pack_dir),
+        "--backend", "auto",
+        "--local-path", str(ckpt_dir),
+        "--device", "cpu",
+        "--strict-logit-hash",
+        "--seed", "42",
+        "--out-verification", str(ver_json),
+    ])
+    assert v_rc == 0
+    ver = json.loads(ver_json.read_text(encoding="utf-8"))
+    assert ver["status"] == "verified"
+    assert ver["sampled_public_rows"] == 6
+    assert ver["exact_logit_hash_matches"] == 6
+    assert ver["max_abs_row_kl_diff"] < 1e-7
+
+
+def test_utq_exact_runner_fused_moe_auto_detection(tmp_path: Path) -> None:
+    """Mixtral 3D fused-MoE skeleton auto-enables UTQAdapter(fuse_moe_experts=True) and matches bit-exact."""
+    from safetensors.numpy import save_file as save_np
+    from safetensors.torch import save_file as save_pt
+    from transformers import AutoModelForCausalLM, MixtralConfig
+    from quant.kl_eval.loaders.utq_adapter import UTQAdapter
+
+    ckpt_dir = tmp_path / "utq_mixtral"
+    ckpt_dir.mkdir()
+    cfg = MixtralConfig(
+        vocab_size=64,
+        hidden_size=32,
+        intermediate_size=64,
+        num_hidden_layers=1,
+        num_attention_heads=2,
+        num_key_value_heads=2,
+        num_local_experts=2,
+        num_experts_per_tok=1,
+        max_position_embeddings=64,
+        tie_word_embeddings=False,
+    )
+    cfg_dict = cfg.to_dict()
+    cfg_dict["architectures"] = ["MixtralForCausalLM"]
+    cfg_dict["quantization_config"] = {"quant_method": "utq", "version": "utq.v1"}
+    (ckpt_dir / "config.json").write_text(json.dumps(cfg_dict, indent=2), encoding="utf-8")
+
+    rng = np.random.default_rng(314)
+    t_map: dict[str, np.ndarray] = {}
+    orig_shapes: dict[str, list[int]] = {}
+    attn_pfxs = (
+        "model.layers.0.self_attn.q_proj",
+        "model.layers.0.self_attn.k_proj",
+        "model.layers.0.self_attn.v_proj",
+        "model.layers.0.self_attn.o_proj",
+    )
+    for pfx in attn_pfxs:
+        t_map.update(_pack_utq_trellis_tensor(rng, pfx, 32, 32, bpw_x2=4))
+        orig_shapes[pfx] = [32, 32]
+    for pfx, r, c in (
+        ("model.layers.0.mlp.experts.gate_proj", 64, 32),
+        ("model.layers.0.mlp.experts.up_proj", 64, 32),
+        ("model.layers.0.mlp.experts.down_proj", 32, 64),
+    ):
+        t_map.update(_pack_utq_ragged_moe_tensor(rng, pfx, 2, r, c, bpw_x2_list=[4, 8], cb_list=[0, 2]))
+        orig_shapes[pfx] = [2, r, c]
+
+    save_np(
+        t_map,
+        str(ckpt_dir / "model-00001-of-00002.safetensors"),
+        metadata={
+            "format": "utq.v1",
+            "schema_version": "utq.v1",
+            "min_reader_version": "1",
+            "mul_const": "0x6B859E4D",
+            "bit_order": "lsb_ring",
+            "scale_factor": "128.0",
+            "codebook_map_json": json.dumps({pfx: 0 for pfx in attn_pfxs}),
+            "required_features_json": json.dumps(["per_expert_bpw"]),
+            "orig_shapes_json": json.dumps(orig_shapes),
+        },
+    )
+    gen = torch.Generator().manual_seed(7)
+    save_pt(
+        {
+            "model.embed_tokens.weight": torch.randn((64, 32), generator=gen, dtype=torch.bfloat16) * 0.05,
+            "model.layers.0.mlp.gate.weight": torch.randn((2, 32), generator=gen, dtype=torch.bfloat16) * 0.05,
+            "model.layers.0.input_layernorm.weight": torch.ones((32,), dtype=torch.bfloat16),
+            "model.layers.0.post_attention_layernorm.weight": torch.ones((32,), dtype=torch.bfloat16),
+            "model.norm.weight": torch.ones((32,), dtype=torch.bfloat16),
+            "lm_head.weight": torch.randn((64, 32), generator=gen, dtype=torch.bfloat16) * 0.05,
+        },
+        str(ckpt_dir / "model-00002-of-00002.safetensors"),
+    )
+
+    row_fn, close_fn = er.make_utq_row_logit_fn(ckpt_dir, device="cpu", dtype_str="bf16")
+    try:
+        seq = np.array([1, 5, 12, 3, 9, 2], dtype=np.int32)
+        pos = np.array([1, 2, 4], dtype=np.int64)
+        got = row_fn(seq, pos)
+    finally:
+        close_fn()
+
+    ref = AutoModelForCausalLM.from_config(cfg).to(dtype=torch.bfloat16)
+    with UTQAdapter(ckpt_dir, fuse_moe_experts=True) as ad:
+        sd = {k: ad.load_tensor(k, device="cpu", dtype=torch.bfloat16) for k in ad.list_tensors()}
+        fp = er._extract_utq_footprint(ad.autopsy())
+    res = ref.load_state_dict(sd, strict=True)
+    assert not res.missing_keys and not res.unexpected_keys
+    assert fp["routed_bpw"] is not None and fp["routed_bpw"] > 0.0
+    ref.eval()
+    with torch.no_grad():
+        exp = ref(input_ids=torch.as_tensor(seq, dtype=torch.long).unsqueeze(0), use_cache=False).logits[0][pos]
+    assert torch.equal(got, exp)
+
+
+def test_utq_exact_runner_fail_closed_and_auto_device_map(tmp_path: Path, monkeypatch) -> None:
+    """Missing decoder weight and shape mismatch fail closed; device='auto' pins PLE/Engram to CPU."""
+    d_miss = tmp_path / "missing_weight"
+    _build_synthetic_utq_llama_ckpt(d_miss, drop_key="model.layers.0.self_attn.o_proj.weight")
+    with pytest.raises(ValueError, match="missing .* required decoder weight"):
+        er.make_utq_row_logit_fn(d_miss, device="cpu")
+
+    d_shape = tmp_path / "bad_shape"
+    _build_synthetic_utq_llama_ckpt(d_shape, bad_shape_key="model.layers.0.self_attn.o_proj.weight")
+    with pytest.raises(ValueError, match="shape mismatch"):
+        er.make_utq_row_logit_fn(d_shape, device="cpu")
+
+    fp = er._extract_utq_footprint({
+        "disk_bytes": int(round(29.17 * (1 << 30))),
+        "gpu_vram_gib": 17.7779,
+        "ram_offload_gib": 10.133,
+        "offload_note": "PLE in System RAM",
+        "visual_excluded_gib": 0.8318,
+        "mtp_excluded_gib": 0.4256,
+        "container_overhead_gib": 0.0017,
+        "decoder_effective_bpw": 4.3581,
+        "routed_bpw_payload": 4.0000,
+    })
+    assert fp["gpu_vram_gib"] == 17.7779
+    assert fp["ram_offload_gib"] == 10.133
+    assert fp["offload_note"] == "PLE in System RAM"
+    assert fp["visual_excluded_gib"] == 0.8318
+    assert fp["mtp_excluded_gib"] == 0.4256
+    assert fp["effective_bpw"] == 4.3581
+    assert fp["routed_bpw"] == 4.0
+    assert abs(
+        (fp["gpu_vram_gib"] + fp["ram_offload_gib"] + fp["visual_excluded_gib"] + fp["mtp_excluded_gib"] + fp["container_overhead_gib"])
+        - fp["disk_size_gib"]
+    ) < 1e-3
+
+    class _FakePLEWrap(torch.nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.register_buffer("offsets", torch.zeros(4, dtype=torch.long), persistent=False)
+            self.ngram_embedding = torch.nn.Embedding(4096, 64)
+
+    class _FakeModel(torch.nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.model = torch.nn.Module()
+            self.model.embed_tokens = torch.nn.Embedding(16, 16)
+            self.model.layers = torch.nn.ModuleList([torch.nn.Linear(16, 16, bias=False)])
+            self.model.ple = _FakePLEWrap()
+            self.lm_head = torch.nn.Linear(16, 16, bias=False)
+
+    with torch.device("meta"):
+        fm = _FakeModel()
+
+    # 1. Total fits GPU 0 -> no device_map, no CPU offload
+    assert er._plan_utq_auto_device_map(fm, dtype=torch.bfloat16, free_vram_by_gpu={0: 10 << 20}) == (None, set())
+    # 2. Decoder fits GPU 0, PLE offloaded directly to CPU (no accelerate hooks, even when parent owns buffers)
+    dmap, cpu_leaves = er._plan_utq_auto_device_map(fm, dtype=torch.bfloat16, free_vram_by_gpu={0: 100 << 10})
+    assert dmap is None
+    assert cpu_leaves == {"model.ple.ngram_embedding"}
+    # 3. Decoder alone exceeds single GPU VRAM -> fail closed with clear RuntimeError (never "1TiB" crash)
+    with pytest.raises(RuntimeError, match="exceeds usable GPU VRAM"):
+        er._plan_utq_auto_device_map(fm, dtype=torch.bfloat16, free_vram_by_gpu={0: 128})
+    # 4. Multi-GPU split uses integer max_memory["cpu"] (never "1TiB") and swaps PLE out during planning
+    import sys
+    import types
+
+    seen_mm: list[dict[Any, Any]] = []
+    seen_ple_params: list[int] = []
+
+    def _fake_infer(m, *, max_memory, no_split_module_classes, dtype):
+        seen_mm.append(dict(max_memory))
+        seen_ple_params.append(sum(p.numel() for p in m.model.ple.ngram_embedding.parameters()))
+        return {"model.embed_tokens": 0, "model.layers": 0, "model.ple": 0, "lm_head": 1}
+
+    monkeypatch.setitem(sys.modules, "accelerate", types.SimpleNamespace(infer_auto_device_map=_fake_infer))
+    mg_dmap, mg_leaves = er._plan_utq_auto_device_map(
+        fm, dtype=torch.bfloat16, free_vram_by_gpu={0: 1200, 1: 1200}
+    )
+    assert mg_dmap is not None
+    assert mg_leaves == {"model.ple.ngram_embedding"}
+    assert "model.ple.ngram_embedding" not in mg_dmap
+    assert seen_mm and isinstance(seen_mm[0]["cpu"], int)
+    assert seen_ple_params == [0]
+    assert sum(p.numel() for p in fm.model.ple.ngram_embedding.parameters()) == 4096 * 64
+
+    # Verify CPU offload hooks keep embedding on CPU cleanly
+    fm_cpu = _FakeModel().to(dtype=torch.bfloat16)
+    er._install_cpu_offload_hooks(fm_cpu, {"model.ple.ngram_embedding"})
+    out_emb = fm_cpu.model.ple.ngram_embedding(torch.tensor([0, 1], dtype=torch.long))
+    assert out_emb.shape == (2, 64) and out_emb.device.type == "cpu"
+
+    # Footprint mismatch helper catches forged submission sizes against UTQ autopsy
+    good_sub = {"disk_size_gib": 29.17, "gpu_vram_gib": 17.78, "ram_offload_gib": 10.13}
+    assert er._check_utq_footprint_against_submission(good_sub, {
+        "disk_bytes": int(round(29.17 * (1 << 30))), "gpu_vram_gib": 17.7779, "ram_offload_gib": 10.133,
+    }) == []
+    bad_fp_errs = er._check_utq_footprint_against_submission(
+        {"disk_size_gib": 29.17, "gpu_vram_gib": 12.0, "ram_offload_gib": 10.13},
+        {"disk_bytes": int(round(29.17 * (1 << 30))), "gpu_vram_gib": 17.7779, "ram_offload_gib": 10.133},
+    )
+    assert any("gpu_vram_gib" in e for e in bad_fp_errs)
+
+    # Sharded PLE embedding reassembly (.shard_0.weight .. .shard_N-1.weight -> .weight)
+    class _ShardedPLEModel(torch.nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.model = torch.nn.Module()
+            self.model.ngram_embedding = torch.nn.Embedding(6, 4)
+
+    class _FakeShardedAdapter:
+        def __init__(self, shards: dict[str, torch.Tensor]) -> None:
+            self._s = shards
+            self.load_calls: list[str] = []
+
+        def list_tensors(self) -> list[str]:
+            return sorted(self._s)
+
+        def load_tensor(self, name: str, *, device: Any = "cpu", dtype: Any = torch.bfloat16) -> torch.Tensor:
+            self.load_calls.append(name)
+            return self._s[name].to(device=device, dtype=dtype)
+
+    s0 = torch.arange(12, dtype=torch.bfloat16).reshape(3, 4)
+    s1 = (torch.arange(12, dtype=torch.bfloat16) + 100).reshape(3, 4)
+    with torch.device("meta"):
+        spm = _ShardedPLEModel()
+    er._materialize_utq_adapter_into_skeleton(
+        spm,
+        _FakeShardedAdapter({
+            "model.language_model.ngram_embedding.shard_0.weight": s0,
+            "model.language_model.ngram_embedding.shard_1.weight": s1,
+        }),
+        dtype=torch.bfloat16,
+        device_map=None,
+        default_device=torch.device("cpu"),
+    )
+    assert torch.equal(spm.model.ngram_embedding.weight.data, torch.cat([s0, s1], dim=0))
+
+    # Non-contiguous shard indices must fail closed
+    with torch.device("meta"):
+        spm_bad = _ShardedPLEModel()
+    with pytest.raises(ValueError, match="non-contiguous shard indices"):
+        er._materialize_utq_adapter_into_skeleton(
+            spm_bad,
+            _FakeShardedAdapter({
+                "model.language_model.ngram_embedding.shard_0.weight": s0,
+                "model.language_model.ngram_embedding.shard_2.weight": s1,
+            }),
+            dtype=torch.bfloat16,
+            device_map=None,
+            default_device=torch.device("cpu"),
+        )
+
+    # Unmapped non-optional decoder tensor must fail closed (never silently ignored)
+    with torch.device("meta"):
+        spm_extra = _ShardedPLEModel()
+    with pytest.raises(ValueError, match="unmapped decoder tensor"):
+        er._materialize_utq_adapter_into_skeleton(
+            spm_extra,
+            _FakeShardedAdapter({
+                "model.language_model.ngram_embedding.shard_0.weight": s0,
+                "model.language_model.ngram_embedding.shard_1.weight": s1,
+                "model.layers.99.stray.bias": torch.zeros(4, dtype=torch.bfloat16),
+            }),
+            dtype=torch.bfloat16,
+            device_map=None,
+            default_device=torch.device("cpu"),
+        )
+
+    # Per-expert split skeleton caches 3D expert tensors per layer (1 load per 3D tensor, not E)
+    class _SplitExpertLayer(torch.nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.gate_proj = torch.nn.Linear(4, 8, bias=False)
+            self.up_proj = torch.nn.Linear(4, 8, bias=False)
+            self.down_proj = torch.nn.Linear(8, 4, bias=False)
+
+    class _SplitMoEModel(torch.nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.model = torch.nn.Module()
+            self.model.layers = torch.nn.ModuleList([torch.nn.Module()])
+            self.model.layers[0].mlp = torch.nn.Module()
+            self.model.layers[0].mlp.experts = torch.nn.ModuleList([_SplitExpertLayer() for _ in range(3)])
+
+    g3 = torch.randn((3, 8, 4), dtype=torch.bfloat16)
+    u3 = torch.randn((3, 8, 4), dtype=torch.bfloat16)
+    d3 = torch.randn((3, 4, 8), dtype=torch.bfloat16)
+    ad_split = _FakeShardedAdapter({
+        "model.layers.0.mlp.experts.gate_proj.weight": g3,
+        "model.layers.0.mlp.experts.up_proj.weight": u3,
+        "model.layers.0.mlp.experts.down_proj.weight": d3,
+    })
+    with torch.device("meta"):
+        smm = _SplitMoEModel()
+    er._materialize_utq_adapter_into_skeleton(
+        smm, ad_split, dtype=torch.bfloat16, device_map=None, default_device=torch.device("cpu")
+    )
+    assert len(ad_split.load_calls) == 3
+    for ei in range(3):
+        assert torch.equal(smm.model.layers[0].mlp.experts[ei].gate_proj.weight.data, g3[ei])
+        assert torch.equal(smm.model.layers[0].mlp.experts[ei].up_proj.weight.data, u3[ei])
+        assert torch.equal(smm.model.layers[0].mlp.experts[ei].down_proj.weight.data, d3[ei])
+
+
+def test_utq_exact_runner_tied_weights_explicit_vs_shared(tmp_path: Path) -> None:
+    """On tie_word_embeddings=True skeletons, explicit lm_head.weight is preserved; absent lm_head ties to embed."""
+    from safetensors.torch import save_file as save_pt
+    from transformers import LlamaConfig
+
+    for explicit_head in (True, False):
+        d = tmp_path / ("tied_explicit" if explicit_head else "tied_shared")
+        _build_synthetic_utq_llama_ckpt(d)
+        cfg = json.loads((d / "config.json").read_text(encoding="utf-8"))
+        cfg["tie_word_embeddings"] = True
+        (d / "config.json").write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+
+        from safetensors.torch import load_file
+
+        aux = load_file(str(d / "model-00002-of-00002.safetensors"))
+        emb_w = aux["model.embed_tokens.weight"].clone()
+        head_w = (emb_w * -2.0 + 0.125).to(dtype=torch.bfloat16)
+        if explicit_head:
+            aux["lm_head.weight"] = head_w
+        else:
+            aux.pop("lm_head.weight", None)
+        save_pt(aux, str(d / "model-00002-of-00002.safetensors"))
+
+        from quant.kl_eval.loaders.utq_adapter import UTQAdapter
+
+        skel = er._build_empty_utq_skeleton(d, dtype=torch.bfloat16)
+        with UTQAdapter(d) as ad:
+            er._materialize_utq_adapter_into_skeleton(
+                skel, ad, dtype=torch.bfloat16, device_map=None, default_device=torch.device("cpu")
+            )
+        if explicit_head:
+            assert torch.equal(skel.lm_head.weight.data, head_w)
+            assert not torch.equal(skel.lm_head.weight.data, emb_w)
+            assert skel.lm_head.weight is not skel.model.embed_tokens.weight
+        else:
+            assert torch.equal(skel.lm_head.weight.data, emb_w)
+            assert skel.lm_head.weight is skel.model.embed_tokens.weight

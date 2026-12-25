@@ -428,7 +428,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--top1-tol", type=float, default=DEFAULT_TOP1_TOL_PCT, help="Max per-row |top1%%| diff (default 0.5)")
     ap.add_argument("--strict-logit-hash", action="store_true", help="Require exact row_logit_hash match on every row")
     ap.add_argument("--seed", type=int, default=None, help="Optional RNG seed (default: cryptographic CSPRNG)")
-    ap.add_argument("--backend", choices=("auto", "hf", "gguf", "exl3"), default="auto")
+    ap.add_argument("--backend", choices=("auto", "hf", "gguf", "exl3", "utq"), default="auto")
     ap.add_argument("--local-path", type=Path, default=None, help="Optional local quant path")
     ap.add_argument("--device", default="auto")
     ap.add_argument("--n-gpu-layers", type=int, default=-1)
@@ -471,12 +471,17 @@ def main(argv: list[str] | None = None) -> int:
     fmt_sub = str(payload.get("format") or "").lower()
     backend = args.backend
     if backend == "auto":
-        backend = "gguf" if fmt_sub == "gguf" else ("exl3" if fmt_sub == "exl3" else "hf")
+        backend = (
+            "gguf" if fmt_sub == "gguf"
+            else ("exl3" if fmt_sub == "exl3"
+                  else ("utq" if fmt_sub == "utq" else "hf"))
+        )
 
     hf_repo = str(payload["hf_repo"])
     commit_sha = str(payload["commit_sha"])
     quant_file = str(payload.get("quant_file") or "")
 
+    utq_autopsy: dict[str, Any] | None = None
     if backend == "hf":
         src = str(args.local_path) if args.local_path else hf_repo
         row_fn, close_fn = er.make_hf_row_logit_fn(src, revision=None if args.local_path else commit_sha, device=args.device)
@@ -485,6 +490,14 @@ def main(argv: list[str] | None = None) -> int:
             quant=hf_repo, fmt="gguf", commit_sha=commit_sha, quant_file=quant_file, local_path=args.local_path
         )
         row_fn, close_fn = er.make_gguf_row_logit_fn(art, n_gpu_layers=args.n_gpu_layers, n_ctx=int(pub_tokens.shape[1]))
+    elif backend == "utq":
+        art = er.resolve_local_or_hf_quant_artifact(
+            quant=hf_repo, fmt="utq", commit_sha=commit_sha, quant_file=quant_file, local_path=args.local_path
+        )
+        utq_autopsy = {}
+        row_fn, close_fn = er.make_utq_row_logit_fn(
+            art, variant=quant_file or None, device=args.device, autopsy_out=utq_autopsy
+        )
     else:
         art = er.resolve_local_or_hf_quant_artifact(
             quant=hf_repo, fmt="exl3", commit_sha=commit_sha, quant_file=quant_file, local_path=args.local_path
@@ -511,6 +524,14 @@ def main(argv: list[str] | None = None) -> int:
         )
     finally:
         close_fn()
+
+    if utq_autopsy:
+        fp_errs = er._check_utq_footprint_against_submission(payload, utq_autopsy)
+        if fp_errs:
+            reasons = list(ver.get("rejection_reasons") or []) + fp_errs
+            ver["status"] = "rejected"
+            ver["rejection_reasons"] = reasons
+            ver["verification_digest_sha256"] = compute_verification_digest(ver)
 
     print(json.dumps(ver, indent=2))
     if ver["status"] != "verified":
