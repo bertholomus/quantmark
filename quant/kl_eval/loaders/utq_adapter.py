@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Scott Biggart
 """Local UTQ (``utq.v1``) safetensors adapter with self-contained reference decoders.
 
 Implements the frozen ``utq.v1`` specification (Apache-2.0, https://github.com/swbiggart/utq)
@@ -8,7 +9,7 @@ using only NumPy, PyTorch, and safetensors (zero external runtime dependencies):
   all three signed ``int8`` Gaussian codebooks (``gauss128_i8``, ``gauss512_i8``, ``gauss1024_i8``),
   generated analytically via Acklam's inverse normal CDF and verified against ``spec/luts.sha256``.
 - ``TILE_32x8`` LSB-first circular bitstreams (``mul_const = 0x6B859E4D``, ``scale_factor = 128.0``),
-  packed 1-bit ``U32`` Rademacher signs (with ``signs_alias_json`` and shared gate/up signs),
+  packed 1-bit ``U32`` Rademacher signs (including ``signs_alias_json``),
   orthonormal FWHT-128, and ``orig_shapes_json`` cropping.
 - Per-expert ragged 3D MoE tensors (``.trellis_flat``, ``.expert_bpw_x2``, ``.expert_codebook_id``).
 - Auxiliary passthrough formats: ``int8_gs64``, ``nf4_gs64`` (PLE/MTP), ``F8_E4M3`` FP8 (PLE scalar
@@ -16,10 +17,24 @@ using only NumPy, PyTorch, and safetensors (zero external runtime dependencies):
   (preserving integer/bool dtypes).
 
 Third-party attribution (Apache License 2.0, Section 4(d)):
-Selected tile bit-packing and transform conventions used in ``utq.v1`` — specifically the
-``TILE_32x8`` tail-biting ``bpw_x2`` lane bit-offset layout and the orthonormal Sylvester
-FWHT-128 butterfly — are adapted from or informed by TensorFold
-(Copyright 2026 TensorFold contributors, https://github.com/ashhart/TensorFold, Apache-2.0).
+Selected tile bit-packing and kernel architecture patterns used in UTQ —
+specifically the TILE_32x8 tail-biting bpw_x2 lane bit-offset geometry and
+the orthonormal Sylvester FWHT-128 butterfly — are adapted from or informed by
+TensorFold, distributed under the Apache License, Version 2.0.
+
+In compliance with Section 4(d) of the Apache License, Version 2.0, the original
+TensorFold NOTICE file is preserved verbatim below:
+
+---
+TensorFold
+Copyright 2026 TensorFold contributors
+https://github.com/ashhart/TensorFold
+
+TensorFold is licensed under the Apache License, Version 2.0 (LICENSE) from 0.6.0.
+Releases up to 0.5.0 were MIT-licensed, and code written before 0.6.0 keeps its
+MIT notice in LICENSES/MIT.txt. Third-party code and its licenses are listed in
+THIRD_PARTY_NOTICES.md.
+---
 """
 from __future__ import annotations
 
@@ -512,15 +527,33 @@ def _check_features(feats: Any, label: str) -> list[str]:
     return list(feats)
 
 
-def _extract_num_hidden_layers(hf_cfg: dict[str, Any] | None) -> int | None:
+_MTP_COUNT_KEYS = ("num_nextn_predict_layers", "mtp_num_hidden_layers", "num_mtp_layers")
+
+
+def _extract_layer_counts(hf_cfg: dict[str, Any] | None) -> tuple[int | None, int | None]:
     if not isinstance(hf_cfg, dict):
-        return None
-    for sub in (hf_cfg, hf_cfg.get("text_config")):
-        if isinstance(sub, dict):
-            n = sub.get("num_hidden_layers")
-            if isinstance(n, int) and not isinstance(n, bool) and n > 0:
-                return n
-    return None
+        return None, None
+    sections = [sub for sub in (hf_cfg, hf_cfg.get("text_config")) if isinstance(sub, dict)]
+    layer_vals: list[int] = []
+    for sub in sections:
+        if "num_hidden_layers" in sub and sub["num_hidden_layers"] is not None:
+            n = sub["num_hidden_layers"]
+            if isinstance(n, bool) or not isinstance(n, int) or n <= 0:
+                raise ValueError(f"config.json: invalid num_hidden_layers={n!r} (expected positive int)")
+            layer_vals.append(n)
+    if len(set(layer_vals)) > 1:
+        raise ValueError(f"config.json: conflicting num_hidden_layers values {layer_vals!r}")
+    mtp_vals: list[int] = []
+    for sub in sections:
+        for key in _MTP_COUNT_KEYS:
+            if key in sub and sub[key] is not None:
+                m = sub[key]
+                if isinstance(m, bool) or not isinstance(m, int) or m < 0:
+                    raise ValueError(f"config.json: invalid {key}={m!r} (expected non-negative int)")
+                mtp_vals.append(m)
+    if len(set(mtp_vals)) > 1:
+        raise ValueError(f"config.json: conflicting MTP layer count values {mtp_vals!r}")
+    return (layer_vals[0] if layer_vals else None), (mtp_vals[0] if mtp_vals else None)
 
 
 def _extract_fp8_block_shape(hf_cfg: dict[str, Any] | None) -> tuple[int, int] | None:
@@ -541,7 +574,7 @@ def _extract_fp8_block_shape(hf_cfg: dict[str, Any] | None) -> tuple[int, int] |
 
 def _validate_utq_config(
     ckpt_dir: Path,
-) -> tuple[dict[str, Any] | None, dict[str, Any] | None, int | None, tuple[int, int] | None]:
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None, int | None, int | None, tuple[int, int] | None]:
     cfg: dict[str, Any] | None = None
     cfg_path = ckpt_dir / "utq_config.json"
     if cfg_path.is_file():
@@ -586,6 +619,17 @@ def _validate_utq_config(
             for tname, tinfo in cfg["tensors"].items():
                 if isinstance(tinfo, dict) and "shard" in tinfo:
                     _check_safe_rel_path(ckpt_dir, tinfo["shard"], f"utq_config.json:tensors[{tname!r}].shard")
+        if "layers" in cfg and cfg["layers"] is not None:
+            if not isinstance(cfg["layers"], dict):
+                raise ValueError("utq_config.json: layers must be a JSON object")
+            for lkey, linfo in cfg["layers"].items():
+                if isinstance(linfo, dict) and "shard" in linfo:
+                    _check_safe_rel_path(ckpt_dir, linfo["shard"], f"utq_config.json:layers[{lkey!r}].shard")
+        if "shard_sha256" in cfg and cfg["shard_sha256"] is not None:
+            if not isinstance(cfg["shard_sha256"], dict):
+                raise ValueError("utq_config.json: shard_sha256 must be a JSON object")
+            for sp in cfg["shard_sha256"]:
+                _check_safe_rel_path(ckpt_dir, sp, f"utq_config.json:shard_sha256[{sp!r}]")
         if "passthrough_shards" in cfg and cfg["passthrough_shards"] is not None:
             if not isinstance(cfg["passthrough_shards"], list):
                 raise ValueError("utq_config.json: passthrough_shards must be a JSON list")
@@ -610,18 +654,25 @@ def _validate_utq_config(
         if isinstance(raw_hf_cfg, dict):
             hf_cfg = raw_hf_cfg
             cand = hf_cfg.get("quantization_config")
-            if isinstance(cand, dict) and (
-                str(cand.get("quant_method") or "").lower() == "utq"
-                or str(cand.get("format") or "").lower() == "utq.v1"
-            ):
-                qcfg = cand
-                if "min_reader_version" in qcfg:
-                    mv = _strict_int(qcfg["min_reader_version"], "config.json:quantization_config.min_reader_version")
-                    if not (1 <= mv <= UTQ_MAX_READER_VERSION):
-                        raise ValueError(f"config.json: unsupported min_reader_version={mv}")
-                if "required_features" in qcfg:
-                    _check_features(qcfg["required_features"], "config.json:quantization_config")
-    return cfg, qcfg, _extract_num_hidden_layers(hf_cfg), _extract_fp8_block_shape(hf_cfg)
+            if isinstance(cand, dict):
+                if cand.get("packaging_mode") not in (None, "complete"):
+                    raise ValueError(
+                        f"config.json: unsupported packaging_mode={cand.get('packaging_mode')!r}; "
+                        "overlay requires base tensors"
+                    )
+                if (
+                    str(cand.get("quant_method") or "").lower() == "utq"
+                    or str(cand.get("format") or "").lower() == "utq.v1"
+                ):
+                    qcfg = cand
+                    if "min_reader_version" in qcfg:
+                        mv = _strict_int(qcfg["min_reader_version"], "config.json:quantization_config.min_reader_version")
+                        if not (1 <= mv <= UTQ_MAX_READER_VERSION):
+                            raise ValueError(f"config.json: unsupported min_reader_version={mv}")
+                    if "required_features" in qcfg:
+                        _check_features(qcfg["required_features"], "config.json:quantization_config")
+    n_layers, n_mtp = _extract_layer_counts(hf_cfg)
+    return cfg, qcfg, n_layers, n_mtp, _extract_fp8_block_shape(hf_cfg)
 
 
 def _validate_utq_shard_meta(meta: dict[str, Any], sname: str, *, has_rect: bool, has_flat: bool) -> list[str]:
@@ -703,13 +754,15 @@ def _is_visual_key(name: str) -> bool:
     return any(p in _VISUAL_COMPONENTS for p in parts)
 
 
-def _is_mtp_key(name: str, num_hidden_layers: int | None = None) -> bool:
+def _is_mtp_key(name: str, num_hidden_layers: int | None = None, num_mtp_layers: int = 0) -> bool:
     if name.startswith("mtp.") or ".mtp." in name or ".mtp_" in name:
         return True
-    if num_hidden_layers is not None and not _is_visual_key(name):
+    if num_hidden_layers is not None and num_mtp_layers > 0 and not _is_visual_key(name):
         m = _BACKBONE_LAYER_RX.match(name)
-        if m is not None and int(m.group(1)) >= num_hidden_layers:
-            return True
+        if m is not None:
+            idx = int(m.group(1))
+            if num_hidden_layers <= idx < num_hidden_layers + num_mtp_layers:
+                return True
     return False
 
 
@@ -807,7 +860,26 @@ def _inspect_utq_dir(
     return files, raw, owners, shard_meta
 
 
-def _is_utq_inventory(ckpt_dir: Path, raw: dict[str, Any], shard_meta: dict[str, dict[str, Any]]) -> bool:
+def _ancestor_subdirs(ckpt_dir: Path, rel_paths: Any) -> list[Path]:
+    """Return every intermediate subdirectory strictly between ``ckpt_dir`` and ``rel_paths``, shallowest first."""
+    seen: set[Path] = set()
+    ordered: list[Path] = []
+    for rp in sorted(set(rel_paths)):
+        parts = Path(rp).parent.parts
+        cur = ckpt_dir
+        for part in parts:
+            if part in ("", "."):
+                continue
+            cur = cur / part
+            if cur not in seen and cur.is_dir():
+                seen.add(cur)
+                ordered.append(cur)
+    return ordered
+
+
+def _is_utq_inventory(
+    ckpt_dir: Path, raw: dict[str, Any], shard_meta: dict[str, dict[str, Any]], owners: dict[str, str] | None = None
+) -> bool:
     if not raw or any(k.endswith(_FOREIGN_QUANT_SUFFIXES) for k in raw) or _is_mlx_packed_layout(raw):
         return False
     if any(_is_utq_meta(meta) for meta in shard_meta.values()):
@@ -823,7 +895,13 @@ def _is_utq_inventory(ckpt_dir: Path, raw: dict[str, Any], shard_meta: dict[str,
         and any(f"{k[:-8]}.su" in raw or f"{k[:-8]}.sv" in raw for k in trellis_keys)
     ):
         return False
-    return _has_utq_config_marker(ckpt_dir)
+    if _has_utq_config_marker(ckpt_dir):
+        return True
+    if owners:
+        for sub_dir in _ancestor_subdirs(ckpt_dir, owners.values()):
+            if _has_utq_config_marker(sub_dir):
+                return True
+    return False
 
 
 def is_utq_checkpoint(ckpt_dir: Path | str, variant: str | None = None) -> bool:
@@ -832,10 +910,10 @@ def is_utq_checkpoint(ckpt_dir: Path | str, variant: str | None = None) -> bool:
     if not p.is_dir():
         return False
     try:
-        _, raw, _, shard_meta = _inspect_utq_dir(p, variant)
+        _, raw, owners, shard_meta = _inspect_utq_dir(p, variant)
     except Exception:
         return False
-    return _is_utq_inventory(p, raw, shard_meta)
+    return _is_utq_inventory(p, raw, shard_meta, owners)
 
 
 def _open_utq_if_detected(
@@ -849,15 +927,17 @@ def _open_utq_if_detected(
     p = Path(ckpt_dir)
     if not p.is_dir():
         return None
-    if _has_utq_config_marker(p):
-        files = local_files(p)
-        for sname in _selected_shard_names(p, files, variant):
+    files = local_files(p)
+    sel = _selected_shard_names(p, files, variant)
+    sel_dirs = [p, *_ancestor_subdirs(p, sel)]
+    if any(_has_utq_config_marker(d) for d in sel_dirs):
+        for sname in sel:
             _check_safe_rel_path(p, sname, f"checkpoint shard {sname!r}")
     try:
         inspected = _inspect_utq_dir(p, variant)
     except Exception:
         return None
-    if not _is_utq_inventory(p, inspected[1], inspected[3]):
+    if not _is_utq_inventory(p, inspected[1], inspected[3], inspected[2]):
         return None
     return UTQAdapter(p, variant=variant, kv_cache_dtype=kv_cache_dtype,
                       engram_dtype=engram_dtype, visibility=visibility, _preinspected=inspected)
@@ -892,9 +972,6 @@ def _resolve_shard_signs(pfx: str, keys: set[str], signs_alias: dict[str, str], 
         if signs_alias[pfx] not in keys:
             raise ValueError(f"{sname}: broken signs_alias for {pfx!r} -> {signs_alias[pfx]!r}")
         return signs_alias[pfx]
-    for src, dst in ((".up_proj", ".gate_proj.signs"), (".w3", ".w1.signs")):
-        if pfx.endswith(src) and f"{pfx[:-len(src)]}{dst}" in keys:
-            return f"{pfx[:-len(src)]}{dst}"
     raise ValueError(f"{sname}: missing .signs tensor or signs_alias for {pfx!r}")
 
 
@@ -958,9 +1035,7 @@ class UTQAdapter(QuantAdapter):
         self._fuse_moe_experts = bool(fuse_moe_experts)
         if not self.ckpt_dir.is_dir():
             raise FileNotFoundError(f"UTQ checkpoint folder not found: {self.ckpt_dir}")
-        utq_cfg, hf_qcfg, num_hidden_layers, fp8_block_shape = _validate_utq_config(self.ckpt_dir)
-        self._num_hidden_layers = num_hidden_layers
-        self._fp8_block_shape = fp8_block_shape
+        root_ucfg, root_qcfg, n_layers, n_mtp, fp8_blk = _validate_utq_config(self.ckpt_dir)
         files, raw, owners, shard_meta = (
             _preinspected
             if _preinspected is not None
@@ -968,8 +1043,31 @@ class UTQAdapter(QuantAdapter):
         )
         for sname in sorted(set(owners.values())):
             _check_safe_rel_path(self.ckpt_dir, sname, f"checkpoint shard {sname!r}")
-        if not _is_utq_inventory(self.ckpt_dir, raw, shard_meta):
+        if not _is_utq_inventory(self.ckpt_dir, raw, shard_meta, owners):
             raise ValueError(f"Not a valid utq.v1 checkpoint directory: {self.ckpt_dir}")
+        utq_cfgs: list[tuple[Path, dict[str, Any]]] = [(self.ckpt_dir, root_ucfg)] if root_ucfg is not None else []
+        hf_qcfgs: list[dict[str, Any]] = [root_qcfg] if root_qcfg is not None else []
+        for sub_dir in _ancestor_subdirs(self.ckpt_dir, owners.values()):
+            sub_ucfg, sub_qcfg, sub_layers, sub_mtp, sub_fp8 = _validate_utq_config(sub_dir)
+            if sub_ucfg is not None:
+                utq_cfgs.append((sub_dir, sub_ucfg))
+            if sub_qcfg is not None:
+                hf_qcfgs.append(sub_qcfg)
+            if sub_layers is not None:
+                if n_layers is not None and n_layers != sub_layers:
+                    raise ValueError(f"config.json: conflicting num_hidden_layers ({n_layers} vs {sub_layers})")
+                n_layers = sub_layers
+            if sub_mtp is not None:
+                if n_mtp is not None and n_mtp != sub_mtp:
+                    raise ValueError(f"config.json: conflicting MTP layer count ({n_mtp} vs {sub_mtp})")
+                n_mtp = sub_mtp
+            if sub_fp8 is not None:
+                if fp8_blk is not None and fp8_blk != sub_fp8:
+                    raise ValueError(f"config.json: conflicting weight_block_size ({fp8_blk} vs {sub_fp8})")
+                fp8_blk = sub_fp8
+        self._num_hidden_layers = n_layers
+        self._num_mtp_layers = int(n_mtp or 0)
+        self._fp8_block_shape = fp8_blk
         self._raw_to_shard = {k: str(files[n]["full"]) for k, n in owners.items()}
         self._raw_info = raw
         shard_keys: dict[str, set[str]] = {}
@@ -979,19 +1077,24 @@ class UTQAdapter(QuantAdapter):
         consumed: set[str] = set()
         rate_hist: dict[str, int] = {}
         declared_features: set[str] = set()
-        if utq_cfg is not None and isinstance(utq_cfg.get("required_features"), list):
-            declared_features.update(utq_cfg["required_features"])
-        if hf_qcfg is not None and isinstance(hf_qcfg.get("required_features"), list):
-            declared_features.update(hf_qcfg["required_features"])
+        for _, ucfg in utq_cfgs:
+            if isinstance(ucfg.get("required_features"), list):
+                declared_features.update(ucfg["required_features"])
+        for qcfg in hf_qcfgs:
+            if isinstance(qcfg.get("required_features"), list):
+                declared_features.update(qcfg["required_features"])
         n_trellis, n_ragged, has_any_flat = self._register_utq_projections(
             shard_keys, shard_meta, raw, owners, consumed, rate_hist, declared_features
         )
-        if has_any_flat and utq_cfg is not None and "per_expert_bpw" not in (utq_cfg.get("required_features") or []):
-            raise ValueError("utq_config.json: .trellis_flat requires 'per_expert_bpw' in required_features")
-        if has_any_flat and hf_qcfg is not None and (
-            hf_qcfg.get("packaging_mode") == "complete" or "required_features" in hf_qcfg
-        ) and "per_expert_bpw" not in (hf_qcfg.get("required_features") or []):
-            raise ValueError("config.json: .trellis_flat requires 'per_expert_bpw' in required_features")
+        for cfg_dir, ucfg in utq_cfgs:
+            if has_any_flat and "per_expert_bpw" not in (ucfg.get("required_features") or []):
+                raise ValueError("utq_config.json: .trellis_flat requires 'per_expert_bpw' in required_features")
+            self._validate_manifest_tensors(cfg_dir, ucfg, owners)
+        for qcfg in hf_qcfgs:
+            if has_any_flat and (
+                qcfg.get("packaging_mode") == "complete" or "required_features" in qcfg
+            ) and "per_expert_bpw" not in (qcfg.get("required_features") or []):
+                raise ValueError("config.json: .trellis_flat requires 'per_expert_bpw' in required_features")
         n_int8, n_nf4, n_fp8_ple, n_fp8_pt = self._register_aux_and_plain(raw, owners, consumed, declared_features)
         self._moe_fused, self._moe_replaced_split = self._register_moe_aliases()
         self._report = self._build_autopsy(files, raw, owners)
@@ -1118,7 +1221,7 @@ class UTQAdapter(QuantAdapter):
                 su_owned = su_k == f"{pfx}.signs"
                 self._logical[f"{pfx}.weight"] = {
                     "kind": "trellis", "parts": {"trellis": tk, "scales": sc_k, "signs": su_k},
-                    "cb_id": cid, "bpw_x2": rx2, "orig_shape": orig_shapes.get(pfx),
+                    "cb_id": cid, "bpw_x2": rx2, "orig_shape": orig_shapes.get(pfx), "padded_shape": padded,
                     "logical_shape": tuple(int(x) for x in orig_shapes[pfx]) if pfx in orig_shapes else padded,
                     "primary": tk, "payload_raw": [tk],
                     "owned_raw": [tk, sc_k] + ([su_k] if su_owned else []),
@@ -1169,7 +1272,7 @@ class UTQAdapter(QuantAdapter):
                         "trellis_flat": fk, "scales": sc_k, "signs": su_k,
                         "expert_bpw_x2": eb_k, "expert_codebook_id": ec_k,
                     },
-                    "orig_shape": orig_shapes.get(pfx),
+                    "orig_shape": orig_shapes.get(pfx), "padded_shape": padded,
                     "logical_shape": tuple(int(x) for x in orig_shapes[pfx]) if pfx in orig_shapes else padded,
                     "primary": fk, "payload_raw": [fk], "owned_raw": owned_raw,
                     "shared_raw": [] if su_owned else [su_k], "autopsy_dtype": "UTQ_RAGGED",
@@ -1177,6 +1280,127 @@ class UTQAdapter(QuantAdapter):
                 rate_hist["ragged"] = rate_hist.get("ragged", 0) + 1
                 n_ragged += 1
         return n_trellis, n_ragged, has_any_flat
+
+    def _validate_manifest_tensors(
+        self, cfg_dir: Path, ucfg: dict[str, Any], owners: dict[str, str]
+    ) -> None:
+        tensors_cfg = ucfg.get("tensors")
+        if not isinstance(tensors_cfg, dict):
+            return
+        expected_pfxs = {
+            lname[:-7] for lname, ent in self._logical.items()
+            if lname.endswith(".weight") and ent.get("kind") in ("trellis", "trellis_flat")
+        }
+        missing = sorted(expected_pfxs - set(tensors_cfg))
+        if missing:
+            raise ValueError(f"utq_config.json:tensors missing loaded UTQ projection(s): {missing[:5]!r}")
+        for pfx, tinfo in tensors_cfg.items():
+            if not isinstance(tinfo, dict):
+                raise ValueError(f"utq_config.json:tensors[{pfx!r}] must be a JSON object")
+            lname = f"{pfx}.weight"
+            entry = self._logical.get(lname)
+            if entry is None or entry.get("kind") not in ("trellis", "trellis_flat"):
+                raise ValueError(f"utq_config.json:tensors[{pfx!r}] not found in loaded UTQ shards")
+            if "shard" in tinfo and tinfo["shard"] is not None:
+                actual_full = (self.ckpt_dir / owners[entry["primary"]]).resolve()
+                declared_full = (cfg_dir / str(tinfo["shard"])).resolve()
+                if actual_full != declared_full:
+                    raise ValueError(
+                        f"utq_config.json:tensors[{pfx!r}].shard={tinfo['shard']!r} "
+                        f"contradicts loaded shard {owners[entry['primary']]!r}"
+                    )
+            is_flat = entry["kind"] == "trellis_flat"
+            if "per_expert" in tinfo:
+                if not isinstance(tinfo["per_expert"], bool) or tinfo["per_expert"] != is_flat:
+                    raise ValueError(
+                        f"utq_config.json:tensors[{pfx!r}].per_expert={tinfo['per_expert']!r} "
+                        f"contradicts shard ({is_flat})"
+                    )
+            if "bpw_x2" in tinfo:
+                if is_flat:
+                    raise ValueError(f"utq_config.json:tensors[{pfx!r}].bpw_x2 is invalid for ragged tensor")
+                cfg_rx2 = _strict_int(tinfo["bpw_x2"], f"utq_config.json:tensors[{pfx!r}].bpw_x2")
+                if cfg_rx2 != entry["bpw_x2"]:
+                    raise ValueError(
+                        f"utq_config.json:tensors[{pfx!r}].bpw_x2={cfg_rx2} contradicts shard {entry['bpw_x2']}"
+                    )
+            if "codebook_id" in tinfo:
+                if is_flat:
+                    raise ValueError(f"utq_config.json:tensors[{pfx!r}].codebook_id is invalid for ragged tensor")
+                cfg_cb = _strict_int(tinfo["codebook_id"], f"utq_config.json:tensors[{pfx!r}].codebook_id")
+                if cfg_cb != entry["cb_id"]:
+                    raise ValueError(
+                        f"utq_config.json:tensors[{pfx!r}].codebook_id={cfg_cb} contradicts shard {entry['cb_id']}"
+                    )
+            if "bpw_x2_set" in tinfo or "codebook_id_set" in tinfo:
+                if not is_flat:
+                    raise ValueError(
+                        f"utq_config.json:tensors[{pfx!r}]: bpw_x2_set/codebook_id_set invalid for rectangular tensor"
+                    )
+                if "bpw_x2_set" in tinfo:
+                    bset = tinfo["bpw_x2_set"]
+                    if not isinstance(bset, list) or not all(isinstance(x, int) and not isinstance(x, bool) for x in bset):
+                        raise ValueError(f"utq_config.json:tensors[{pfx!r}].bpw_x2_set={bset!r} invalid")
+                    eb = self._read_raw(entry["parts"]["expert_bpw_x2"])
+                    actual_bset = sorted({int(x) for x in eb.tolist()})
+                    if sorted(set(bset)) != actual_bset:
+                        raise ValueError(
+                            f"utq_config.json:tensors[{pfx!r}].bpw_x2_set={bset!r} contradicts shard {actual_bset!r}"
+                        )
+                if "codebook_id_set" in tinfo:
+                    cset = tinfo["codebook_id_set"]
+                    if not isinstance(cset, list) or not all(isinstance(x, int) and not isinstance(x, bool) for x in cset):
+                        raise ValueError(f"utq_config.json:tensors[{pfx!r}].codebook_id_set={cset!r} invalid")
+                    ec = self._read_raw(entry["parts"]["expert_codebook_id"])
+                    actual_cset = sorted({int(x) for x in ec.tolist()})
+                    if sorted(set(cset)) != actual_cset:
+                        raise ValueError(
+                            f"utq_config.json:tensors[{pfx!r}].codebook_id_set={cset!r} contradicts shard {actual_cset!r}"
+                        )
+            if "orig_shape" in tinfo:
+                os_val = tinfo["orig_shape"]
+                if os_val is None:
+                    if entry["orig_shape"] is not None:
+                        raise ValueError(
+                            f"utq_config.json:tensors[{pfx!r}].orig_shape=None contradicts shard {entry['orig_shape']!r}"
+                        )
+                else:
+                    if (
+                        not isinstance(os_val, list)
+                        or not all(isinstance(d, int) and not isinstance(d, bool) and d > 0 for d in os_val)
+                    ):
+                        raise ValueError(f"utq_config.json:tensors[{pfx!r}].orig_shape={os_val!r} invalid")
+                    if os_val != list(entry["logical_shape"]):
+                        raise ValueError(
+                            f"utq_config.json:tensors[{pfx!r}].orig_shape={os_val!r} "
+                            f"contradicts shard {list(entry['logical_shape'])!r}"
+                        )
+            elif entry["orig_shape"] is not None:
+                raise ValueError(
+                    f"utq_config.json:tensors[{pfx!r}] omits orig_shape declared in shard ({entry['orig_shape']!r})"
+                )
+            if "shape" in tinfo and tinfo["shape"] is not None:
+                sh_val = tinfo["shape"]
+                if (
+                    not isinstance(sh_val, list)
+                    or not all(isinstance(d, int) and not isinstance(d, bool) and d > 0 for d in sh_val)
+                ):
+                    raise ValueError(f"utq_config.json:tensors[{pfx!r}].shape={sh_val!r} invalid")
+                if sh_val != list(entry["padded_shape"]):
+                    raise ValueError(
+                        f"utq_config.json:tensors[{pfx!r}].shape={sh_val!r} "
+                        f"contradicts shard {list(entry['padded_shape'])!r}"
+                    )
+            if "signs_alias" in tinfo and tinfo["signs_alias"] is not None:
+                if not isinstance(tinfo["signs_alias"], str) or tinfo["signs_alias"] != entry["parts"]["signs"]:
+                    raise ValueError(
+                        f"utq_config.json:tensors[{pfx!r}].signs_alias={tinfo['signs_alias']!r} "
+                        f"contradicts shard {entry['parts']['signs']!r}"
+                    )
+            elif entry["parts"]["signs"] != f"{pfx}.signs":
+                raise ValueError(
+                    f"utq_config.json:tensors[{pfx!r}] omits signs_alias declared in shard ({entry['parts']['signs']!r})"
+                )
 
     def _register_aux_and_plain(
         self, raw: dict[str, Any], owners: dict[str, str], consumed: set[str], declared_features: set[str]
@@ -1214,7 +1438,7 @@ class UTQAdapter(QuantAdapter):
                     n_int8 += 1
                 elif "int8_gs64" in declared_features or k.endswith(".weight"):
                     raise ValueError(f"int8_gs64 tensor {k!r} missing companion {sc_k!r}")
-            elif dt == "U8" and (_is_ple_ngram_key(k) or _is_mtp_key(k, self._num_hidden_layers)):
+            elif dt == "U8" and (_is_ple_ngram_key(k) or _is_mtp_key(k, self._num_hidden_layers, self._num_mtp_layers)):
                 rsh = tuple(int(x) for x in raw[k]["shape"])
                 if sc_k in all_keys:
                     if sc_k in consumed:
@@ -1370,7 +1594,7 @@ class UTQAdapter(QuantAdapter):
             params = int(math.prod(shape)) if shape else 1
             nb = int(per_bytes[lname])
             raw_keys = (*entry["owned_raw"], *entry["shared_raw"])
-            is_aux_non_dec = _is_visual_key(lname) or _is_mtp_key(lname, self._num_hidden_layers)
+            is_aux_non_dec = _is_visual_key(lname) or _is_mtp_key(lname, self._num_hidden_layers, self._num_mtp_layers)
             mod = "vision_or_mtp" if is_aux_non_dec else classify_tensor_module(lname)
             tensor_infos.append(TensorInfo(
                 name=lname, shape=shape, dtype=str(entry["autopsy_dtype"]), nbytes=nb, params=params,
@@ -1391,7 +1615,7 @@ class UTQAdapter(QuantAdapter):
         for ti in tensor_infos:
             if _is_visual_key(ti.name):
                 vis_b += ti.nbytes
-            elif _is_mtp_key(ti.name, self._num_hidden_layers):
+            elif _is_mtp_key(ti.name, self._num_hidden_layers, self._num_mtp_layers):
                 mtp_b += ti.nbytes
             elif _is_ple_table_key(ti.name):
                 ram_b += ti.nbytes
@@ -1411,7 +1635,7 @@ class UTQAdapter(QuantAdapter):
 
         r_pay = r_inc = r_par = 0
         for lname, entry in self._logical.items():
-            if (_is_visual_key(lname) or _is_mtp_key(lname, self._num_hidden_layers)):
+            if (_is_visual_key(lname) or _is_mtp_key(lname, self._num_hidden_layers, self._num_mtp_layers)):
                 continue
             if classify_tensor_module(lname) == "routed_experts":
                 r_pay += sum(_raw_tensor_nbytes(raw[rk]) for rk in entry.get("payload_raw", ()))

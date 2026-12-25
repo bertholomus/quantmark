@@ -230,7 +230,12 @@ def test_mixed_checkpoint_all_tensor_kinds(tmp_path: Path):
             "lsb_ring", "packed_1bit_u32_signs", "per_expert_bpw",
             "int8_gs64", "nf4_ple_gs64", "nf4_mtp_gs64",
         ],
-        tensors={p: {"shard": "model-utq-L000.safetensors"} for p in (dense_pfx, up_pfx, moe_pfx, rag_pfx)},
+        tensors={
+            dense_pfx: {"shard": "model-utq-L000.safetensors", "orig_shape": [29, 115]},
+            up_pfx: {"shard": "model-utq-L000.safetensors", "signs_alias": f"{dense_pfx}.signs"},
+            moe_pfx: {"shard": "model-utq-L000.safetensors"},
+            rag_pfx: {"shard": "model-utq-L000.safetensors", "per_expert": True, "bpw_x2_set": [2, 8], "codebook_id_set": [0, 2]},
+        },
         passthrough_shards=["model-aux.safetensors"],
     )))
 
@@ -786,7 +791,18 @@ def test_engram_aligner_ffn_moe_aliases_and_fp8_passthrough(tmp_path: Path):
         utq_tensors.update(g)
         utq_tensors.update(u)
         utq_tensors.update(d)
-    save_np(utq_tensors, str(tmp_path / "model-utq.safetensors"), metadata=_meta(codebook_id="0", bpw_x2="4"))
+    save_np(
+        utq_tensors,
+        str(tmp_path / "model-utq.safetensors"),
+        metadata=_meta(
+            codebook_id="0",
+            bpw_x2="4",
+            signs_alias_json=json.dumps({
+                f"{p}.w3": f"{p}.w1.signs"
+                for p in ("layers.0.ffn.experts", "layers.1.block_sparse_moe.experts")
+            }),
+        ),
+    )
 
     # Independent numerical oracle for non-multiple 32x32 blockwise FP8 ([100, 160] -> [4, 5] scales)
     fp8_rect = torch.from_numpy(rng.normal(size=(100, 160)).astype(np.float32)).to(torch.float8_e4m3fn)
@@ -1140,3 +1156,137 @@ def test_routing_edge_cases_json_errors_and_strict_guards(tmp_path: Path):
     }, str(d_half / "p.safetensors"))
     with pytest.raises(ValueError, match="Incomplete split MoE"):
         UTQAdapter(d_half, fuse_moe_experts=True)
+
+
+def test_final_review_hardening_guards(tmp_path: Path):
+    """Conflicting/undeclared MTP layer counts, strict signs aliases, subfolder/overlay config, and manifest crosschecks."""
+    rng = np.random.default_rng(131)
+
+    # 1a. Conflicting top-level vs text_config num_hidden_layers must raise ValueError
+    d_conf = tmp_path / "conflicting_layers"
+    d_conf.mkdir()
+    save_np(_dense_trellis(rng, 1, 16, 4, "model.layers.0.proj"), str(d_conf / "m.safetensors"), metadata=_meta(codebook_id="0"))
+    (d_conf / "config.json").write_text(json.dumps({
+        "num_hidden_layers": 1, "text_config": {"num_hidden_layers": 4},
+    }))
+    with pytest.raises(ValueError, match="conflicting num_hidden_layers"):
+        UTQAdapter(d_conf)
+
+    # 1b. Only declared MTP count is excluded (undeclared layers >= num_hidden_layers stay in gpu_vram_gib)
+    d_mtp = tmp_path / "bounded_mtp_count"
+    d_mtp.mkdir()
+    layer_tensors: dict[str, np.ndarray] = {}
+    for li in range(4):
+        layer_tensors.update(_dense_trellis(rng, 1, 16, 4, f"model.layers.{li}.mlp.down_proj"))
+    save_np(layer_tensors, str(d_mtp / "m.safetensors"), metadata=_meta(codebook_id="0", bpw_x2="4"))
+    # With no MTP count declared, all 4 layers stay GPU-resident (mtp_excluded_gib == 0)
+    (d_mtp / "config.json").write_text(json.dumps({"num_hidden_layers": 2}))
+    ad_none = UTQAdapter(d_mtp)
+    assert "mtp_excluded_gib" not in ad_none.autopsy()
+    rm_none = ad_none.build_run_meta(
+        arm="synth-mtp-none", family="glm53", teacher_repo="example/Synthetic-Teacher",
+        teacher_revision="0" * 40, tokenizer_fingerprint_sha256="1" * 64,
+    )
+    assert "mtp_excluded_gib" not in rm_none
+    # With num_nextn_predict_layers=1, ONLY layer 2 is excluded; layer 3 stays GPU-resident
+    (d_mtp / "config.json").write_text(json.dumps({"num_hidden_layers": 2, "num_nextn_predict_layers": 1}))
+    ad_one = UTQAdapter(d_mtp)
+    rm_one = ad_one.build_run_meta(
+        arm="synth-mtp-one", family="glm53", teacher_repo="example/Synthetic-Teacher",
+        teacher_revision="0" * 40, tokenizer_fingerprint_sha256="1" * 64,
+    )
+    assert rm_one["mtp_excluded_gib"] > 0.0
+    assert abs(rm_one["gpu_vram_gib"] - 3.0 * rm_one["mtp_excluded_gib"]) < 1e-6
+
+    # 2. Implicit up_proj -> gate_proj.signs fallback is rejected without explicit signs_alias_json
+    d_imp = tmp_path / "implicit_signs_rejected"
+    d_imp.mkdir()
+    g = _dense_trellis(rng, 1, 16, 4, "model.layers.0.mlp.gate_proj")
+    u = _dense_trellis(rng, 1, 16, 4, "model.layers.0.mlp.up_proj")
+    u.pop("model.layers.0.mlp.up_proj.signs")
+    save_np({**g, **u}, str(d_imp / "m.safetensors"), metadata=_meta(codebook_id="0", bpw_x2="4"))
+    with pytest.raises(ValueError, match="missing .signs tensor or signs_alias"):
+        UTQAdapter(d_imp)
+
+    # 3a. Subfolder utq_config.json is validated when selecting via variant=
+    d_var = tmp_path / "variant_parent"
+    sub_ov = d_var / "sub_overlay"
+    sub_ver = d_var / "sub_v99"
+    sub_ov.mkdir(parents=True)
+    sub_ver.mkdir(parents=True)
+    save_np(_dense_trellis(rng, 1, 16, 4, "proj"), str(sub_ov / "m.safetensors"), metadata=_meta(codebook_id="0"))
+    (sub_ov / "utq_config.json").write_text(json.dumps(_cfg(packaging_mode="overlay")))
+    save_np(_dense_trellis(rng, 1, 16, 4, "proj"), str(sub_ver / "m.safetensors"), metadata=_meta(codebook_id="0"))
+    (sub_ver / "utq_config.json").write_text(json.dumps(_cfg(min_reader_version=99)))
+    with pytest.raises(ValueError, match="overlay"):
+        resolve_adapter(d_var, variant="sub_overlay")
+    with pytest.raises(ValueError, match="min_reader_version"):
+        UTQAdapter(d_var, variant="sub_v99")
+
+    # 3b. Indexed nested variant (sub/model.safetensors.index.json -> weights/m.safetensors) still validates sub/utq_config.json
+    sub_idx = d_var / "sub_idx"
+    (sub_idx / "weights").mkdir(parents=True)
+    save_np(_dense_trellis(rng, 1, 16, 4, "proj"), str(sub_idx / "weights" / "m.safetensors"), metadata=_meta(codebook_id="0"))
+    (sub_idx / "model.safetensors.index.json").write_text(json.dumps({
+        "weight_map": {
+            "proj.trellis": "weights/m.safetensors",
+            "proj.scales": "weights/m.safetensors",
+            "proj.signs": "weights/m.safetensors",
+        },
+    }))
+    (sub_idx / "utq_config.json").write_text(json.dumps(_cfg(packaging_mode="overlay")))
+    with pytest.raises(ValueError, match="overlay"):
+        resolve_adapter(d_var, variant="sub_idx")
+
+    # 3c. packaging_mode: overlay in config.json quantization_config is rejected even without quant_method/format
+    d_qov = tmp_path / "hf_qcfg_overlay"
+    d_qov.mkdir()
+    save_np(_dense_trellis(rng, 1, 16, 4, "proj"), str(d_qov / "m.safetensors"), metadata=_meta(codebook_id="0"))
+    (d_qov / "config.json").write_text(json.dumps({"quantization_config": {"packaging_mode": "overlay"}}))
+    with pytest.raises(ValueError, match="overlay"):
+        UTQAdapter(d_qov)
+
+    # 4. utq_config.json tensors entries, omissions, ragged sets, and layers/shard_sha256 path traversal fail closed
+    for label, bad_entry in (
+        ("cfg_bpw_mismatch", {"shard": "m.safetensors", "bpw_x2": 6}),
+        ("cfg_cb_mismatch", {"shard": "m.safetensors", "codebook_id": 1}),
+        ("cfg_orig_mismatch", {"shard": "m.safetensors", "orig_shape": [16, 128]}),
+    ):
+        d_mc = tmp_path / label
+        d_mc.mkdir()
+        save_np(_dense_trellis(rng, 1, 16, 4, "proj"), str(d_mc / "m.safetensors"), metadata=_meta(codebook_id="0", bpw_x2="4"))
+        (d_mc / "utq_config.json").write_text(json.dumps(_cfg(tensors={"proj": bad_entry})))
+        with pytest.raises(ValueError, match="contradicts shard"):
+            UTQAdapter(d_mc)
+
+    d_empty_t = tmp_path / "cfg_empty_tensors"
+    d_empty_t.mkdir()
+    save_np(_dense_trellis(rng, 1, 16, 4, "proj"), str(d_empty_t / "m.safetensors"), metadata=_meta(codebook_id="0"))
+    (d_empty_t / "utq_config.json").write_text(json.dumps(_cfg(tensors={})))
+    with pytest.raises(ValueError, match="missing loaded UTQ"):
+        UTQAdapter(d_empty_t)
+
+    d_rag_mc = tmp_path / "cfg_rag_mismatch"
+    d_rag_mc.mkdir()
+    save_np(
+        _ragged_tensors(rng, "rag"),
+        str(d_rag_mc / "m.safetensors"),
+        metadata=_meta(required_features_json='["lsb_ring","packed_1bit_u32_signs","per_expert_bpw"]'),
+    )
+    (d_rag_mc / "utq_config.json").write_text(json.dumps(_cfg(
+        required_features=["lsb_ring", "packed_1bit_u32_signs", "per_expert_bpw"],
+        tensors={"rag": {"shard": "m.safetensors", "per_expert": True, "bpw_x2_set": [4], "codebook_id_set": [0, 2]}},
+    )))
+    with pytest.raises(ValueError, match="bpw_x2_set"):
+        UTQAdapter(d_rag_mc)
+
+    for trav_lbl, trav_kw in (
+        ("trav_layers", {"layers": {"0": {"shard": "../evil.safetensors"}}}),
+        ("trav_sha", {"shard_sha256": {"../evil.safetensors": "0" * 64}}),
+    ):
+        d_tr = tmp_path / trav_lbl
+        d_tr.mkdir()
+        save_np(_dense_trellis(rng, 1, 16, 4, "proj"), str(d_tr / "m.safetensors"), metadata=_meta(codebook_id="0"))
+        (d_tr / "utq_config.json").write_text(json.dumps(_cfg(**trav_kw)))
+        with pytest.raises(ValueError, match="unsafe"):
+            UTQAdapter(d_tr)
