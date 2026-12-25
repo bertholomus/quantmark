@@ -1172,31 +1172,35 @@ def test_final_review_hardening_guards(tmp_path: Path):
     with pytest.raises(ValueError, match="conflicting num_hidden_layers"):
         UTQAdapter(d_conf)
 
-    # 1b. Only declared MTP count is excluded (undeclared layers >= num_hidden_layers stay in gpu_vram_gib)
+    # 1b. Trailing layers are only excluded as MTP when declared AND carrying MTP tensors (e.g. eh_proj)
     d_mtp = tmp_path / "bounded_mtp_count"
     d_mtp.mkdir()
     layer_tensors: dict[str, np.ndarray] = {}
     for li in range(4):
         layer_tensors.update(_dense_trellis(rng, 1, 16, 4, f"model.layers.{li}.mlp.down_proj"))
     save_np(layer_tensors, str(d_mtp / "m.safetensors"), metadata=_meta(codebook_id="0", bpw_x2="4"))
-    # With no MTP count declared, all 4 layers stay GPU-resident (mtp_excluded_gib == 0)
-    (d_mtp / "config.json").write_text(json.dumps({"num_hidden_layers": 2}))
-    ad_none = UTQAdapter(d_mtp)
-    assert "mtp_excluded_gib" not in ad_none.autopsy()
-    rm_none = ad_none.build_run_meta(
-        arm="synth-mtp-none", family="glm53", teacher_repo="example/Synthetic-Teacher",
+    # 4 ordinary decoder layers with num_hidden_layers=1 + num_nextn_predict_layers=3 -> 0 excluded
+    (d_mtp / "config.json").write_text(json.dumps({"num_hidden_layers": 1, "num_nextn_predict_layers": 3}))
+    ad_ord = UTQAdapter(d_mtp)
+    assert "mtp_excluded_gib" not in ad_ord.autopsy()
+    rm_ord = ad_ord.build_run_meta(
+        arm="synth-mtp-ordinary", family="glm53", teacher_repo="example/Synthetic-Teacher",
         teacher_revision="0" * 40, tokenizer_fingerprint_sha256="1" * 64,
     )
-    assert "mtp_excluded_gib" not in rm_none
-    # With num_nextn_predict_layers=1, ONLY layer 2 is excluded; layer 3 stays GPU-resident
-    (d_mtp / "config.json").write_text(json.dumps({"num_hidden_layers": 2, "num_nextn_predict_layers": 1}))
+    assert "mtp_excluded_gib" not in rm_ord
+
+    # When layer 2 carries eh_proj (real MTP) and layer 3 is ordinary, only layer 2 is excluded
+    save_file({"model.layers.2.eh_proj.weight": torch.ones((16, 16), dtype=torch.bfloat16)}, str(d_mtp / "aux.safetensors"))
+    (d_mtp / "config.json").write_text(json.dumps({"num_hidden_layers": 2, "num_nextn_predict_layers": 2}))
     ad_one = UTQAdapter(d_mtp)
     rm_one = ad_one.build_run_meta(
         arm="synth-mtp-one", family="glm53", teacher_repo="example/Synthetic-Teacher",
         teacher_revision="0" * 40, tokenizer_fingerprint_sha256="1" * 64,
     )
-    assert rm_one["mtp_excluded_gib"] > 0.0
-    assert abs(rm_one["gpu_vram_gib"] - 3.0 * rm_one["mtp_excluded_gib"]) < 1e-6
+    eh_gib = (16 * 16 * 2) / float(1 << 30)
+    layer_gib = rm_one["mtp_excluded_gib"] - eh_gib
+    assert rm_one["mtp_excluded_gib"] > eh_gib
+    assert abs(rm_one["gpu_vram_gib"] - 3.0 * layer_gib) < 1e-6
 
     # 2. Implicit up_proj -> gate_proj.signs fallback is rejected without explicit signs_alias_json
     d_imp = tmp_path / "implicit_signs_rejected"
@@ -1290,3 +1294,80 @@ def test_final_review_hardening_guards(tmp_path: Path):
         (d_tr / "utq_config.json").write_text(json.dumps(_cfg(**trav_kw)))
         with pytest.raises(ValueError, match="unsafe"):
             UTQAdapter(d_tr)
+
+    # 5. Non-UTQ folder (including MLX with stale utq_config.json) with symlinked index loads; UTQ folder still rejects it
+    ext_dir = tmp_path / "external_idx"
+    ext_dir.mkdir()
+    hf_dir = tmp_path / "plain_hf_symlink_idx"
+    hf_dir.mkdir()
+    save_file({"model.norm.weight": torch.ones((16,), dtype=torch.bfloat16)}, str(hf_dir / "model.safetensors"))
+    ext_idx = ext_dir / "model.safetensors.index.json"
+    ext_idx.write_text(json.dumps({"weight_map": {"model.norm.weight": "model.safetensors"}}))
+    (hf_dir / "model.safetensors.index.json").symlink_to(ext_idx)
+    ad_hf = resolve_adapter(hf_dir)
+    assert isinstance(ad_hf, HFQuantAdapter)
+
+    mlx_dir = tmp_path / "mlx_stale_symlink_idx"
+    mlx_dir.mkdir()
+    save_file({
+        "l0.weight": torch.zeros((16, 16), dtype=torch.uint32),
+        "l0.scales": torch.ones((16, 2), dtype=torch.float16),
+        "l0.biases": torch.zeros((16, 2), dtype=torch.float16),
+    }, str(mlx_dir / "model.safetensors"))
+    ext_mlx_idx = ext_dir / "mlx.safetensors.index.json"
+    ext_mlx_idx.write_text(json.dumps({
+        "weight_map": {
+            "l0.weight": "model.safetensors",
+            "l0.scales": "model.safetensors",
+            "l0.biases": "model.safetensors",
+        },
+    }))
+    (mlx_dir / "model.safetensors.index.json").symlink_to(ext_mlx_idx)
+    (mlx_dir / "utq_config.json").write_text(json.dumps(_cfg()))
+    (mlx_dir / "config.json").write_text(json.dumps({"quantization": {"bits": 4, "group_size": 64}}))
+    assert isinstance(resolve_adapter(mlx_dir), MLXAdapter)
+
+    # Unindexed nested UTQ checkpoint (sub/utq_config.json + sub/weights/m.safetensors) still validates sub/utq_config.json
+    d_unidx_nested = tmp_path / "unindexed_nested"
+    (d_unidx_nested / "sub" / "weights").mkdir(parents=True)
+    save_np(
+        _dense_trellis(rng, 1, 16, 4, "proj"),
+        str(d_unidx_nested / "sub" / "weights" / "m.safetensors"),
+        metadata=_meta(codebook_id="0"),
+    )
+    (d_unidx_nested / "sub" / "utq_config.json").write_text(json.dumps(_cfg(min_reader_version=99)))
+    with pytest.raises(ValueError, match="min_reader_version"):
+        UTQAdapter(d_unidx_nested, variant="sub")
+    with pytest.raises(ValueError, match="min_reader_version"):
+        resolve_adapter(d_unidx_nested, variant="sub")
+
+    utq_ext_idx = tmp_path / "utq_symlink_idx"
+    utq_ext_idx.mkdir()
+    save_np(_dense_trellis(rng, 1, 16, 4, "proj"), str(utq_ext_idx / "model.safetensors"), metadata=_meta(codebook_id="0"))
+    ext_utq_idx = ext_dir / "utq.safetensors.index.json"
+    ext_utq_idx.write_text(json.dumps({
+        "weight_map": {
+            "proj.trellis": "model.safetensors",
+            "proj.scales": "model.safetensors",
+            "proj.signs": "model.safetensors",
+        },
+    }))
+    (utq_ext_idx / "model.safetensors.index.json").symlink_to(ext_utq_idx)
+    with pytest.raises(ValueError, match="escapes checkpoint root"):
+        resolve_adapter(utq_ext_idx)
+
+    # 6. Root utq_config.json does not leak into subfolder variant= selections (plain BF16 or second UTQ release)
+    multi = tmp_path / "multi_variant_root"
+    (multi / "bf16").mkdir(parents=True)
+    (multi / "utq_sub").mkdir(parents=True)
+    save_np(_dense_trellis(rng, 1, 16, 4, "root_proj"), str(multi / "model-utq.safetensors"), metadata=_meta(codebook_id="0"))
+    (multi / "utq_config.json").write_text(json.dumps(_cfg(tensors={"root_proj": {"shard": "model-utq.safetensors"}})))
+    save_file({"model.norm.weight": torch.ones((16,), dtype=torch.bfloat16)}, str(multi / "bf16" / "model.safetensors"))
+    save_np(_dense_trellis(rng, 1, 16, 4, "sub_proj"), str(multi / "utq_sub" / "model-sub.safetensors"), metadata=_meta(codebook_id="0"))
+    (multi / "utq_sub" / "utq_config.json").write_text(json.dumps(_cfg(tensors={"sub_proj": {"shard": "model-sub.safetensors"}})))
+
+    ad_bf16 = resolve_adapter(multi, variant="bf16")
+    assert isinstance(ad_bf16, HFQuantAdapter)
+    ad_sub = resolve_adapter(multi, variant="utq_sub")
+    assert isinstance(ad_sub, UTQAdapter)
+    assert "sub_proj.weight" in ad_sub.list_tensors()
