@@ -5408,21 +5408,21 @@
     27
   ],
   "metadata": {
-    "active_weight_bytes": 12241856248,
+    "active_weight_bytes": 10891744024,
     "allocation_traps": [],
     "arm": "qwen4-swbiggart-utq-2.0bpw-12g",
     "disk_bpw": 5.2795229018102985,
     "disk_bytes": 23123033848,
     "disk_size_gib": 21.535,
     "display_label": "Qwen4 swbiggart UTQ (2.0bpw-12G)",
-    "effective_bpw": 2.795099,
+    "effective_bpw": 2.486837,
     "engine": "standalone_dequant_ref",
     "engine_version": "quantmark-v1.0+utq-0.1.0",
     "eval_backend": "dequant_ref_only",
     "family": "qwen4",
-    "footprint_scope": "UTQ utq.v1 non-PLE tensor payloads (GPU VRAM) plus bundled nf4_ple_gs64 PLE table (System RAM)",
+    "footprint_scope": "decoder-only GPU VRAM (utq.v1 core/head + routed experts, excluding vision/MTP); NF4-gs64 PLE table offloaded to System RAM",
     "format": "utq",
-    "gpu_vram_gib": 11.401,
+    "gpu_vram_gib": 10.144,
     "hardware": "rtx5090-32g",
     "issues_or_ooms": [],
     "kl_dtype": "fp64",
@@ -5728,14 +5728,18 @@
       "full_release": 0.853401,
       "procedural": 0.952687
     },
-    "total_footprint_gib": 21.534,
+    "total_footprint_gib": 20.277,
     "total_params": 35038065792,
     "visibility": "public",
     "vram_measurement_mode": "layer_streamed",
-    "vram_split_recorded": true
+    "vram_split_recorded": true,
+    "gpu_vram_bytes": 10891744024,
+    "ram_offload_bytes": 10880243712,
+    "visual_excluded_gib": 0.832,
+    "mtp_excluded_gib": 0.426
   },
   "private_binding": {
     "private_rows": 0
   },
-  "scorecard_sha256": "a5e08b0625979865b7e90af3fbe67f959cf77164c9315caa178bf8d51ae7eef2"
+  "scorecard_sha256": "fc524150a2b87637bf117af6aab307cc8f552c44d30f1b2766647437e84d0e17"
 }
