@@ -2959,15 +2959,30 @@ def test_grouped_hw_tiers_quantmark_score_and_pareto_bands(tmp_path: Path) -> No
                 sec48.locator('button[data-tier-toggle="48gb"]').click()
                 assert sec48.locator("tbody tr[data-slug]").count() == 4
 
-                # 5. Flat List toggle restores flat table cleanly, By Tier restores grouped view
+                # 5. Flat List toggle restores flat table cleanly, By Tier restores grouped view; test desktop '?' why-ranked expansion
                 page.locator('#layout-group [data-layout="flat"]').click()
                 assert page.locator("#hw-grouped-shell").is_hidden()
                 assert page.locator("#flat-table-scroll").is_visible()
                 assert page.locator("#table-body tr[data-slug]").count() == 4
+                page.locator("#table-body tr[data-slug]").first.locator(".qm-why-btn").click()
+                assert page.locator("#table-body tr.qm-why-row").count() == 1
+                assert "QM Score = 100" in page.locator("#table-body tr.qm-why-row").first.inner_text()
+                assert not page.locator("#detail-drawer.open").count()
+                page.locator("#table-body tr.qm-why-row .qm-why-close").click()
+                assert page.locator("#table-body tr.qm-why-row").count() == 0
                 page.locator('#layout-group [data-layout="grouped"]').click()
                 assert page.locator("#hw-grouped-shell").is_visible()
+                page.locator("#hw-tier-sec-24gb tbody tr[data-slug]").first.locator(".qm-why-btn").click()
+                why_desk = page.locator("#hw-tier-sec-24gb tbody tr.qm-why-row:not([hidden])")
+                assert why_desk.count() == 1
+                assert "Why #1 on 24 GB GPU?" in why_desk.inner_text()
+                assert "QM Score = 100" in why_desk.inner_text()
+                assert not page.locator("#detail-drawer.open").count()
+                why_desk.locator(".qm-why-close").click()
+                assert page.locator("#hw-tier-sec-24gb tbody tr.qm-why-row:not([hidden])").count() == 0
 
-                # 6. Mobile 375x667 grouped mode: zero horizontal overflow and mobile cards render Ctx + Host RAM + QM score
+                # 6. Mobile 375x667 grouped mode: zero horizontal overflow, QM Score shown ONCE (not duplicated),
+                #    and tapping '?' expands Why-#1 + formula inline without opening the drawer
                 mctx = browser.new_context(viewport={"width": 375, "height": 667}, is_mobile=True, has_touch=True)
                 mpage = mctx.new_page()
                 mpage.on("pageerror", lambda e: console_errs.append(f"mobile pageerror: {e}"))
@@ -2976,8 +2991,26 @@ def test_grouped_hw_tiers_quantmark_score_and_pareto_bands(tmp_path: Path) -> No
                 mpage.goto(f"http://127.0.0.1:{port}/index.html#model=qwen4&rank=qmscore", wait_until="networkidle", timeout=20000)
                 ov = mpage.evaluate("() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth })")
                 assert ov["sw"] <= ov["iw"], f"Mobile 375px overflow in grouped mode: {ov}"
-                mcard_txt = mpage.locator("#hw-tier-sec-24gb .hw-group-mcards article.m-card").first.inner_text().upper()
+                mcard = mpage.locator("#hw-tier-sec-24gb .hw-group-mcards article.m-card").first
+                mcard_txt = mcard.inner_text().upper()
                 assert "MAX CTX" in mcard_txt and "HOST" in mcard_txt
+                # QM Score appears ONCE (in header .m-score-box, NOT duplicated as a .m-stat in QM mode)
+                stat_labels = [el.inner_text().strip().upper() for el in mcard.locator(".m-stats .m-stat-label").all()]
+                assert "QM SCORE" not in stat_labels, f"QM Score duplicated in mobile stats: {stat_labels}"
+                assert "FIDELITY" in stat_labels
+                # Tap '?' -> expands why-ranked formula panel inline, drawer stays closed, still zero overflow
+                mcard.locator(".qm-why-btn").click()
+                mpanel = mcard.locator(".qm-why-panel")
+                assert mpanel.is_visible()
+                mpanel_txt = mpanel.inner_text()
+                assert "Why #1 on 24 GB GPU?" in mpanel_txt
+                assert "QM Score = 100" in mpanel_txt
+                assert "QualityFit" in mpanel_txt and "ContextFit" in mpanel_txt and "HostFit" in mpanel_txt
+                assert not mpage.locator("#detail-drawer.open").count()
+                ov_open = mpage.evaluate("() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth })")
+                assert ov_open["sw"] <= ov_open["iw"], f"Mobile 375px overflow with why panel open: {ov_open}"
+                mpanel.locator(".qm-why-close").click()
+                assert mpanel.is_hidden()
                 mctx.close()
 
                 # 7. 8 GB GPU hardware tier (6.09 GiB usable): qualifying arm + matched Pareto band on muse-glimmer-30b,

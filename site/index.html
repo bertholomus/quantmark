@@ -661,6 +661,52 @@ ac('trackPageview');
       color: var(--amber); background: rgba(255, 194, 74, 0.12); border: 1px solid rgba(255, 194, 74, 0.34);
     }
     .qm-score-main { font-family: var(--font-mono); font-weight: 800; font-size: 15px; color: var(--amber); white-space: nowrap; }
+    .qm-score-row { display: inline-flex; align-items: center; justify-content: flex-end; gap: 5px; }
+    .qm-why-btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 19px; height: 19px; padding: 0; border-radius: 999px;
+      font-family: var(--font-mono); font-size: 11px; font-weight: 700; line-height: 1;
+      color: var(--muted); background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--line-strong); cursor: pointer; flex-shrink: 0;
+      transition: color 0.14s, border-color 0.14s, background 0.14s;
+    }
+    .qm-why-btn:hover, .qm-why-btn[aria-expanded="true"] {
+      color: var(--amber); border-color: rgba(255, 194, 74, 0.55); background: rgba(255, 194, 74, 0.14);
+    }
+    .qm-why-panel {
+      margin-top: 9px; padding: 10px 12px; border-radius: 9px;
+      background: var(--surface-0); border: 1px solid rgba(255, 194, 74, 0.30);
+      font-size: 12px; line-height: 1.45; color: var(--paper); text-align: left;
+      cursor: default; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere;
+    }
+    .qm-why-panel[hidden] { display: none; }
+    .qm-why-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 5px; }
+    .qm-why-title { font-weight: 700; font-size: 12.5px; color: var(--amber); }
+    .qm-why-close {
+      background: transparent; border: 1px solid var(--line-strong); border-radius: 6px;
+      color: var(--muted); font-size: 11px; padding: 2px 7px; cursor: pointer; flex-shrink: 0;
+    }
+    .qm-why-close:hover { color: var(--paper); border-color: var(--muted); }
+    .qm-why-summary { color: var(--paper); margin: 0 0 7px; }
+    .qm-why-formula {
+      font-family: var(--font-mono); font-size: 11px; color: var(--white-hot);
+      background: var(--surface-1); border: 1px solid var(--line); border-radius: 7px;
+      padding: 6px 8px; margin-bottom: 7px; overflow-wrap: anywhere;
+    }
+    .qm-why-terms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+    .qm-why-term {
+      background: var(--surface-1); border: 1px solid var(--line); border-radius: 7px;
+      padding: 6px 8px; min-width: 0;
+    }
+    .qm-why-term-k { font-family: var(--font-mono); font-size: 10.5px; font-weight: 700; color: var(--amber); }
+    .qm-why-term-v { font-size: 11px; color: var(--muted); margin-top: 2px; line-height: 1.35; }
+    tr.qm-why-row, tr.qm-why-row:hover { background: var(--surface-0); }
+    tr.qm-why-row td { padding: 0 12px 10px; border-top: 0; }
+    tr.qm-why-row .qm-why-panel { margin-top: 0; }
+    @media (max-width: 720px) {
+      .qm-why-terms { grid-template-columns: 1fr; }
+      .qm-why-btn { width: 22px; height: 22px; font-size: 12px; }
+    }
     .host-need-ok { font-family: var(--font-mono); font-size: 11px; color: var(--gold); white-space: nowrap; margin-top: 1px; }
     .host-need-none { font-family: var(--font-mono); font-size: 11px; color: var(--muted); white-space: nowrap; margin-top: 1px; }
     .leg-band { width: 14px; height: 10px; border-radius: 3px; display: inline-block; border: 1px solid var(--tc, #FFC24A); background: color-mix(in srgb, var(--tc, #FFC24A) 22%, transparent); }
@@ -1718,7 +1764,7 @@ ac('trackPageview');
   <link rel="canonical" href="https://kindlingai.github.io/quantmark/">
   <link rel="alternate" type="text/plain" title="QuantMark LLMs Guide" href="https://kindlingai.github.io/quantmark/llms.txt">
   <link rel="alternate" type="application/json" title="QuantMark Best Quants API v1" href="https://kindlingai.github.io/quantmark/api/v1/best.json">
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://kindlingai.github.io/quantmark/#website","name":"QuantMark","alternateName":"Kindling AI QuantMark","url":"https://kindlingai.github.io/quantmark/","description":"Open, reproducible token-level LLM quantization benchmark measuring exact full-vocabulary FP64 KL divergence against unmodified native-precision base teachers.","publisher":{"@type":"Organization","name":"Kindling AI","url":"https://github.com/kindlingai"}},{"@type":"Dataset","@id":"https://kindlingai.github.io/quantmark/#dataset","name":"QuantMark LLM Quantization Benchmark","description":"Exact full-vocabulary FP64 KL divergence, fidelity (100 * exp(-KL)), CVaR-5% tail risk, 32K long-context KL, procedural KL, memory footprint, and Benchmax anti-overfitting scores for quantized LLMs across: Qwen4-35B-A3B, GLM-5.3-Flash, DeepSeek-V4.1-Flash-1214, Muse-Glimmer-1.5-30B, Qwen3.8-27B, Mistral-5-Nano-95B, Gemma-4-26B-A4B, Gemma-4-31B.","url":"https://kindlingai.github.io/quantmark/","version":"1.0","dateModified":"2026-12-24T19:10:03Z","license":"https://www.apache.org/licenses/LICENSE-2.0","isAccessibleForFree":true,"creator":{"@type":"Organization","name":"Kindling AI","url":"https://github.com/kindlingai"},"keywords":["LLM quantization benchmark","KL divergence","Pareto frontier","AWQ","BF16","EXL3","EXLR8","FITQ","FITQ2","FP8","FP8-FP4","FP8-MXFP4","GGUF","HTR","INT4","LAMQ","MLX","NVFP4","RAD","UTQ","Qwen4-35B-A3B","GLM-5.3-Flash","DeepSeek-V4.1-Flash-1214","Muse-Glimmer-1.5-30B","Qwen3.8-27B","Mistral-5-Nano-95B","Gemma-4-26B-A4B","Gemma-4-31B"],"variableMeasured":["Macro KL Divergence","Fidelity (%)","Top-1 Match Rate","CVaR-5% Tail KL","32K Long-Context KL","Effective BPW","GPU VRAM (GiB)","RAM Offload (GiB)","Total Footprint (GiB)","Benchmax Status"],"distribution":[{"@type":"DataDownload","name":"QuantMark Best Quants API v1","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/best.json"},{"@type":"DataDownload","name":"QuantMark Full Leaderboard JSON","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/data/leaderboard.json"},{"@type":"DataDownload","name":"QuantMark AI Agent Guide (llms.txt)","encodingFormat":"text/plain","contentUrl":"https://kindlingai.github.io/quantmark/llms.txt"}],"hasPart":[{"@type":"Dataset","name":"Best Qwen4-35B-A3B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/qwen4/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/qwen4.json"}]},{"@type":"Dataset","name":"Best GLM-5.3-Flash Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/glm53/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/glm53.json"}]},{"@type":"Dataset","name":"Best DeepSeek-V4.1-Flash-1214 Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/ds41/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/ds41.json"}]},{"@type":"Dataset","name":"Best Muse-Glimmer-1.5-30B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/muse-glimmer-30b/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/muse-glimmer-30b.json"}]},{"@type":"Dataset","name":"Best Qwen3.8-27B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/qwen38/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/qwen38.json"}]},{"@type":"Dataset","name":"Best Mistral-5-Nano-95B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/mistral5-nano/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/mistral5-nano.json"}]},{"@type":"Dataset","name":"Best Gemma-4-26B-A4B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/gemma4-26b/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/gemma4-26b.json"}]},{"@type":"Dataset","name":"Best Gemma-4-31B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/gemma4-31b/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/gemma4-31b.json"}]}]}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://kindlingai.github.io/quantmark/#website","name":"QuantMark","alternateName":"Kindling AI QuantMark","url":"https://kindlingai.github.io/quantmark/","description":"Open, reproducible token-level LLM quantization benchmark measuring exact full-vocabulary FP64 KL divergence against unmodified native-precision base teachers.","publisher":{"@type":"Organization","name":"Kindling AI","url":"https://github.com/kindlingai"}},{"@type":"Dataset","@id":"https://kindlingai.github.io/quantmark/#dataset","name":"QuantMark LLM Quantization Benchmark","description":"Exact full-vocabulary FP64 KL divergence, fidelity (100 * exp(-KL)), CVaR-5% tail risk, 32K long-context KL, procedural KL, memory footprint, and Benchmax anti-overfitting scores for quantized LLMs across: Qwen4-35B-A3B, GLM-5.3-Flash, DeepSeek-V4.1-Flash-1214, Muse-Glimmer-1.5-30B, Qwen3.8-27B, Mistral-5-Nano-95B, Gemma-4-26B-A4B, Gemma-4-31B.","url":"https://kindlingai.github.io/quantmark/","version":"1.0","dateModified":"2026-12-25T03:31:47Z","license":"https://www.apache.org/licenses/LICENSE-2.0","isAccessibleForFree":true,"creator":{"@type":"Organization","name":"Kindling AI","url":"https://github.com/kindlingai"},"keywords":["LLM quantization benchmark","KL divergence","Pareto frontier","AWQ","BF16","EXL3","EXLR8","FITQ","FITQ2","FP8","FP8-FP4","FP8-MXFP4","GGUF","HTR","INT4","LAMQ","MLX","NVFP4","RAD","UTQ","Qwen4-35B-A3B","GLM-5.3-Flash","DeepSeek-V4.1-Flash-1214","Muse-Glimmer-1.5-30B","Qwen3.8-27B","Mistral-5-Nano-95B","Gemma-4-26B-A4B","Gemma-4-31B"],"variableMeasured":["Macro KL Divergence","Fidelity (%)","Top-1 Match Rate","CVaR-5% Tail KL","32K Long-Context KL","Effective BPW","GPU VRAM (GiB)","RAM Offload (GiB)","Total Footprint (GiB)","Benchmax Status"],"distribution":[{"@type":"DataDownload","name":"QuantMark Best Quants API v1","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/best.json"},{"@type":"DataDownload","name":"QuantMark Full Leaderboard JSON","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/data/leaderboard.json"},{"@type":"DataDownload","name":"QuantMark AI Agent Guide (llms.txt)","encodingFormat":"text/plain","contentUrl":"https://kindlingai.github.io/quantmark/llms.txt"}],"hasPart":[{"@type":"Dataset","name":"Best Qwen4-35B-A3B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/qwen4/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/qwen4.json"}]},{"@type":"Dataset","name":"Best GLM-5.3-Flash Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/glm53/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/glm53.json"}]},{"@type":"Dataset","name":"Best DeepSeek-V4.1-Flash-1214 Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/ds41/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/ds41.json"}]},{"@type":"Dataset","name":"Best Muse-Glimmer-1.5-30B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/muse-glimmer-30b/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/muse-glimmer-30b.json"}]},{"@type":"Dataset","name":"Best Qwen3.8-27B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/qwen38/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/qwen38.json"}]},{"@type":"Dataset","name":"Best Mistral-5-Nano-95B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/mistral5-nano/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/mistral5-nano.json"}]},{"@type":"Dataset","name":"Best Gemma-4-26B-A4B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/gemma4-26b/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/gemma4-26b.json"}]},{"@type":"Dataset","name":"Best Gemma-4-31B Quants (QuantMark)","url":"https://kindlingai.github.io/quantmark/models/gemma4-31b/","license":"https://www.apache.org/licenses/LICENSE-2.0","distribution":[{"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/gemma4-31b.json"}]}]}]}</script>
   <style>
     .footer-agents { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 12.5px; color: var(--muted); }
     .footer-agents strong { color: var(--paper); font-weight: 600; }
@@ -2902,6 +2948,154 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         return `<div class="host-need-ok">+${m.ram.toFixed(1)} GiB host RAM (${esc(offloadShort(m.note))})</div>`;
       }
       return `<div class="host-need-none">0 GiB host RAM</div>`;
+    }
+    function rankWhyPanelHtml(arm, ev, opts = {}) {
+      if (!arm || !ev) return "";
+      const {
+        whyId = "",
+        closeId = whyId,
+        rankIdx = null,
+        totalInGroup = null,
+        tierLabel = "",
+        isUnified = false,
+        isQmRanked = true,
+        isBestFitFallback = false,
+        rowWrapped = false,
+      } = opts;
+      const s = primarySlice(arm);
+      const fid = s ? qualityFidVal(s) : null;
+      const kl = s ? qualityKlVal(s) : null;
+      const kv = modelKvSpec(arm.family_key);
+      const ctxFull = Math.min(isNum(kv.native_max_ctx) ? Number(kv.native_max_ctx) : CTX_FULL_ANCHOR, CTX_FULL_ANCHOR);
+      const ctxFullLbl = fmtCtxTokens(ctxFull);
+      const nvme = isNvmeStreamedOffload(arm);
+      const m = memOf(arm);
+      const titleTxt = (rankIdx !== null && tierLabel && !isBestFitFallback)
+        ? `Why #${rankIdx + 1} on ${tierLabel}?`
+        : (tierLabel
+          ? `Why this QuantMark Score? (${isBestFitFallback ? "best fit: " : ""}${tierLabel})`
+          : "How QuantMark Score works");
+      let summaryTxt = "";
+      if (isQmRanked && rankIdx !== null && totalInGroup && tierLabel && !isBestFitFallback) {
+        summaryTxt = `Ranked #${rankIdx + 1} of ${totalInGroup} qualifying quants on ${tierLabel} by QuantMark Score (${ev.score.toFixed(1)} / 100), balancing fidelity, context headroom (>= 128K min), and host RAM fit.`;
+      } else if (!isQmRanked && rankIdx !== null && totalInGroup && tierLabel && !isBestFitFallback) {
+        summaryTxt = `Ranked #${rankIdx + 1} of ${totalInGroup} qualifying quants on ${tierLabel} by Pure KL (${fid !== null ? fid.toFixed(2) + "%" : "-"} fidelity, ${kl !== null ? kl.toFixed(5) : "-"} KL). Its QuantMark Score on this tier is ${ev.score.toFixed(1)} / 100.`;
+      } else {
+        summaryTxt = `QuantMark Score is ${ev.score.toFixed(1)} / 100 on ${tierLabel || "this hardware tier"}, balancing fidelity, >= 128K context headroom, and host RAM fit.`;
+      }
+      const ctxTermDesc = ev.maxCtx !== null
+        ? `log2(MaxCtx / 32K) / log2(${ctxFullLbl} / 32K). Fits ${fmtCtxTokens(ev.maxCtx)} BF16 KV (${ev.freeGib !== null ? ev.freeGib.toFixed(1) + " GiB free" : "budget gate"}; 128K min = 0.67, ${ctxFullLbl}+ = 1.00).`
+        : `KV geometry unknown; gated by usable memory budget (${ev.freeGib !== null ? ev.freeGib.toFixed(1) + " GiB free" : "fit"}).`;
+      let hostTermDesc = "";
+      if (nvme && m.ram > 0) {
+        hostTermDesc = `Engram (+${m.ram.toFixed(1)} GiB) streams from NVMe with no host RAM penalty (1.00).`;
+      } else if (isUnified) {
+        hostTermDesc = `Unified memory pool holds weights and offloaded tables together (1.00).`;
+      } else if (m.ram <= 0) {
+        hostTermDesc = `0 GiB host RAM offload needed (1.00).`;
+      } else {
+        const profTxt = ev.hostClassGb ? `${ev.hostClassGb} GB system profile` : "host RAM profile";
+        const useTxt = ev.hostUsableGib !== null ? `${ev.hostUsableGib.toFixed(1)} GiB usable` : "fit";
+        hostTermDesc = `Needs +${m.ram.toFixed(1)} GiB host RAM vs ${profTxt} (${useTxt}; tapers to 0 above budget).`;
+      }
+      const hiddenAttr = rowWrapped ? "" : " hidden";
+      const idAttr = (!rowWrapped && whyId) ? ` id="${esc(whyId)}"` : "";
+      return `
+        <div class="qm-why-panel"${idAttr}${hiddenAttr} role="region" aria-label="${esc(titleTxt)}">
+          <div class="qm-why-head">
+            <span class="qm-why-title">${esc(titleTxt)}</span>
+            <button class="qm-why-close" type="button" data-why-close="${esc(closeId)}">Hide</button>
+          </div>
+          <p class="qm-why-summary">${esc(summaryTxt)}</p>
+          <div class="qm-why-formula">
+            <div>QM Score = 100 &times; QualityFit &times; ContextFit &times; HostFit</div>
+            <div>= 100 &times; ${ev.qFit.toFixed(3)} &times; ${ev.cFit.toFixed(3)} &times; ${ev.hFit.toFixed(2)} = <strong>${ev.score.toFixed(1)}</strong> / 100</div>
+          </div>
+          <div class="qm-why-terms">
+            <div class="qm-why-term">
+              <div class="qm-why-term-k">QualityFit = ${ev.qFit.toFixed(3)}</div>
+              <div class="qm-why-term-v">(Fidelity - 80%) / 20%. This quant: ${fid !== null ? fid.toFixed(2) + "%" : "-"} (80% floor = 0.00, 100% = 1.00).</div>
+            </div>
+            <div class="qm-why-term">
+              <div class="qm-why-term-k">ContextFit = ${ev.cFit.toFixed(3)}</div>
+              <div class="qm-why-term-v">${esc(ctxTermDesc)}</div>
+            </div>
+            <div class="qm-why-term">
+              <div class="qm-why-term-k">HostFit = ${ev.hFit.toFixed(2)}</div>
+              <div class="qm-why-term-v">${esc(hostTermDesc)}</div>
+            </div>
+          </div>
+        </div>`;
+    }
+    function wireWhyToggles(root) {
+      if (!root) return;
+      const syncRunRowspan = (whyRow, delta) => {
+        if (!whyRow || !whyRow.dataset || !whyRow.dataset.tierRun) return;
+        const rail = root.querySelector(`td.tier-rail[data-tier-run="${CSS.escape(whyRow.dataset.tierRun)}"]`);
+        if (rail) {
+          const base = Number(rail.dataset.baseSpan || rail.rowSpan || 1);
+          const openCnt = root.querySelectorAll(`tr.qm-why-row[data-tier-run="${CSS.escape(whyRow.dataset.tierRun)}"]:not([hidden])`).length;
+          rail.rowSpan = Math.max(1, base + openCnt);
+        }
+      };
+      const setOpen = (id, open) => {
+        const target = id ? document.getElementById(id) : null;
+        if (!target) return;
+        if (target.dataset && target.dataset.dynamicRow === "1") {
+          const anchor = root.querySelector(`tr[data-why-anchor="${CSS.escape(id)}"]`);
+          const existing = root.querySelector(`tr.qm-why-row[data-why-live="${CSS.escape(id)}"]`);
+          if (open && !existing && anchor) {
+            const tr = document.createElement("tr");
+            tr.className = "qm-why-row";
+            tr.dataset.whyLive = id;
+            if (anchor.dataset.tierRun) tr.dataset.tierRun = anchor.dataset.tierRun;
+            const td = document.createElement("td");
+            td.colSpan = Number(target.dataset.colspan || 11);
+            td.innerHTML = target.innerHTML;
+            tr.appendChild(td);
+            anchor.insertAdjacentElement("afterend", tr);
+            tr.addEventListener("click", (ev) => ev.stopPropagation());
+            tr.querySelectorAll("[data-why-close]").forEach(cb => cb.addEventListener("click", (ev) => {
+              ev.stopPropagation();
+              setOpen(id, false);
+            }));
+            syncRunRowspan(tr, 1);
+          } else if (!open && existing) {
+            const runId = existing.dataset.tierRun;
+            existing.remove();
+            if (runId) {
+              const rail = root.querySelector(`td.tier-rail[data-tier-run="${CSS.escape(runId)}"]`);
+              if (rail) {
+                const base = Number(rail.dataset.baseSpan || 1);
+                const openCnt = root.querySelectorAll(`tr.qm-why-row[data-tier-run="${CSS.escape(runId)}"]`).length;
+                rail.rowSpan = Math.max(1, base + openCnt);
+              }
+            }
+          }
+        } else {
+          target.hidden = !open;
+        }
+        root.querySelectorAll(`[data-why-toggle="${CSS.escape(id)}"]`).forEach(b => {
+          b.setAttribute("aria-expanded", String(open));
+        });
+      };
+      root.querySelectorAll("[data-why-toggle]").forEach(btn => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const id = btn.dataset.whyToggle;
+          const isOpen = btn.getAttribute("aria-expanded") === "true";
+          setOpen(id, !isOpen);
+        });
+      });
+      root.querySelectorAll("[data-why-close]").forEach(btn => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          setOpen(btn.dataset.whyClose, false);
+        });
+      });
+      root.querySelectorAll(".qm-why-panel, .qm-why-row").forEach(el => {
+        el.addEventListener("click", (e) => e.stopPropagation());
+      });
     }
     function isHardwareMode() { return state.browseMode === "hardware"; }
     function modelMetaByKey(key) {
@@ -4759,8 +4953,14 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
                 : "";
               const fidTxt = s ? (state.qualityMode === "excl_rm" ? fmtFid(exclRmFid(s)) : fmtFid(s.fidelity_pct)) : "-";
               const klTxt = s ? `${fmtNum(qualityKlVal(s), 5)} KL` : "-";
+              const deskWhyId = `qm-why-grp-${tier.slug}-${idx}`;
               const qmTip = `QuantMark Score ${ev.score.toFixed(1)} = 100 * QualityFit(${ev.qFit.toFixed(3)}) * ContextFit(${ev.cFit.toFixed(3)}) * HostFit(${ev.hFit.toFixed(2)})`;
-              const qmCellHtml = `<div class="qm-score-main" title="${esc(qmTip)}">${ev.score.toFixed(1)}</div><div class="score-sub">/ 100</div>`;
+              const qmCellHtml = `
+                <div class="qm-score-row">
+                  <span class="qm-score-main" title="${esc(qmTip)}">${ev.score.toFixed(1)}</span>
+                  <button class="qm-why-btn" type="button" data-why-toggle="${esc(deskWhyId)}" aria-expanded="false" aria-controls="${esc(deskWhyId)}" aria-label="Why is this ranked here?" title="Why is this ranked here?">?</button>
+                </div>
+                <div class="score-sub">/ 100</div>`;
               const fidCellHtml = `<div class="score-main ${scCls}">${esc(fidTxt)}</div><div class="score-sub">${esc(klTxt)}</div>`;
               const nvmeRow = isNvmeStreamedOffload(a);
               const vramMain = (tier.kind === "unified" && !nvmeRow) ? `${memOf(a).total.toFixed(1)} GiB total` : `${memOf(a).vram.toFixed(1)} GiB VRAM`;
@@ -4801,6 +5001,9 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
                       ${hfLink}
                     </div>
                   </td>
+                </tr>
+                <tr class="qm-why-row" id="${esc(deskWhyId)}" hidden>
+                  <td colspan="10">${rankWhyPanelHtml(a, ev, { whyId: deskWhyId, closeId: deskWhyId, rankIdx: idx, totalInGroup: items.length, tierLabel: tier.label, isUnified: tier.kind === "unified", isQmRanked: isQm, rowWrapped: true })}</td>
                 </tr>`;
             }).join("");
 
@@ -4813,8 +5016,14 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
               const mHfLink = mHfHref ? `<a class="repo-pill" href="${esc(mHfHref)}" target="_blank" rel="noopener noreferrer">HF &#8599;</a>` : "";
               const fidTxt = s ? fmtFid(s.fidelity_pct) : "-";
               const klTxt = s ? `${fmtNum(s.macro_all_kl, 5)} KL` : "-";
+              const cvar = metricVal(a, "cvar");
+              const cvarMobTxt = cvar === null ? (isNulledLegacyCvar(s) ? "Excl." : "-") : fmtKl(cvar);
               const st = s ? (s.benchmax_status || "N/A") : "N/A";
               const m = memOf(a);
+              const mobWhyId = `qm-why-mob-${tier.slug}-${idx}`;
+              const fourthStatHtml = isQm
+                ? `<div class="m-stat"><div class="m-stat-label">Fidelity</div><div class="m-stat-val ${scCls}">${esc(fidTxt)}</div></div>`
+                : `<div class="m-stat"><div class="m-stat-label">QM Score</div><div class="m-stat-val">${ev.score.toFixed(1)}</div></div>`;
               return `
                 <article class="m-card${isPinned ? " row-pinned" : ""}" data-slug="${esc(a.slug)}" tabindex="0" style="border-left:3px solid ${tier.color}">
                   <div class="m-card-head">
@@ -4832,18 +5041,22 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
                       </div>
                     </div>
                     <div class="m-score-box">
-                      <div class="${isQm ? "qm-score-main" : `m-score-num ${scCls}`}">${isQm ? ev.score.toFixed(1) : esc(fidTxt)}</div>
-                      <div class="m-score-sub">${isQm ? `${esc(fidTxt)} · QM` : `${esc(klTxt)}`}</div>
+                      <div class="qm-score-row">
+                        <span class="${isQm ? "qm-score-main" : `m-score-num ${scCls}`}">${isQm ? ev.score.toFixed(1) : esc(fidTxt)}</span>
+                        <button class="qm-why-btn" type="button" data-why-toggle="${esc(mobWhyId)}" aria-expanded="false" aria-controls="${esc(mobWhyId)}" aria-label="Why is this ranked here?" title="Why is this ranked here?">?</button>
+                      </div>
+                      <div class="m-score-sub">${isQm ? "QM / 100" : esc(klTxt)}</div>
                     </div>
                   </div>
                   <div class="m-stats">
                     <div class="m-stat"><div class="m-stat-label">${(tier.kind === "unified" && !isNvmeStreamedOffload(a)) ? "Total Pool" : "GPU VRAM"}</div><div class="m-stat-val">${runtimeFootprintGib(a, tier.kind === "unified").toFixed(1)} GiB</div></div>
                     <div class="m-stat"><div class="m-stat-label">${isNvmeStreamedOffload(a) ? "NVMe Engram" : "Host RAM"}</div><div class="m-stat-val">${isNvmeStreamedOffload(a) ? (m.ram > 0 ? `+${m.ram.toFixed(1)} GiB` : "0 GiB") : (tier.kind === "unified" ? "Shared" : (m.ram > 0 ? `+${m.ram.toFixed(1)} GiB` : "0 GiB"))}</div></div>
                     <div class="m-stat"><div class="m-stat-label">Est. Max Ctx</div><div class="m-stat-val">${ev.maxCtx !== null ? esc(fmtCtxTokens(ev.maxCtx)) : "Unknown"}</div></div>
-                    <div class="m-stat"><div class="m-stat-label">QM Score</div><div class="m-stat-val">${ev.score.toFixed(1)}</div></div>
-                    <div class="m-stat"><div class="m-stat-label">Fidelity</div><div class="m-stat-val ${scCls}">${esc(fidTxt)}</div></div>
+                    ${fourthStatHtml}
+                    <div class="m-stat"><div class="m-stat-label">Tail CVaR-5%</div><div class="m-stat-val">${esc(cvarMobTxt)}</div></div>
                     <div class="m-stat"><div class="m-stat-label">Benchmax</div><div class="m-stat-val ${bmClass(st)}">${esc(st)}</div></div>
                   </div>
+                  ${rankWhyPanelHtml(a, ev, { whyId: mobWhyId, closeId: mobWhyId, rankIdx: idx, totalInGroup: items.length, tierLabel: tier.label, isUnified: tier.kind === "unified", isQmRanked: isQm })}
                   <div class="m-card-foot">
                     ${domainMiniVisual(s)}
                     <div class="row-actions">
@@ -4898,7 +5111,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
 
       const bindActivate = (el, slug) => {
         el.addEventListener("click", (e) => {
-          if (e.target && e.target.closest && e.target.closest(".pin-col, .pin-check-wrap, .pin-check, a.repo-pill, [data-compare-slug]")) return;
+          if (e.target && e.target.closest && e.target.closest(".pin-col, .pin-check-wrap, .pin-check, a.repo-pill, [data-compare-slug], .qm-why-btn, .qm-why-panel, .qm-why-row")) return;
           openDrawer(slug, "domains");
         });
         el.addEventListener("keydown", (e) => {
@@ -4960,6 +5173,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
           renderTable();
         });
       });
+      wireWhyToggles(groupedEl);
 
       syncPinUi();
       syncRigUi();
@@ -5043,17 +5257,19 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       const tiers = visible.map(fidelityTier);
       const isQmRig = state.rankMode === "qmscore" && showCtxCol;
       const groupByTier = state.sortKey === "kl" && state.qualityMode !== "nkl" && !isQmRig;
-      const runInfo = visible.map(() => ({ start: false, span: 1 }));
+      const runInfo = visible.map(() => ({ start: false, span: 1, runId: 0 }));
       if (groupByTier) {
         let i = 0;
         while (i < tiers.length) {
           let j = i + 1;
           while (j < tiers.length && tiers[j].id === tiers[i].id) j += 1;
-          runInfo[i] = { start: true, span: j - i };
+          runInfo[i] = { start: true, span: j - i, runId: i };
+          for (let k = i + 1; k < j; k++) runInfo[k] = { start: false, span: j - i, runId: i };
           i = j;
         }
       }
       const maxCvar = Math.max(0, ...rows.map(a => metricVal(a, "cvar") ?? 0));
+      const flatWhyTemplates = [];
       body.innerHTML = visible.map((a, idx) => {
         const s = primarySlice(a);
         const t = tiers[idx];
@@ -5084,8 +5300,26 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         const bestFit = !ev ? bestFitTierEval(a) : null;
         const flatEv = ev || (bestFit ? bestFit.ev : null);
         const flatTierLbl = ev ? (rigNow.shortLabel || rigNow.label || "") : (bestFit ? bestFit.tier.shortLabel : "");
+        const flatTierFullLbl = ev ? (rigNow.label || rigNow.shortLabel || "") : (bestFit ? bestFit.tier.label : "");
+        const flatIsUnified = ev ? Boolean(rigNow.unified) : Boolean(bestFit && bestFit.tier.kind === "unified");
+        const flatWhyId = `qm-why-flat-${idx}`;
+        if (flatEv) {
+          const panelHtml = rankWhyPanelHtml(a, flatEv, {
+            whyId: flatWhyId,
+            closeId: flatWhyId,
+            rankIdx: ev ? idx : null,
+            totalInGroup: ev ? rows.length : null,
+            tierLabel: flatTierFullLbl,
+            isUnified: flatIsUnified,
+            isQmRanked: isQmRig || state.sortKey === "qm",
+            isBestFitFallback: !ev,
+            rowWrapped: true,
+          });
+          const colSpan = (showCtxCol ? 13 : 12) - (groupByTier ? 1 : 0);
+          flatWhyTemplates.push(`<template id="${esc(flatWhyId)}" data-dynamic-row="1" data-colspan="${colSpan}">${panelHtml}</template>`);
+        }
         const qmCellFlatHtml = flatEv
-          ? `<div class="qm-score-main" title="${esc(`QuantMark Score ${flatEv.score.toFixed(1)} (${flatTierLbl}) = 100 * Q(${flatEv.qFit.toFixed(3)}) * C(${flatEv.cFit.toFixed(3)}) * H(${flatEv.hFit.toFixed(2)})`)}">${flatEv.score.toFixed(1)}</div><div class="score-sub">${esc(flatTierLbl)}</div>`
+          ? `<div class="qm-score-row"><span class="qm-score-main" title="${esc(`QuantMark Score ${flatEv.score.toFixed(1)} (${flatTierLbl}) = 100 * Q(${flatEv.qFit.toFixed(3)}) * C(${flatEv.cFit.toFixed(3)}) * H(${flatEv.hFit.toFixed(2)})`)}">${flatEv.score.toFixed(1)}</span><button class="qm-why-btn" type="button" data-why-toggle="${esc(flatWhyId)}" aria-expanded="false" aria-controls="${esc(flatWhyId)}" aria-label="Why is this ranked here?" title="Why is this ranked here?">?</button></div><div class="score-sub">${esc(flatTierLbl)}</div>`
           : `<span class="cell-na" title="Exceeds standard hardware tiers at 128K context">-</span>`;
         const scoreBlockHtml = `<div class="score-main ${scCls}">${esc(scoreMainTxt)}</div><div class="score-sub">${esc(scoreSubTxt)}</div>`;
         const cvarHtml = cvar === null
@@ -5105,13 +5339,13 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
               : (ri.span === 2
                 ? `<span class="tier-rail-lbl">${esc(t.code)} · ${esc(t.short)}</span>`
                 : `<span class="tier-rail-mini">${esc(t.code)}</span>`);
-            railCell = `<td class="tier-rail tier-${t.id}" rowspan="${ri.span}" title="Tier ${esc(t.code)}: ${esc(t.name)} (${esc(t.range)} fidelity) - ${ri.span} quant${ri.span === 1 ? "" : "s"}">${lbl}</td>`;
+            railCell = `<td class="tier-rail tier-${t.id}" data-tier-run="${ri.runId}" data-base-span="${ri.span}" rowspan="${ri.span}" title="Tier ${esc(t.code)}: ${esc(t.name)} (${esc(t.range)} fidelity) - ${ri.span} quant${ri.span === 1 ? "" : "s"}">${lbl}</td>`;
           }
         } else {
           railCell = `<td class="tier-rail tier-${t.id}" title="Tier ${esc(t.code)}: ${esc(t.name)} (${esc(t.range)} fidelity)"><span class="tier-rail-mini">${esc(t.code)}</span></td>`;
         }
         return `
-          <tr class="${rowCls}" data-slug="${esc(a.slug)}" tabindex="0">
+          <tr class="${rowCls}" data-slug="${esc(a.slug)}"${flatEv ? ` data-why-anchor="${esc(flatWhyId)}"` : ""}${groupByTier ? ` data-tier-run="${ri.runId}"` : ""} tabindex="0">
             ${railCell}
             <td class="pin-col center">
               <label class="pin-check-wrap" title="${esc(pinLabel)}">
@@ -5157,6 +5391,14 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
             </td>
           </tr>`;
       }).join("");
+      let whyHost = document.getElementById("flat-why-templates");
+      if (!whyHost && flatScroll) {
+        whyHost = document.createElement("div");
+        whyHost.id = "flat-why-templates";
+        whyHost.hidden = true;
+        flatScroll.appendChild(whyHost);
+      }
+      if (whyHost) whyHost.innerHTML = flatWhyTemplates.join("");
 
       mCards.innerHTML = visible.map((a, idx) => {
         const s = primarySlice(a);
@@ -5194,11 +5436,31 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
           }
           return `${fmtNum(s.macro_all_kl, 5)} KL`;
         })();
+        const bestFitMob = !ev ? bestFitTierEval(a) : null;
+        const mobFlatEv = ev || (bestFitMob ? bestFitMob.ev : null);
+        const mobFlatTierLbl = ev ? (rigNow.label || rigNow.shortLabel || "") : (bestFitMob ? bestFitMob.tier.label : "");
+        const mobFlatUnified = ev ? Boolean(rigNow.unified) : Boolean(bestFitMob && bestFitMob.tier.kind === "unified");
+        const mobFlatWhyId = `qm-why-mflat-${idx}`;
+        const mobWhyBtn = mobFlatEv
+          ? `<button class="qm-why-btn" type="button" data-why-toggle="${esc(mobFlatWhyId)}" aria-expanded="false" aria-controls="${esc(mobFlatWhyId)}" aria-label="Why is this ranked here?" title="Why is this ranked here?">?</button>`
+          : "";
         const mScoreBoxHtml = (isQmRig && ev)
-          ? `<div class="m-score-num qm-score-main">${ev.score.toFixed(1)}</div><div class="m-score-sub ${scCls}">${esc(mScoreMain)} · ${esc(mScoreSub)}</div>`
-          : `<div class="m-score-num ${scCls}">${esc(mScoreMain)}</div><div class="m-score-sub">${esc(mScoreSub)}</div>${ev ? `<div class="m-score-sub">QM ${ev.score.toFixed(1)}</div>` : ""}`;
+          ? `<div class="qm-score-row"><span class="m-score-num qm-score-main">${ev.score.toFixed(1)}</span>${mobWhyBtn}</div><div class="m-score-sub ${scCls}">${esc(mScoreMain)} · QM / 100</div>`
+          : `<div class="qm-score-row"><span class="m-score-num ${scCls}">${esc(mScoreMain)}</span>${mobWhyBtn}</div><div class="m-score-sub">${esc(mScoreSub)}</div>${ev ? `<div class="m-score-sub">QM ${ev.score.toFixed(1)}</div>` : ""}`;
         const mCtxStatHtml = ev
           ? `<div class="m-stat"><div class="m-stat-label">Est. Max Ctx</div><div class="m-stat-val">${ctxCellHtml(ev, true)}</div></div>`
+          : "";
+        const mWhyPanelHtml = mobFlatEv
+          ? rankWhyPanelHtml(a, mobFlatEv, {
+              whyId: mobFlatWhyId,
+              closeId: mobFlatWhyId,
+              rankIdx: ev ? idx : null,
+              totalInGroup: ev ? rows.length : null,
+              tierLabel: mobFlatTierLbl,
+              isUnified: mobFlatUnified,
+              isQmRanked: isQmRig || state.sortKey === "qm",
+              isBestFitFallback: !ev,
+            })
           : "";
         return `${mHead}
           <article class="m-card tier-card tier-${t.id} ${topCls}${isPinned ? " row-pinned" : ""}" data-slug="${esc(a.slug)}" tabindex="0" aria-label="Inspect ${esc(a.display_label || a.arm)}">
@@ -5232,6 +5494,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
               <div class="m-stat"><div class="m-stat-label">L2 Proc</div><div class="m-stat-val">${a.proc && isNum(a.proc.fidelity_pct) ? fmtFid(a.proc.fidelity_pct) : "-"}</div></div>
               <div class="m-stat"><div class="m-stat-label">Benchmax</div><div class="m-stat-val ${bmClass(st)}">${bmTxt}</div></div>
             </div>
+            ${mWhyPanelHtml}
             <div class="m-card-foot">
               ${domainMiniVisual(s)}
               <div class="row-actions">
@@ -5244,7 +5507,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
 
       const bindActivate = (el, slug) => {
         el.addEventListener("click", (e) => {
-          if (e.target && e.target.closest && e.target.closest(".tier-rail, .pin-col, .pin-check-wrap, .pin-check, a.repo-pill")) return;
+          if (e.target && e.target.closest && e.target.closest(".tier-rail, .pin-col, .pin-check-wrap, .pin-check, a.repo-pill, .qm-why-btn, .qm-why-panel, .qm-why-row")) return;
           openDrawer(slug, "domains");
         });
         el.addEventListener("keydown", (e) => {
@@ -5298,6 +5561,8 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
           btn.addEventListener("click", (e) => { e.stopPropagation(); openDrawer(btn.dataset.compareSlug, "compare"); });
         });
       });
+      wireWhyToggles(body);
+      wireWhyToggles(mCards);
       syncPinUi();
 
       const fitNote = rigNow ? ` · filtered to ${rigLabel(rigNow)}` : "";
