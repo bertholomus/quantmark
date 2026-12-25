@@ -96,6 +96,7 @@ _STRICT_ORPHAN_SCALE_SUFFIXES: tuple[str, ...] = (
     "_weight_scale_inv", "_weight_scale",
 )
 _PLE_NGRAM_RX = re.compile(r"(?:^|[._])ngram_embedding(?:$|[._])")
+_HEX64_RE = re.compile(r"[0-9a-fA-F]{64}")
 _VISUAL_COMPONENTS: frozenset[str] = frozenset({
     "visual", "vision", "vision_tower", "vision_model", "aligner",
     "mm_projector", "multi_modal_projector", "embed_vision",
@@ -489,6 +490,26 @@ def _parse_json_dict(raw_str: Any, label: str) -> dict[str, Any]:
     return obj
 
 
+def _sha256_file(path: Path, cache: dict[Path, str] | None = None) -> str:
+    key = path.resolve()
+    if cache is not None and key in cache:
+        return cache[key]
+    with key.open("rb") as fh:
+        if hasattr(hashlib, "file_digest"):
+            digest = hashlib.file_digest(fh, "sha256").hexdigest()
+        else:
+            h = hashlib.sha256()
+            while True:
+                chunk = fh.read(1 << 20)
+                if not chunk:
+                    break
+                h.update(chunk)
+            digest = h.hexdigest()
+    if cache is not None:
+        cache[key] = digest
+    return digest
+
+
 def _check_safe_rel_path(ckpt_dir: Path, rel: Any, label: str) -> None:
     if not isinstance(rel, str) or not rel or "\x00" in rel or "\\" in rel or rel.startswith("/"):
         raise ValueError(f"{label}: unsafe shard path {rel!r}")
@@ -502,17 +523,23 @@ def _check_safe_rel_path(ckpt_dir: Path, rel: Any, label: str) -> None:
         return
     except ValueError:
         pass
-    # Allow Hugging Face Hub snapshot_download() symlinks (snapshots/<rev>/[sub/]<file> -> ../../[../]blobs/<sha>)
+    # Allow Hugging Face Hub snapshot_download() symlinks:
+    # - Per-repo cache:   <repo_cache>/snapshots/<rev>/[sub/]<file> -> ../../[../]blobs/<sha>
+    # - Shared hub blobs: <hub_cache>/models--*/snapshots/<rev>/[sub/]<file>
+    #                     -> ../../blobs/<etag> -> <hub_cache>/blobs/<xx>/<sha>
     for anc in root.parents:
         if anc.name == "snapshots":
-            blobs_raw = anc.parent / "blobs"
-            if blobs_raw.is_dir() and not blobs_raw.is_symlink():
-                blobs_dir = blobs_raw.resolve()
-                try:
-                    target.relative_to(blobs_dir)
-                except ValueError:
-                    pass
-                else:
+            repo_cache = anc.parent
+            blob_roots = [repo_cache / "blobs"]
+            if repo_cache.name.startswith(("models--", "datasets--", "spaces--")):
+                blob_roots.append(repo_cache.parent / "blobs")
+            for blobs_raw in blob_roots:
+                if blobs_raw.is_dir() and not blobs_raw.is_symlink():
+                    blobs_dir = blobs_raw.resolve()
+                    try:
+                        target.relative_to(blobs_dir)
+                    except ValueError:
+                        continue
                     if target != blobs_dir and target.is_file():
                         return
             break
@@ -597,11 +624,15 @@ def _validate_utq_config(
             for lkey, linfo in cfg["layers"].items():
                 if isinstance(linfo, dict) and "shard" in linfo:
                     _check_safe_rel_path(ckpt_dir, linfo["shard"], f"utq_config.json:layers[{lkey!r}].shard")
-        if "shard_sha256" in cfg and cfg["shard_sha256"] is not None:
+        if "shard_sha256" in cfg:
             if not isinstance(cfg["shard_sha256"], dict):
                 raise ValueError("utq_config.json: shard_sha256 must be a JSON object")
-            for sp in cfg["shard_sha256"]:
+            for sp, digest in cfg["shard_sha256"].items():
                 _check_safe_rel_path(ckpt_dir, sp, f"utq_config.json:shard_sha256[{sp!r}]")
+                if not isinstance(digest, str) or not _HEX64_RE.fullmatch(digest):
+                    raise ValueError(
+                        f"utq_config.json:shard_sha256[{sp!r}]: expected 64-hex SHA-256 digest, got {digest!r}"
+                    )
         if "passthrough_shards" in cfg and cfg["passthrough_shards"] is not None:
             if not isinstance(cfg["passthrough_shards"], list):
                 raise ValueError("utq_config.json: passthrough_shards must be a JSON list")
@@ -1053,6 +1084,7 @@ class UTQAdapter(QuantAdapter):
         engram_dtype: str = "bf16",
         visibility: str = "public",
         fuse_moe_experts: bool = False,
+        verify_shard_sha256: bool = True,
         _preinspected: tuple[dict[str, Any], dict[str, Any], dict[str, str], dict[str, dict[str, Any]], str | None] | None = None,
     ):
         self.ckpt_dir = Path(ckpt_dir)
@@ -1108,10 +1140,9 @@ class UTQAdapter(QuantAdapter):
         n_trellis, n_ragged, has_any_flat = self._register_utq_projections(
             shard_keys, shard_meta, raw, owners, consumed, rate_hist, declared_features
         )
-        for cfg_dir, ucfg in utq_cfgs:
+        for _, ucfg in utq_cfgs:
             if has_any_flat and "per_expert_bpw" not in (ucfg.get("required_features") or []):
                 raise ValueError("utq_config.json: .trellis_flat requires 'per_expert_bpw' in required_features")
-            self._validate_manifest_tensors(cfg_dir, ucfg, owners)
         for qcfg in hf_qcfgs:
             if has_any_flat and (
                 qcfg.get("packaging_mode") == "complete" or "required_features" in qcfg
@@ -1119,6 +1150,12 @@ class UTQAdapter(QuantAdapter):
                 raise ValueError("config.json: .trellis_flat requires 'per_expert_bpw' in required_features")
         n_int8, n_nf4, n_fp8_ple, n_fp8_pt = self._register_aux_and_plain(raw, owners, consumed, declared_features)
         self._moe_fused, self._moe_replaced_split = self._register_moe_aliases()
+        if verify_shard_sha256:
+            sha_cache: dict[Path, str] = {}
+            for cfg_dir, ucfg in utq_cfgs:
+                self._validate_shard_sha256(cfg_dir, ucfg, owners, files, sha_cache)
+        for cfg_dir, ucfg in utq_cfgs:
+            self._validate_manifest_tensors(cfg_dir, ucfg, owners)
         self._report = self._build_autopsy(files, raw, owners)
         super().__init__(AdapterSpec(
             source=self.ckpt_dir.name, format_name="utq", eval_backend=EVAL_BACKEND_DEQUANT_REF,
@@ -1424,6 +1461,50 @@ class UTQAdapter(QuantAdapter):
                     f"utq_config.json:tensors[{pfx!r}] omits signs_alias declared in shard ({entry['parts']['signs']!r})"
                 )
 
+    def _validate_shard_sha256(
+        self,
+        cfg_dir: Path,
+        ucfg: dict[str, Any],
+        owners: dict[str, str],
+        files: dict[str, Any],
+        sha_cache: dict[Path, str],
+    ) -> None:
+        raw_shas = ucfg.get("shard_sha256")
+        if not isinstance(raw_shas, dict):
+            return
+        cfg_root = cfg_dir.resolve()
+        ckpt_root = self.ckpt_dir.resolve()
+        loaded_by_name: dict[str, Path] = {}
+        scoped_loaded: dict[str, Path] = {}
+        for sname in sorted(set(owners.values())):
+            rp = Path(files[sname]["full"]).resolve()
+            loaded_by_name[sname] = rp
+            # Scope required coverage to shards lexically under cfg_dir (preserving HF Hub symlinks).
+            try:
+                (ckpt_root / sname).relative_to(cfg_root)
+            except ValueError:
+                pass
+            else:
+                scoped_loaded[sname] = rp
+        loaded_resolved = set(loaded_by_name.values())
+        covered_resolved: set[Path] = set()
+        for sp, expected in raw_shas.items():
+            target = cfg_dir / sp
+            if not target.is_file():
+                continue
+            resolved = target.resolve()
+            if resolved not in loaded_resolved:
+                continue
+            actual = _sha256_file(resolved, sha_cache)
+            if actual != expected.lower():
+                raise ValueError(
+                    f"utq_config.json:shard_sha256[{sp!r}] mismatch: expected {expected.lower()}, got {actual}"
+                )
+            covered_resolved.add(resolved)
+        missing = [sname for sname, rp in scoped_loaded.items() if rp not in covered_resolved]
+        if missing:
+            raise ValueError(f"utq_config.json:shard_sha256 missing loaded shard(s): {missing[:5]!r}")
+
     def _register_aux_and_plain(
         self, raw: dict[str, Any], owners: dict[str, str], consumed: set[str], declared_features: set[str]
     ) -> tuple[int, int, int, int]:
@@ -1460,7 +1541,7 @@ class UTQAdapter(QuantAdapter):
                     n_int8 += 1
                 elif "int8_gs64" in declared_features or k.endswith(".weight"):
                     raise ValueError(f"int8_gs64 tensor {k!r} missing companion {sc_k!r}")
-            elif dt == "U8" and (sc_k in all_keys or _is_ple_ngram_key(k) or _is_mtp_key(k)):
+            elif dt == "U8":
                 rsh = tuple(int(x) for x in raw[k]["shape"])
                 if sc_k in all_keys:
                     if sc_k in consumed:
@@ -1481,12 +1562,14 @@ class UTQAdapter(QuantAdapter):
                     }
                     n_nf4 += 1
                 elif (
-                    _is_ple_ngram_key(k)
+                    k.endswith(".weight")
+                    or _is_ple_ngram_key(k)
                     or (
-                        len(rsh) in (2, 3)
+                        _is_mtp_key(k)
+                        and len(rsh) in (2, 3)
                         and rsh[-1] >= 32
                         and rsh[-1] % 32 == 0
-                        and (k.endswith(".weight") or k.endswith("_proj"))
+                        and k.endswith("_proj")
                     )
                 ):
                     raise ValueError(f"nf4_gs64 tensor {k!r} missing companion {sc_k!r}")
