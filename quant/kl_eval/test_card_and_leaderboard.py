@@ -3057,3 +3057,20 @@ def test_local_arm_with_retired_pack_is_refused(tmp_path: Path, place: str) -> N
     mp.write_text(json.dumps(meta), encoding="utf-8")
     with pytest.raises(ValueError, match="retired"):
         bl.load_arm_record(adir, public=True)
+
+
+def test_utq_serving_recipes_pin_v020() -> None:
+    recipes = bl._build_serving_recipes({
+        "family_key": "qwen4",
+        "format": "utq",
+        "hf_repo": "swbiggart/Qwen4-35B-A3B-UTQ-4.0bpw-19G",
+        "hf_repo_url": "https://huggingface.co/swbiggart/Qwen4-35B-A3B-UTQ-4.0bpw-19G",
+    })
+    assert [r["id"] for r in recipes] == ["qwen4-utq-vllm", "qwen4-utq-mlx", "qwen4-utq-verify"]
+    for r in recipes:
+        assert "0.1.0" not in r["cmd"]
+        assert "0.1.0" not in r["summary"]
+        assert "0.2.0" in r["cmd"]
+    src = Path(bl.__file__).read_text(encoding="utf-8")
+    assert '1.0-6.0 bpw trellis quantization format' in src
+    assert 'PLE stored as NF4, FP8, or BF16; auxiliary projections optionally INT8.' in src

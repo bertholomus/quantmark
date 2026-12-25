@@ -3113,10 +3113,10 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
                 rid=f"{fam}-utq-vllm",
                 title="vLLM Server (UTQ CUDA)",
                 engine="vLLM + utq",
-                hardware="NVIDIA CUDA (16-32 GB VRAM)",
-                summary="Install utq==0.1.0 and serve the unmodified utq.v1 safetensors checkpoint in vLLM.",
+                hardware="NVIDIA CUDA (8-32 GB VRAM)",
+                summary="Install utq==0.2.0 and serve the unmodified utq.v1 safetensors checkpoint in vLLM.",
                 url=repo_url or "https://pypi.org/project/utq/",
-                cmd=f"pip install utq==0.1.0 && vllm serve {repo} --trust-remote-code --language-model-only --gpu-memory-utilization 0.95",
+                cmd=f"pip install utq==0.2.0 && vllm serve {repo} --trust-remote-code --language-model-only --gpu-memory-utilization 0.95",
             ),
             _recipe(
                 rid=f"{fam}-utq-mlx",
@@ -3125,7 +3125,7 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
                 hardware="Apple Silicon Mac (16-64 GB)",
                 summary="Run the exact same utq.v1 safetensors checkpoint natively on Apple Silicon Metal with zero re-encoding.",
                 url=repo_url or "https://pypi.org/project/utq/",
-                cmd=f'pip install "utq[mlx,vlm]==0.1.0" tiktoken xgrammar && utq mlx generate {repo} --trust-remote-code -p "Write a Python LRU cache." -n 128',
+                cmd=f'pip install "utq[mlx,vlm]==0.2.0" tiktoken xgrammar && utq mlx generate {repo} --trust-remote-code -p "Write a Python LRU cache." -n 128',
             ),
             _recipe(
                 rid=f"{fam}-utq-verify",
@@ -3134,7 +3134,7 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
                 hardware="Any CPU / GPU",
                 summary="Verify utq.v1 shard alignment, header metadata, and SHA-256 digests directly from disk.",
                 url=repo_url or "https://pypi.org/project/utq/",
-                cmd=f"pip install --no-deps utq==0.1.0 && utq verify ./{repo.split('/')[-1]} --strict-align --check-sha256",
+                cmd=f"pip install --no-deps utq==0.2.0 && utq verify ./{repo.split('/')[-1]} --strict-align --check-sha256",
             ),
         ]
 
@@ -6980,7 +6980,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       fmt_native_base: { t: "Official Native-Precision Base Weights", b: "Unmodified upstream checkpoint shipping in native mixed FP8/FP4 or FP8+MXFP4 precision and used as the QuantMark reference teacher (KL = 0.00000, 100.00% fidelity by identity).", h: "Ranked directly in Hardware Tiers so you can see when the official base model fits your machine." },
       official_base: { t: "Official Upstream Base Weight", b: "Unmodified official release checkpoint and exact QuantMark reference teacher for this model family (KL = 0.00000, 100.00% fidelity by identity). Shown in Hardware Tiers and All scope whenever it fits the tier's usable VRAM and 128K context bar.", h: "Pick the Base checkpoint when your hardware fits it cleanly; pick a compressed quant when you need smaller VRAM or more context headroom." },
       fmt_awq: { t: "AWQ Format (Activation-Aware)", b: "Activation-Aware Weight Quantization (typically W4A16) that protects salient weight channels using activation statistics.", h: "Fast standard 4-bit GPU format supported by vLLM, SGLang, and TensorRT-LLM." },
-      fmt_utq: { t: "UTQ Format (Unified Trellis Quantization, utq.v1)", b: "Open cross-backend 1.5-6.0 bpw trellis quantization format (Apache-2.0) running unmodified safetensors shards on both NVIDIA CUDA (vLLM) and Apple Silicon (MLX/oMLX).", h: "Single checkpoint with bundled NF4 PLE and INT8 auxiliary projections." },
+      fmt_utq: { t: "UTQ Format (Unified Trellis Quantization, utq.v1)", b: "Open cross-backend 1.0-6.0 bpw trellis quantization format (Apache-2.0) running unmodified safetensors shards on both NVIDIA CUDA (vLLM) and Apple Silicon (MLX/oMLX).", h: "PLE stored as NF4, FP8, or BF16; auxiliary projections optionally INT8." },
       fmt_lamq: { t: "Quantization Format", b: "Weight compression format used to quantize this model checkpoint.", h: "Compare across formats on the Pareto chart to see which gives the best fidelity at your size budget." },
       eval_backend_dequant: {
         t: "Eval Backend: dequant_ref_only",
