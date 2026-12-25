@@ -1411,3 +1411,208 @@ def test_final_review_hardening_guards(tmp_path: Path):
         UTQAdapter(idx_root)
     with pytest.raises(ValueError, match="min_reader_version"):
         resolve_adapter(idx_root)
+
+
+def test_u8_weight_and_shard_sha256_guards(tmp_path: Path, monkeypatch):
+    from quant.kl_eval.loaders import utq_adapter as ua
+
+    rng = np.random.default_rng(707)
+
+    # 1. U8 .weight without .weight_scale fails closed across arbitrary prefixes/shapes,
+    #    while plain U8 masks and F8_E4M3 + U8 UE8M0 scales still load cleanly
+    d_u8_ok = tmp_path / "u8_plain_mask"
+    d_u8_ok.mkdir()
+    save_np(_dense_trellis(rng, 1, 16, 4, "proj"), str(d_u8_ok / "t.safetensors"), metadata=_meta(codebook_id="0"))
+    nf4_w = torch.from_numpy(rng.integers(0, 256, size=(4, 64), dtype=np.uint8))
+    nf4_s = torch.from_numpy((rng.random((4, 2), dtype=np.float32) * 0.2 + 0.01).astype(np.float16))
+    save_file({
+        "model.state_mask": torch.tensor([1, 0, 1, 0], dtype=torch.uint8),
+        "model.layers.0.aux_proj.weight": nf4_w,
+        "model.layers.0.aux_proj.weight_scale": nf4_s,
+        "model.layers.0.fp8_proj.weight": torch.ones((4, 8), dtype=torch.float8_e4m3fn),
+        "model.layers.0.fp8_proj.scale": torch.full((4, 2), 128, dtype=torch.uint8),
+    }, str(d_u8_ok / "a.safetensors"))
+    ad_u8_ok = UTQAdapter(d_u8_ok)
+    assert ad_u8_ok.tensor_kind("model.state_mask") == "plain"
+    assert ad_u8_ok.load_tensor("model.state_mask").dtype == torch.uint8
+    assert ad_u8_ok.tensor_kind("model.layers.0.aux_proj.weight") == "nf4_gs64"
+    assert ad_u8_ok.tensor_kind("model.layers.0.fp8_proj.weight") == "fp8_passthrough"
+
+    for lbl, tname, shape in (
+        ("u8_weight_2d", "model.layers.0.mlp.gate_proj.weight", (4, 64)),
+        ("u8_weight_small", "foo.weight", (4, 8)),
+        ("u8_weight_1d", "bar.weight", (16,)),
+    ):
+        d_bad = tmp_path / lbl
+        d_bad.mkdir()
+        save_np(_dense_trellis(rng, 1, 16, 4, "proj"), str(d_bad / "t.safetensors"), metadata=_meta(codebook_id="0"))
+        save_file({tname: torch.zeros(shape, dtype=torch.uint8)}, str(d_bad / "a.safetensors"))
+        with pytest.raises(ValueError, match="missing companion"):
+            UTQAdapter(d_bad)
+        with pytest.raises(ValueError, match="missing companion"):
+            resolve_adapter(d_bad)
+
+    # 2. shard_sha256 verification: exact match (case-insensitive hex), verify_shard_sha256=False,
+    #    unloaded sibling skip, multi-subdir configs, HF Hub symlink, and zero-hash detection;
+    #    mismatch, null/malformed digest, omitted loaded shard, duplicate alias mismatch, and root mismatch fail
+    d_sha = tmp_path / "sha_ok"
+    d_sha.mkdir()
+    t_path = d_sha / "t.safetensors"
+    a_path = d_sha / "a.safetensors"
+    save_np(_dense_trellis(rng, 1, 16, 4, "proj"), str(t_path), metadata=_meta(codebook_id="0"))
+    save_file({"model.norm.weight": torch.ones((16,), dtype=torch.bfloat16)}, str(a_path))
+    t_sha = hashlib.sha256(t_path.read_bytes()).hexdigest()
+    a_sha = hashlib.sha256(a_path.read_bytes()).hexdigest()
+    bad_t_sha = ("0" if t_sha[0] != "0" else "1") + t_sha[1:]
+
+    (d_sha / "utq_config.json").write_text(json.dumps(_cfg(
+        tensors={"proj": {"shard": "t.safetensors"}},
+        shard_sha256={"t.safetensors": t_sha.upper(), "a.safetensors": a_sha},
+    )))
+    hash_calls: list[Path] = []
+    orig_sha = ua._sha256_file
+    def _spy_sha(path: Path, cache=None) -> str:
+        hash_calls.append(Path(path))
+        return orig_sha(path, cache)
+    monkeypatch.setattr(ua, "_sha256_file", _spy_sha)
+    assert is_utq_checkpoint(d_sha)
+    assert hash_calls == []
+    assert isinstance(resolve_adapter(d_sha), UTQAdapter)
+    assert len(hash_calls) == 2
+
+    # Unloaded sibling entries (absent or present) in shard_sha256 are NOT hashed when only loaded shards are checked
+    hash_calls.clear()
+    (d_sha / "utq_config.json").write_text(json.dumps(_cfg(
+        tensors={"proj": {"shard": "t.safetensors"}},
+        shard_sha256={"t.safetensors": t_sha, "a.safetensors": a_sha, "unloaded_sibling.safetensors": bad_t_sha},
+    )))
+    assert isinstance(UTQAdapter(d_sha), UTQAdapter)
+    assert len(hash_calls) == 2
+
+    for lbl, sha_map, pattern in (
+        ("wrong_hex", {"t.safetensors": bad_t_sha, "a.safetensors": a_sha}, "mismatch"),
+        ("null_map", None, "JSON object"),
+        ("malformed_hex", {"t.safetensors": "not-a-sha", "a.safetensors": a_sha}, "expected 64-hex"),
+        ("non_str_hex", {"t.safetensors": 123, "a.safetensors": a_sha}, "expected 64-hex"),
+        ("empty_map", {}, "missing loaded shard"),
+        ("omitted_loaded", {"t.safetensors": t_sha}, "missing loaded shard"),
+        ("dup_alias_mismatch", {"t.safetensors": t_sha, "./t.safetensors": bad_t_sha, "a.safetensors": a_sha}, "mismatch"),
+    ):
+        (d_sha / "utq_config.json").write_text(json.dumps(_cfg(
+            tensors={"proj": {"shard": "t.safetensors"}},
+            shard_sha256=sha_map,
+        )))
+        with pytest.raises(ValueError, match=pattern):
+            UTQAdapter(d_sha)
+        with pytest.raises(ValueError, match=pattern):
+            resolve_adapter(d_sha)
+
+    # verify_shard_sha256=False skips content hashing (while still enforcing config JSON/hex schema)
+    hash_calls.clear()
+    (d_sha / "utq_config.json").write_text(json.dumps(_cfg(
+        tensors={"proj": {"shard": "t.safetensors"}},
+        shard_sha256={"t.safetensors": bad_t_sha, "a.safetensors": a_sha},
+    )))
+    assert isinstance(UTQAdapter(d_sha, verify_shard_sha256=False), UTQAdapter)
+    assert hash_calls == []
+
+    # Non-UTQ folder resolution never hashes
+    d_plain = tmp_path / "plain_bf16"
+    d_plain.mkdir()
+    save_file({"model.norm.weight": torch.ones((16,), dtype=torch.bfloat16)}, str(d_plain / "model.safetensors"))
+    assert isinstance(resolve_adapter(d_plain), HFQuantAdapter)
+    assert hash_calls == []
+
+    # Multi-subdir indexed checkpoint with per-directory utq_config.json + shard_sha256 loads cleanly
+    d_multi = tmp_path / "multi_sub_sha"
+    (d_multi / "a").mkdir(parents=True)
+    (d_multi / "b").mkdir(parents=True)
+    (d_multi / "a" / "x.safetensors").write_bytes(t_path.read_bytes())
+    (d_multi / "b" / "y.safetensors").write_bytes(a_path.read_bytes())
+    (d_multi / "model.safetensors.index.json").write_text(json.dumps({
+        "weight_map": {
+            "proj.trellis": "a/x.safetensors",
+            "proj.scales": "a/x.safetensors",
+            "proj.signs": "a/x.safetensors",
+            "model.norm.weight": "b/y.safetensors",
+        },
+    }))
+    (d_multi / "a" / "utq_config.json").write_text(json.dumps(_cfg(
+        tensors={"proj": {"shard": "x.safetensors"}},
+        shard_sha256={"x.safetensors": t_sha},
+    )))
+    cfg_b = _cfg(shard_sha256={"y.safetensors": a_sha})
+    cfg_b.pop("tensors", None)
+    (d_multi / "b" / "utq_config.json").write_text(json.dumps(cfg_b))
+    assert isinstance(resolve_adapter(d_multi), UTQAdapter)
+
+    # HF Hub snapshots/<rev>/ -> ../../blobs/<digest> symlink verifies against real blob bytes
+    hub = tmp_path / "hf_hub_sha"
+    snap = hub / "snapshots" / "rev1"
+    blobs = hub / "blobs"
+    snap.mkdir(parents=True)
+    blobs.mkdir(parents=True)
+    blob_t = blobs / t_sha
+    blob_t.write_bytes(t_path.read_bytes())
+    (snap / "t.safetensors").symlink_to(Path("..") / ".." / "blobs" / t_sha)
+    (snap / "utq_config.json").write_text(json.dumps(_cfg(
+        tensors={"proj": {"shard": "t.safetensors"}},
+        shard_sha256={"t.safetensors": t_sha},
+    )))
+    assert isinstance(resolve_adapter(snap), UTQAdapter)
+    (snap / "utq_config.json").write_text(json.dumps(_cfg(
+        tensors={"proj": {"shard": "t.safetensors"}},
+        shard_sha256={"t.safetensors": bad_t_sha},
+    )))
+    with pytest.raises(ValueError, match="mismatch"):
+        resolve_adapter(snap)
+
+    # HF Hub 2.x shared blob store double-symlink:
+    # <hub>/models--org--repo/snapshots/<rev>/t.safetensors -> ../../blobs/<etag> -> ../../blobs/<xx>/<sha>
+    shared_hub = tmp_path / "hf_shared_hub"
+    shared_blob = shared_hub / "blobs" / t_sha[:2] / t_sha
+    shared_blob.parent.mkdir(parents=True)
+    shared_blob.write_bytes(t_path.read_bytes())
+    repo_cache = shared_hub / "models--org--repo"
+    (repo_cache / "blobs").mkdir(parents=True)
+    (repo_cache / "snapshots" / "rev2").mkdir(parents=True)
+    (repo_cache / "blobs" / t_sha).symlink_to(Path("..") / ".." / "blobs" / t_sha[:2] / t_sha)
+    (repo_cache / "snapshots" / "rev2" / "t.safetensors").symlink_to(Path("..") / ".." / "blobs" / t_sha)
+    (repo_cache / "snapshots" / "rev2" / "utq_config.json").write_text(json.dumps(_cfg(
+        tensors={"proj": {"shard": "t.safetensors"}},
+        shard_sha256={"t.safetensors": t_sha},
+    )))
+    assert isinstance(resolve_adapter(repo_cache / "snapshots" / "rev2"), UTQAdapter)
+    # Non-models-- parent must NOT traverse to ../blobs
+    non_hub = tmp_path / "not_hf_shared"
+    non_blob = non_hub / "blobs" / t_sha[:2] / t_sha
+    non_blob.parent.mkdir(parents=True)
+    non_blob.write_bytes(t_path.read_bytes())
+    bad_snap = non_hub / "plain_dir" / "snapshots" / "rev2"
+    bad_snap.mkdir(parents=True)
+    (bad_snap / "t.safetensors").symlink_to(non_blob)
+    with pytest.raises(ValueError, match="escapes checkpoint root"):
+        resolve_adapter(bad_snap)
+
+    # Root utq_config.json with wrong shard_sha256 is still enforced on indexed weights/ subdir
+    idx_sha = tmp_path / "indexed_root_sha"
+    (idx_sha / "weights").mkdir(parents=True)
+    w_path = idx_sha / "weights" / "m.safetensors"
+    w_path.write_bytes(t_path.read_bytes())
+    (idx_sha / "model.safetensors.index.json").write_text(json.dumps({
+        "weight_map": {
+            "proj.trellis": "weights/m.safetensors",
+            "proj.scales": "weights/m.safetensors",
+            "proj.signs": "weights/m.safetensors",
+        },
+    }))
+    (idx_sha / "weights" / "utq_config.json").write_text(json.dumps(_cfg(
+        tensors={"proj": {"shard": "m.safetensors"}},
+        shard_sha256={"m.safetensors": t_sha},
+    )))
+    (idx_sha / "utq_config.json").write_text(json.dumps(_cfg(
+        tensors={"proj": {"shard": "weights/m.safetensors"}},
+        shard_sha256={"weights/m.safetensors": bad_t_sha},
+    )))
+    with pytest.raises(ValueError, match="mismatch"):
+        resolve_adapter(idx_sha)
