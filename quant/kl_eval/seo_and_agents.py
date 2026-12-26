@@ -71,6 +71,11 @@ _MODEL_ALIASES: dict[str, str] = {
     "glm53": "glm53",
     "glm-5.3-flash": "glm53",
     "glm53-flash": "glm53",
+    "glm54": "glm54",
+    "glm-5.4": "glm54",
+    "glm5.4": "glm54",
+    "glm_5.4": "glm54",
+    "glm-5.4-bf16": "glm54",
     "qwen38": "qwen38",
     "qwen3.8": "qwen38",
     "qwen3.8-27b": "qwen38",
@@ -2089,7 +2094,7 @@ def cli_best(argv: list[str] | None = None) -> int:
         prog="quantmark best",
         description="Find the best QuantMark quantization for a model, VRAM/total memory budget, and format.",
     )
-    ap.add_argument("--model", "-m", default=None, help="Model family key or name (e.g. qwen4, glm53, qwen38, mistral5-nano, gemma4-26b, gemma4-31b, muse-glimmer-30b, ds41)")
+    ap.add_argument("--model", "-m", default=None, help="Model family key or name (e.g. qwen4, glm53, glm54, qwen38, mistral5-nano, gemma4-26b, gemma4-31b, muse-glimmer-30b, ds41)")
     ap.add_argument("--vram", type=float, default=None, help="Maximum GPU VRAM budget in GiB (e.g. 24)")
     ap.add_argument(
         "--total-gib",

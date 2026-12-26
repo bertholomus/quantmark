@@ -70,6 +70,7 @@ TEACHERS = {
     "qwen4": ("Qwen/Qwen4-35B-A3B", "c93e56b88723044caa5fb44d752795e41f7a0cc8", "bf16"),
     "qwen38": ("Qwen/Qwen3.8-27B", "37561816e66b5b9153b1b64c10968c18c1e6f4a0", "bf16"),
     "glm53": ("zai-org/GLM-5.3-Flash-BF16", "f9fed3bbc82291073373d67452e9f25317ef7577", "bf16"),
+    "glm54": ("zai-org/GLM-5.4-BF16", "a546af7b525aac32187222e5fcff6a67ed960a08", "bf16"),
     "ds41": ("deepseek-ai/DeepSeek-V4.1-Flash-1214", "1589ebaad349c28fa53ee02584ff0b48c1728522", "fp8_fp4_official"),
     "gemma4-26b": ("google/gemma-4-26B-A4B-it", "4d7ae4984b7db7de8f8457170b3f1a419ee76d52", "bf16"),
     "gemma4-31b": ("google/gemma-4-31B-it", "842da3794eaa0b77d5f08bae87a17459d91ff475", "bf16"),
@@ -94,6 +95,7 @@ TEACHER_MTP_PARAMS: dict[str, int] = {
     "qwen4": 858_624_768,
     "qwen38": 424_699_392,
     "glm53": 7_432_592_416,
+    "glm54": 9_952_920_576,
     "ds41": 14_225_362_530,
     "gemma4-26b": 0,
     "gemma4-31b": 0,
@@ -112,14 +114,29 @@ PRIVATE_TEXT = re.compile(
 )
 
 
+MAX_MTP_EXCLUDED_GIB: float = 32.0
+MAX_VISUAL_EXCLUDED_GIB: float = 5.0
+MAX_CONTAINER_OVERHEAD_GIB: float = 2.0
+
+
+def mtp_excluded_limit_gib(family: str) -> float:
+    """Maximum permitted mtp_excluded_gib for a family: teacher MTP weights in BF16 (+1%), at 3 decimals."""
+    return min(MAX_MTP_EXCLUDED_GIB, round(TEACHER_MTP_PARAMS.get(family, 0) * 2 * 1.01 / 1024**3, 3))
+
+
+def aux_excluded_limit_gib(family: str) -> float:
+    """Maximum permitted sum of excluded auxiliary/container weights (MTP + visual + container overhead)."""
+    return round(mtp_excluded_limit_gib(family) + MAX_VISUAL_EXCLUDED_GIB + MAX_CONTAINER_OVERHEAD_GIB, 3)
+
+
 def mtp_excluded_error(family: str, mtp_excluded_gib: Any) -> str:
-    """Check the MTP size credit: at most 16 GiB and at most the teacher's MTP weights in BF16 (+1%)."""
+    """Check the MTP size credit: at most MAX_MTP_EXCLUDED_GIB and at most the teacher's MTP weights in BF16 (+1%)."""
     if mtp_excluded_gib is None:
         return ""
-    if not _number(mtp_excluded_gib, 0.0, 16.0):
-        return "mtp_excluded_gib outside [0.0, 16.0]"
+    if not _number(mtp_excluded_gib, 0.0, MAX_MTP_EXCLUDED_GIB):
+        return f"mtp_excluded_gib outside [0.0, {MAX_MTP_EXCLUDED_GIB:.1f}]"
     # The board stores three decimals, so compare at that precision in both gates.
-    limit = round(TEACHER_MTP_PARAMS.get(family, 0) * 2 * 1.01 / 1024**3, 3)
+    limit = mtp_excluded_limit_gib(family)
     if round(mtp_excluded_gib, 3) <= limit:
         return ""
     return (
@@ -323,17 +340,11 @@ def validate_submission_dict(
             f"{where}: abliterated/uncensored weight repo cannot be mixed into clean-base teacher KL rows"
         )
 
-    is_pinned_official_teacher = bool(
-        expected_teacher is not None
-        and hf_repo == expected_teacher[0]
-        and commit_sha == expected_teacher[1]
-    )
-    aux_cap = 10.0 if is_pinned_official_teacher else 5.0
     for key, low, high in (("disk_size_gib", .1, 2000.), ("effective_bpw", .5, 32.),
                            ("routed_bpw", .5, 32.), ("top1_match_rate", 0., 1.),
                            ("topk_coverage_rate", 0., 1.), ("topk_mass_coverage", 0., 1.),
-                           ("visual_excluded_gib", 0., 5.),
-                           ("container_overhead_gib", 0., 2.),
+                           ("visual_excluded_gib", 0., MAX_VISUAL_EXCLUDED_GIB),
+                           ("container_overhead_gib", 0., MAX_CONTAINER_OVERHEAD_GIB),
                            ("macro_all_kl", 0., 15.), ("fidelity_pct", 0., 100.)):
         if key in (
             "effective_bpw", "routed_bpw", "top1_match_rate",
@@ -355,12 +366,14 @@ def validate_submission_dict(
 
     if mtp_err := mtp_excluded_error(fam_key, data.get("mtp_excluded_gib")):
         errs.append(f"{where}: {mtp_err}")
-    mtp_excl = float(data["mtp_excluded_gib"]) if _number(data.get("mtp_excluded_gib"), 0.0, 16.0) else 0.0
-    vis_excl = float(data["visual_excluded_gib"]) if _number(data.get("visual_excluded_gib"), 0.0, 5.0) else 0.0
-    ovh_excl = float(data["container_overhead_gib"]) if _number(data.get("container_overhead_gib"), 0.0, 2.0) else 0.0
+    mtp_excl = float(data["mtp_excluded_gib"]) if _number(data.get("mtp_excluded_gib"), 0.0, MAX_MTP_EXCLUDED_GIB) else 0.0
+    vis_excl = float(data["visual_excluded_gib"]) if _number(data.get("visual_excluded_gib"), 0.0, MAX_VISUAL_EXCLUDED_GIB) else 0.0
+    ovh_excl = float(data["container_overhead_gib"]) if _number(data.get("container_overhead_gib"), 0.0, MAX_CONTAINER_OVERHEAD_GIB) else 0.0
     excl_aux = mtp_excl + vis_excl + ovh_excl
-    if excl_aux > 18.0:
-        errs.append(f"{where}: excluded auxiliary/container overhead sum ({excl_aux:.3f} GiB) exceeds 18.0 GiB")
+    excl_aux_r = round(round(mtp_excl, 3) + round(vis_excl, 3) + round(ovh_excl, 3), 3)
+    aux_limit = aux_excluded_limit_gib(fam_key)
+    if excl_aux_r > aux_limit:
+        errs.append(f"{where}: excluded auxiliary/container overhead sum ({excl_aux:.3f} GiB) exceeds {aux_limit:.3f} GiB")
 
     gpu_vram = data.get("gpu_vram_gib")
     ram_offload = data.get("ram_offload_gib")

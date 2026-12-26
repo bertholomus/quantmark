@@ -347,13 +347,17 @@ def test_mtp_exclusion_is_limited_by_the_teacher():
             valid_submission(), mtp_excluded_gib=size, disk_size_gib=33.75 + size)))
         assert (errs == []) is ok, (size, errs)
         assert ok or any("exceeds the qwen4 limit" in e for e in errs)
-    for bad in ("1.0", True, -1, float("nan"), 17.0, 10**350):
-        assert "outside [0.0, 16.0]" in vs.mtp_excluded_error("qwen4", bad), bad
+    for bad in ("1.0", True, -1, float("nan"), 33.0, 10**350):
+        assert "outside [0.0, 32.0]" in vs.mtp_excluded_error("qwen4", bad), bad
+    assert "exceeds the qwen4 limit" in vs.mtp_excluded_error("qwen4", 17.0)
     assert any("mtp_excluded_gib outside" in e for e in vs.validate_submission_dict(
         reseal(dict(valid_submission(), mtp_excluded_gib=10**350))))
     # FP4-packed teachers: the full BF16 size counts two weights per expert byte.
     assert vs.mtp_excluded_error("mistral5-nano", 6.1473) == vs.mtp_excluded_error("ds41", 15.3578) == ""
     assert vs.mtp_excluded_error("mistral5-nano", 6.3)
+    # GLM-5.4 BF16 MTP layer (9.95B params = 18.539 GiB; +1% ceiling = 18.724 GiB).
+    assert vs.mtp_excluded_error("glm54", 18.539) == vs.mtp_excluded_error("glm54", 18.724) == ""
+    assert "exceeds the glm54 limit" in vs.mtp_excluded_error("glm54", 18.8)
     # No MTP in the teacher, or no known teacher: no credit.
     for fam in ("gemma4-31b", "qwen3.8"):
         assert vs.mtp_excluded_error(fam, 0.0) == vs.mtp_excluded_error(fam, None) == ""

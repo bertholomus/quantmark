@@ -60,6 +60,11 @@ FAMILY_BUCKET_MAP = {
     "deepseek-v4.1-flash-1214": ("ds41", "DeepSeek-V4.1-Flash", "DeepSeek-V4.1-Flash-1214"),
     "glm53": ("glm53", "GLM-5.3-Flash", "GLM-5.3-Flash"),
     "glm-5.3-flash": ("glm53", "GLM-5.3-Flash", "GLM-5.3-Flash"),
+    "glm54": ("glm54", "GLM-5.4", "GLM-5.4"),
+    "glm-5.4": ("glm54", "GLM-5.4", "GLM-5.4"),
+    "glm5.4": ("glm54", "GLM-5.4", "GLM-5.4"),
+    "glm_5.4": ("glm54", "GLM-5.4", "GLM-5.4"),
+    "glm-5.4-bf16": ("glm54", "GLM-5.4", "GLM-5.4"),
     "glm53-full": ("glm53-full", "GLM-5.3", "GLM-5.3"),
     "glm-5.3": ("glm53-full", "GLM-5.3", "GLM-5.3"),
     "qwen3.8-27b": ("qwen38", "Qwen3.8-27B", "Qwen3.8-27B"),
@@ -133,6 +138,18 @@ MODEL_TEACHER_INFO: dict[str, dict[str, str]] = {
         "arch_summary": "Hybrid MoE teacher",
         "explainer": (
             "Scored token-for-token against native BF16 zai-org/GLM-5.3-Flash-BF16 teacher logits across "
+            "the frozen QuantMark v1.0 multi-domain corpus and fast_core 10-domain prefix of full_standard. "
+            "Lower Macro KL (higher Fidelity %) means closer teacher agreement."
+        ),
+    },
+    "glm54": {
+        "display_name": "GLM-5.4",
+        "short_name": "GLM-5.4",
+        "teacher_repo": "zai-org/GLM-5.4-BF16",
+        "teacher_precision": "Native BF16",
+        "arch_summary": "743B looped sparse MoE (78 physical layers, 28 looped x2 = 106 stages, 256 experts)",
+        "explainer": (
+            "Scored token-for-token against native BF16 zai-org/GLM-5.4-BF16 teacher logits across "
             "the frozen QuantMark v1.0 multi-domain corpus and fast_core 10-domain prefix of full_standard. "
             "Lower Macro KL (higher Fidelity %) means closer teacher agreement."
         ),
@@ -287,6 +304,25 @@ MODEL_OFFICIAL_REFS: dict[str, dict[str, Any]] = {
             "total_bpw": 8.189,
         },
     },
+    "glm54": {
+        "top_line": {
+            "label": "Official BF16",
+            "repo": "zai-org/GLM-5.4-BF16",
+            "precision": "BF16",
+            "fidelity_pct": 100.0,
+            "kl": 0.0,
+        },
+        "vertical_ref": {
+            "label": "Official FP8",
+            "repo": "zai-org/GLM-5.4",
+            "revision": "e123c583d8",
+            "precision": "FP8",
+            "gpu_vram_gib": 715.79,
+            "total_footprint_gib": 715.79,
+            "gpu_bpw": 8.271,
+            "total_bpw": 8.271,
+        },
+    },
     "gemma4-26b": {
         "top_line": {
             "label": "Official BF16",
@@ -383,6 +419,12 @@ MODEL_SWEET_SPOT: dict[str, dict[str, Any]] = {
         "min_fidelity_pct": 80.0,
         "rule_text": "<= 6.0 GPU bpw and >= 80% fidelity (hides near-base Q6/Q8/FP8 and broken ultra-low-bit quants)",
     },
+    "glm54": {
+        "mode": "bpw",
+        "max_gpu_bpw": 6.0,
+        "min_fidelity_pct": 80.0,
+        "rule_text": "<= 6.0 GPU bpw and >= 80% fidelity (hides near-base Q6/Q8/FP8 and broken ultra-low-bit quants)",
+    },
     "gemma4-26b": {
         "mode": "bpw",
         "max_gpu_bpw": 6.0,
@@ -463,6 +505,13 @@ MODEL_KV_SPECS: dict[str, dict[str, Any]] = {
         "native_max_ctx": 1048576,
         "source": "published",
         "source_label": "Published BF16 KV (11,969 B/tok)",
+    },
+    "glm54": {
+        "bytes_per_token_bf16": 95232.0,
+        "fixed_swa_bytes": 4128768,
+        "native_max_ctx": 1048576,
+        "source": "estimated",
+        "source_label": "Estimated from HF config.json BF16 KV (95,232 B/tok MLA + 21 full indexers + 0.004 GiB Cycle-1 SWA-128)",
     },
     "glm53-full": {
         "bytes_per_token_bf16": 95233.0,
@@ -579,7 +628,7 @@ def _is_arm_in_sweet_spot(arm: dict[str, Any], spec: dict[str, Any]) -> bool:
                 pass
     return True
 
-DEFAULT_MODEL_TABS = ("qwen4", "qwen38", "ds41", "glm53", "gemma4-26b", "gemma4-31b", "muse-glimmer-30b", "kimi", "glm53-full", "mistral5-nano", "mistral5-flash")
+DEFAULT_MODEL_TABS = ("qwen4", "qwen38", "ds41", "glm53", "glm54", "gemma4-26b", "gemma4-31b", "muse-glimmer-30b", "kimi", "glm53-full", "mistral5-nano", "mistral5-flash")
 
 # Kindling AI brand SVGs (embedded fallbacks keep standalone public exports 100% self-contained)
 KINDLING_FAVICON_SVG = (
@@ -1172,6 +1221,8 @@ def normalize_family(raw_family: str, arm_name: str = "", teacher_id: str = "") 
             return FAMILY_BUCKET_MAP["ds41"]
         if "kimi" in k:
             return FAMILY_BUCKET_MAP["kimi"]
+        if "glm-5.4" in k or "glm5.4" in k or "glm54" in k or "glm_5.4" in k:
+            return FAMILY_BUCKET_MAP["glm54"]
         if "glm-5.3-flash" in k or "glm53-flash" in k or ("glm53" in k and "full" not in k):
             return FAMILY_BUCKET_MAP["glm53"]
         if "glm-5.3" in k or "glm53-full" in k:
@@ -3184,7 +3235,7 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
             cmd=f"llama-server -hf {hf_sel} -ngl 99 -fa on -c 32768 --port 8080",
         ),
     ]
-    if fam in ("ds41", "glm53"):
+    if fam in ("ds41", "glm53", "glm54"):
         recipes.append(
             _recipe(
                 rid=f"{fam}-gguf-ik-llamacpp",
@@ -3220,7 +3271,7 @@ def _build_serving_recipes(rec: dict[str, Any]) -> list[dict[str, Any]]:
             cmd=f"lms get {repo or '<owner>/<repo>'}",
         )
     )
-    if fam not in ("ds41", "glm53"):
+    if fam not in ("ds41", "glm53", "glm54"):
         recipes.append(
             _recipe(
                 rid=f"{fam}-gguf-ollama",
@@ -7167,7 +7218,10 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       if (maxCtx !== null) {
         ctxOk = maxCtx >= MIN_CTX_TOKENS;
         if (ctxOk) {
-          const ctxFull = Math.min(isNum(kv.native_max_ctx) ? Number(kv.native_max_ctx) : CTX_FULL_ANCHOR, CTX_FULL_ANCHOR);
+          const ctxFull = Math.min(
+        (isNum(kv.native_max_ctx) && Number(kv.native_max_ctx) > CTX_ZERO_ANCHOR) ? Number(kv.native_max_ctx) : CTX_FULL_ANCHOR,
+        CTX_FULL_ANCHOR,
+      );
           const denom = Math.max(1e-9, Math.log2(ctxFull / CTX_ZERO_ANCHOR));
           cFit = Math.max(0, Math.min(1, Math.log2(maxCtx / CTX_ZERO_ANCHOR) / denom));
         }
@@ -7334,7 +7388,10 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       const fid = s ? qualityFidVal(s) : null;
       const kl = s ? qualityKlVal(s) : null;
       const kv = modelKvSpec(arm.family_key);
-      const ctxFull = Math.min(isNum(kv.native_max_ctx) ? Number(kv.native_max_ctx) : CTX_FULL_ANCHOR, CTX_FULL_ANCHOR);
+      const ctxFull = Math.min(
+        (isNum(kv.native_max_ctx) && Number(kv.native_max_ctx) > CTX_ZERO_ANCHOR) ? Number(kv.native_max_ctx) : CTX_FULL_ANCHOR,
+        CTX_FULL_ANCHOR,
+      );
       const ctxFullLbl = fmtCtxTokens(ctxFull);
       const nvme = isNvmeStreamedOffload(arm);
       const m = memOf(arm);
@@ -7351,8 +7408,10 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       } else {
         summaryTxt = `QuantMark Score is ${ev.score.toFixed(1)} / 100 on ${tierLabel || "this hardware tier"}, balancing fidelity, >= 128K context headroom, and host RAM fit.`;
       }
+      const ctxZeroLbl = fmtCtxTokens(CTX_ZERO_ANCHOR);
+      const ctxMinFit = Math.max(0, Math.min(1, Math.log2(MIN_CTX_TOKENS / CTX_ZERO_ANCHOR) / Math.max(1e-9, Math.log2(ctxFull / CTX_ZERO_ANCHOR)))).toFixed(2);
       const ctxTermDesc = ev.maxCtx !== null
-        ? `log2(MaxCtx / 32K) / log2(${ctxFullLbl} / 32K). Fits ${fmtCtxTokens(ev.maxCtx)} BF16 KV (${ev.freeGib !== null ? ev.freeGib.toFixed(1) + " GiB free" : "budget gate"}; 128K min = 0.67, ${ctxFullLbl}+ = 1.00).`
+        ? `log2(MaxCtx / ${ctxZeroLbl}) / log2(${ctxFullLbl} / ${ctxZeroLbl}). Fits ${fmtCtxTokens(ev.maxCtx)} BF16 KV (${ev.freeGib !== null ? ev.freeGib.toFixed(1) + " GiB free" : "budget gate"}; 128K min = ${ctxMinFit}, ${ctxFullLbl}+ = 1.00).`
         : `KV geometry unknown; gated by usable memory budget (${ev.freeGib !== null ? ev.freeGib.toFixed(1) + " GiB free" : "fit"}).`;
       let hostTermDesc = "";
       if (nvme && m.ram > 0) {
@@ -12898,6 +12957,13 @@ FAMILY_FOOTPRINT_SPECS: dict[str, dict[str, Any]] = {
         "host_table_gib_bounds": (0.0, 0.0),
         "bpw_mode": "total",
     },
+    "glm54": {
+        "has_host_offload_table": False,
+        "decoder_params": 743_377_032_194,
+        "total_params": 743_377_032_194,
+        "host_table_gib_bounds": (0.0, 0.0),
+        "bpw_mode": "total",
+    },
     "qwen38": {
         "has_host_offload_table": False,
         "decoder_params": 27_432_406_528,
@@ -13072,31 +13138,39 @@ def validate_leaderboard_invariants(
             disk_g = a.get("disk_size_gib")
             if not is_comm and disk_g is not None:
                 disk_f = float(disk_g)
-                mtp_excl = float(a.get("mtp_excluded_gib") or 0.0)
-                vis_excl = float(a.get("visual_excluded_gib") or 0.0)
-                ovh_excl = float(a.get("container_overhead_gib") or 0.0)
-                excl_aux = mtp_excl + vis_excl + ovh_excl
-                if (
-                    mtp_excl < 0.0
-                    or mtp_excl > 16.0
-                    or vis_excl < 0.0
-                    or vis_excl > 5.0
-                    or ovh_excl < 0.0
-                    or ovh_excl > 2.0
-                    or excl_aux > 18.0
-                ):
+                mtp_raw = a.get("mtp_excluded_gib")
+                vis_raw = a.get("visual_excluded_gib")
+                ovh_raw = a.get("container_overhead_gib")
+                mtp_ok = mtp_raw is None or vs._number(mtp_raw, 0.0, vs.MAX_MTP_EXCLUDED_GIB)
+                vis_ok = vis_raw is None or vs._number(vis_raw, 0.0, vs.MAX_VISUAL_EXCLUDED_GIB)
+                ovh_ok = ovh_raw is None or vs._number(ovh_raw, 0.0, vs.MAX_CONTAINER_OVERHEAD_GIB)
+                mtp_cap = vs.mtp_excluded_limit_gib(str(fam))
+                aux_cap = vs.aux_excluded_limit_gib(str(fam))
+                if not (mtp_ok and vis_ok and ovh_ok):
                     errs.append(
                         f"[{fam}:{arm}] Invalid excluded auxiliary weight size: "
-                        f"mtp_excluded_gib={mtp_excl:.3f}, visual_excluded_gib={vis_excl:.3f}, "
-                        f"container_overhead_gib={ovh_excl:.3f}"
+                        f"mtp_excluded_gib={mtp_raw!r}, visual_excluded_gib={vis_raw!r}, "
+                        f"container_overhead_gib={ovh_raw!r}"
                     )
-                elif abs((tot_f + excl_aux) - disk_f) >= 1.0:
-                    errs.append(
-                        f"[{fam}:{arm}] Asymmetric disk_size_gib vs total_footprint_gib: "
-                        f"disk_size_gib={disk_f:.3f} vs total_footprint_gib={tot_f:.3f} "
-                        f"(excl_aux={excl_aux:.3f}, diff={abs((tot_f + excl_aux) - disk_f):.3f} >= 1.0 GiB; "
-                        f"footprint_scope={a.get('footprint_scope')!r})"
-                    )
+                else:
+                    mtp_excl = float(mtp_raw) if mtp_raw is not None else 0.0
+                    vis_excl = float(vis_raw) if vis_raw is not None else 0.0
+                    ovh_excl = float(ovh_raw) if ovh_raw is not None else 0.0
+                    excl_aux = mtp_excl + vis_excl + ovh_excl
+                    excl_aux_r = round(round(mtp_excl, 3) + round(vis_excl, 3) + round(ovh_excl, 3), 3)
+                    if round(mtp_excl, 3) > mtp_cap or excl_aux_r > aux_cap:
+                        errs.append(
+                            f"[{fam}:{arm}] Invalid excluded auxiliary weight size: "
+                            f"mtp_excluded_gib={mtp_excl:.3f}, visual_excluded_gib={vis_excl:.3f}, "
+                            f"container_overhead_gib={ovh_excl:.3f}"
+                        )
+                    elif abs((tot_f + excl_aux) - disk_f) >= 1.0:
+                        errs.append(
+                            f"[{fam}:{arm}] Asymmetric disk_size_gib vs total_footprint_gib: "
+                            f"disk_size_gib={disk_f:.3f} vs total_footprint_gib={tot_f:.3f} "
+                            f"(excl_aux={excl_aux:.3f}, diff={abs((tot_f + excl_aux) - disk_f):.3f} >= 1.0 GiB; "
+                            f"footprint_scope={a.get('footprint_scope')!r})"
+                        )
 
             # P0-3 / B2: Teacher-consistency gate on recorded per-arm max teacher entropy diff.
             # Enforce whenever present (including fast_core-only / public_receipts local arms),

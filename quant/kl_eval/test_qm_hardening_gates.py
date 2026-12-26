@@ -421,8 +421,38 @@ def test_p0_2_ds41_disk_size_unification_and_fail_closed_gates(tmp_path: Path) -
     assert bl.validate_leaderboard_invariants(ok_large_mtp) == []
 
     bad_mtp_huge = json.loads(json.dumps(ok_large_mtp))
-    bad_mtp_huge["arms"][0]["mtp_excluded_gib"] = 17.0
+    bad_mtp_huge["arms"][0]["mtp_excluded_gib"] = 27.5
     assert any("Invalid excluded auxiliary weight size" in e for e in bl.validate_leaderboard_invariants(bad_mtp_huge))
+
+    # GLM-5.4 BF16 teacher MTP (18.539 GiB) + vision (1.222 GiB) = 19.761 GiB reconciles cleanly under per-family ceiling
+    glm54_arm = {
+        "arm": "glm54-official-bf16",
+        "family_key": "glm54",
+        "trust_tier": "verified",
+        "gpu_vram_gib": 1384.648,
+        "ram_offload_gib": 0.0,
+        "total_footprint_gib": 1384.648,
+        "disk_size_gib": 1404.408,
+        "mtp_excluded_gib": 18.539,
+        "visual_excluded_gib": 1.222,
+    }
+    assert [e for e in bl.validate_leaderboard_invariants({"arms": [glm54_arm]}) if "excluded" in e or "mtp_excluded" in e] == []
+    glm54_over = dict(glm54_arm, mtp_excluded_gib=19.0, disk_size_gib=1404.870)
+    assert any("exceeds the glm54 limit" in e for e in bl.validate_leaderboard_invariants({"arms": [glm54_over]}))
+
+    # Malformed / NaN / bool / overflow excluded aux values must fail closed (never silently bypass disk parity)
+    for field, bad_val in (
+        ("visual_excluded_gib", float("nan")),
+        ("container_overhead_gib", float("nan")),
+        ("visual_excluded_gib", True),
+        ("container_overhead_gib", True),
+        ("mtp_excluded_gib", "abc"),
+        ("mtp_excluded_gib", 10**350),
+    ):
+        malformed = dict(glm54_arm, disk_size_gib=2000.0)
+        malformed[field] = bad_val
+        errs_m = bl.validate_leaderboard_invariants({"arms": [malformed]})
+        assert any("Invalid excluded auxiliary weight size" in e for e in errs_m), (field, bad_val, errs_m)
 
     bad_aux_gap = json.loads(json.dumps(ok_aux))
     bad_aux_gap["arms"][0]["disk_size_gib"] = bad_aux_gap["arms"][0]["total_footprint_gib"] + 3.0

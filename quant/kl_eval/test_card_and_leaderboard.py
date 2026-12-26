@@ -2988,6 +2988,9 @@ def test_grouped_hw_tiers_quantmark_score_and_pareto_bands(tmp_path: Path) -> No
                 assert why_desk.count() == 1
                 assert "Why #1 on 24 GB GPU?" in why_desk.inner_text()
                 assert "QM Score = 100" in why_desk.inner_text()
+                assert "log2(MaxCtx / 8K)" in why_desk.inner_text()
+                assert "128K min = 0.80" in why_desk.inner_text()
+                assert "log2(MaxCtx / 32K)" not in why_desk.inner_text()
                 assert not page.locator("#detail-drawer.open").count()
                 why_desk.locator(".qm-why-close").click()
                 assert page.locator("#hw-tier-sec-24gb tbody tr.qm-why-row:not([hidden])").count() == 0

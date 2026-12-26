@@ -53,6 +53,7 @@ DEFAULT_FAMILY_PACKED_MAP: dict[str, str] = {
     "gemma4-31b": "gemma-4-26b-a4b",
     "ds41": "deepseek-v4.1-flash-1214",
     "glm53": "glm-5.3-flash",
+    "glm54": "glm-5.4",
     "qwen38": "qwen3.8-27b",
     "mistral5-nano": "mistral-5-nano-95b",
     "muse-glimmer-30b": "muse-glimmer-1.5-30b",
@@ -95,6 +96,8 @@ def _infer_family_from_arm(arm_dir: Path, summary: dict[str, Any], run_meta: dic
         return "qwen4"
     if "ds41" in blob or "deepseek" in blob:
         return "ds41"
+    if "glm-5.4" in blob or "glm5.4" in blob or "glm54" in blob or "glm_5.4" in blob:
+        return "glm54"
     if "glm-5.3" in blob or "glm53" in blob:
         return "glm53"
     if "qwen3.8" in blob or "qwen38" in blob:

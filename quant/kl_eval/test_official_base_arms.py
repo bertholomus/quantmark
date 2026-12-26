@@ -120,8 +120,8 @@ def test_official_base_excluded_from_bpw_equivalence_reference_hull() -> None:
     assert base_after["full"]["delta_bpw_eq_total"] is None
 
 
-def test_validate_submission_aux_cap_requires_pinned_official_teacher() -> None:
-    """M5: 10 GiB excluded aux cap applies ONLY to the pinned official teacher repo+SHA, never arbitrary bf16 repos."""
+def test_validate_submission_aux_cap_enforces_per_family_mtp_limit() -> None:
+    """Per-family MTP/aux cap rejects values above the pinned teacher's BF16 MTP limit while permitting valid official teacher aux."""
     # Start from a valid sealed official base receipt if available, else construct minimal valid dict
     teacher_repo, teacher_rev, teacher_dtype = vs.TEACHERS["ds41"]
     base_sub = {
@@ -157,9 +157,9 @@ def test_validate_submission_aux_cap_requires_pinned_official_teacher() -> None:
         "by_domain": {"coding": 0.01},
     }
     too_big = dict(base_sub)
-    too_big["mtp_excluded_gib"] = 17.5
+    too_big["mtp_excluded_gib"] = 27.5
     errs_over_cap = vs.validate_submission_dict(too_big)
-    assert any("exceeds 18.0 GiB" in e or "mtp_excluded_gib outside [0.0, 16.0]" in e for e in errs_over_cap), errs_over_cap
+    assert any("exceeds the ds41 limit" in e or "mtp_excluded_gib outside" in e for e in errs_over_cap), errs_over_cap
 
     teacher_sub = dict(base_sub)
     teacher_sub["hf_repo"] = teacher_repo
