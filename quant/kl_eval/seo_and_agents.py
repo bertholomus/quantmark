@@ -113,6 +113,7 @@ _FORMAT_ALIASES: dict[str, str] = {
     "bf16": "bf16",
     "nvfp4": "nvfp4",
     "int4": "int4",
+    "int8": "int8",
     "lamq": "lamq",
 }
 
@@ -2096,7 +2097,7 @@ def cli_best(argv: list[str] | None = None) -> int:
         default=None,
         help="Maximum total runtime memory budget in GiB (GPU VRAM + System RAM offload, or GPU VRAM only for NVMe-streamed tables like ds41; e.g. 64)",
     )
-    ap.add_argument("--format", dest="fmt", default="any", help="Quant format filter: any, gguf, exlr8, fitq, fitq2, exl3, fp8, nvfp4, int4, lamq, mlx")
+    ap.add_argument("--format", dest="fmt", default="any", help="Quant format filter: any, gguf, exlr8, fitq, fitq2, exl3, fp8, nvfp4, int4, int8, lamq, mlx")
     ap.add_argument("--top", type=int, default=1, help="Number of top matching picks to return (default: 1)")
     ap.add_argument("--json", dest="as_json", action="store_true", help="Emit machine-readable JSON")
     ap.add_argument("--list-models", action="store_true", help="List available active model families and exit")

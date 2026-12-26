@@ -1032,6 +1032,8 @@ def detect_quant_format(
         return "fp8"
     if "fractional_q4" in qmethod or "int4" in qmethod or "int4" in low_name:
         return "int4"
+    if "int8" in qmethod or "int8" in low_name:
+        return "int8"
     if all(dt in ("BF16", "F16", "F32") for dt in dtypes if dt):
         return "bf16_or_fp16"
     return "safetensors_custom"

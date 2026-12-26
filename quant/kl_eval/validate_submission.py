@@ -41,7 +41,7 @@ SCHEMA_VERSIONS = (SCHEMA_VERSION, SCHEMA_VERSION_V11)
 LOGIT_HASH_SPEC = "argmax_i32_top1lp_q100_v1"
 ROW_RECEIPT_KEYS = {"row_id", "domain", "slice", "scored_tokens", "row_kl", "row_top1_pct", "row_logit_hash"}
 RECEIPT_FIELDS = ("logit_hash_spec", "row_receipts_sha256", "row_receipts")
-VALID_FORMATS = {"gguf", "exl3", "nvfp4", "int4", "fp8", "fp8-fp4", "fp8-mxfp4", "bf16", "awq", "mlx", "exlr8", "exlr8-v2", "fitq", "fitq2", "fitqp", "ftq", "lamq", "utq", "htr", "rad", "mxfp4"}
+VALID_FORMATS = {"gguf", "exl3", "nvfp4", "int4", "int8", "fp8", "fp8-fp4", "fp8-mxfp4", "bf16", "awq", "mlx", "exlr8", "exlr8-v2", "fitq", "fitq2", "fitqp", "ftq", "lamq", "utq", "htr", "rad", "mxfp4"}
 # First exact full_standard packs (2026-12-23) for models that scale their output. Muse had no output
 # scaling, and the runner of that time capped Gemma student logits twice. Scores made with them are wrong.
 RETIRED_PACK_SHA256 = {

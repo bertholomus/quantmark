@@ -643,6 +643,8 @@ def _activation_quant_label(fmt: str, hf_repo: str = "") -> str:
     if f == "mxfp4":
         # MXFP4 ships with FP8 acts (MXFP4xFP8) or FP4 acts; only label W4A8 when the repo name says so.
         return "W4A8 (FP8 acts)" if "mxfp4xfp8" in str(hf_repo or "").lower() else "W4 (acts: see model card)"
+    if f == "int8":
+        return "W8 (acts: see model card)"  # INT8 checkpoints ship as W8A16 or W8A8
     return "W*A16 (BF16 acts)"
 
 
@@ -788,6 +790,8 @@ def clean_format_label(raw_fmt: str) -> str:
         return "UTQ"
     if s in ("int4", "fractional_q4"):
         return "INT4"
+    if s == "int8":
+        return "INT8"
     return raw_fmt.upper() if raw_fmt else "QUANT"
 
 
@@ -6974,6 +6978,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       fmt_exl3: { t: "EXL3 Format (ExLlamaV3)", b: "ExLlamaV3's trellis/QTIP quantization format built for high accuracy at 2-6 bits per weight on GPUs.", h: "Strong GPU fidelity-per-bit across 2-5 bpw." },
       fmt_nvfp4: { t: "NVFP4 Format (Blackwell FP4)", b: "NVIDIA Blackwell native 4-bit floating-point format (E2M1 with FP8 micro-block scaling) for hardware FP4 tensor cores.", h: "Fast hardware execution with near-4-bit footprint." },
       fmt_int4: { t: "INT4 Format (Packed 4-bit Integer)", b: "4-bit integer safetensors quantization (group-scaled INT4 weights, such as packed fractional_q4 or W4A16 INT4 checkpoints).", h: "Compact ~4-bit footprint; check whether the checkpoint uses PTQ or QAT retraining." },
+      fmt_int8: { t: "INT8 Format (8-bit Integer)", b: "8-bit integer safetensors weights with per-channel or group scales, roughly half the size of BF16 weights.", h: "Distinct from FP8 (8-bit floating point); check the model card for activation precision (W8A16 or W8A8)." },
       fmt_mxfp4: { t: "MXFP4 Format (Microscaling FP4)", b: "OCP Microscaling 4-bit floating-point format sharing a power-of-two scale exponent across 32-weight blocks.", h: "Hardware-friendly 4-bit format used in several native MoE checkpoints." },
       fmt_fp8: { t: "FP8 Format (8-bit Floating Point)", b: "8-bit floating-point weights (typically E4M3), halving BF16 weight memory while staying near-lossless.", h: "Common high-fidelity baseline (~99%+ fidelity)." },
       fmt_bf16: { t: "BF16 Official Base Weights", b: "Unmodified upstream Brain Float 16 (BF16) base checkpoint used as the QuantMark reference teacher (KL = 0.00000, 100.00% fidelity by identity).", h: "Zero quantization loss when your hardware has enough VRAM and KV headroom." },
@@ -7025,6 +7030,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       if (u === "EXL3") return "fmt_exl3";
       if (u === "NVFP4") return "fmt_nvfp4";
       if (u === "INT4") return "fmt_int4";
+      if (u === "INT8") return "fmt_int8";
       if (u === "MXFP4") return "fmt_mxfp4";
       if (u === "FP8") return "fmt_fp8";
       if (u === "BF16") return "fmt_bf16";

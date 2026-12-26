@@ -3074,3 +3074,22 @@ def test_utq_serving_recipes_pin_v020() -> None:
     src = Path(bl.__file__).read_text(encoding="utf-8")
     assert '1.0-6.0 bpw trellis quantization format' in src
     assert 'PLE stored as NF4, FP8, or BF16; auxiliary projections optionally INT8.' in src
+
+
+def test_int8_format_validation_detection_and_leaderboard_support() -> None:
+    from quant.kl_eval import inspect_quant as iq
+    from quant.kl_eval import seo_and_agents as saa
+    from quant.kl_eval import validate_submission as vs
+
+    assert "int8" in vs.VALID_FORMATS
+    assert bl.clean_format_label("int8") == "INT8"
+    assert bl._activation_quant_label("int8") == "W8 (acts: see model card)"
+    assert saa._normalize_format_query("int8") == "int8"
+    assert saa._normalize_format_query("INT8") == "int8"
+    assert saa._canonical_format({"format": "int8", "format_label": "INT8"}) == "int8"
+    assert iq.detect_quant_format("org/model-int8", ["model.safetensors"], [], {}) == "int8"
+    assert iq.detect_quant_format("org/model", ["model.safetensors"], [], {"config.json": {"quantization_config": {"quant_method": "int8"}}}) == "int8"
+    (rec,) = bl._build_serving_recipes({"family_key": "qwen4", "format": "int8", "hf_repo": "org/model-int8"})
+    assert rec["url"] == "https://huggingface.co/org/model-int8" and rec["cmd"] == ""
+    src = Path(bl.__file__).read_text(encoding="utf-8")
+    assert "fmt_int8:" in src and 'if (u === "INT8") return "fmt_int8";' in src
