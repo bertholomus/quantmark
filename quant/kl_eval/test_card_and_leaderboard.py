@@ -2952,12 +2952,23 @@ def test_grouped_hw_tiers_quantmark_score_and_pareto_bands(tmp_path: Path) -> No
                 assert page.locator("#pareto-svg [data-band-jump]").count() >= 3
                 assert page.locator("#pareto-legend .leg-band").count() >= 3
 
-                # 4. Redundant upper tier (48 GB in Sweet Spot) is collapsed by default and expands on click
+                # 4. Redundant upper tier (48 GB in Sweet Spot) is collapsed by default and expands on click;
+                #    20% maker spacing collapses Unsloth 18.6G (19.1% from Unsloth 23.0G) while keeping
+                #    EXLR8 10.6G (30.7% from EXLR8 15.3G), and 'Show all 4' reveals every qualifying variant.
                 sec48 = page.locator("#hw-tier-sec-48gb")
                 assert sec48.count() == 1
                 assert sec48.locator(".hw-group-head.is-collapsed").count() == 1
                 sec48.locator('button[data-tier-toggle="48gb"]').click()
+                slugs48_diverse = page.eval_on_selector_all("#hw-tier-sec-48gb tbody tr[data-slug]", "els => els.map(e => e.dataset.slug)")
+                assert len(slugs48_diverse) == 3, f"Expected 3 diverse rows (20% maker spacing), got: {slugs48_diverse}"
+                assert "qwen4-k5-large" in slugs48_diverse and "qwen4-k4-tight" not in slugs48_diverse
+                assert "qwen4-k3-balanced" in slugs48_diverse and "qwen4-k2-small" in slugs48_diverse
+                more48 = sec48.locator('button[data-tier-more="48gb"]')
+                assert more48.count() == 1 and "Show all 4" in more48.inner_text()
+                more48.click()
                 assert sec48.locator("tbody tr[data-slug]").count() == 4
+                sec48.locator('button[data-tier-more="48gb"]').click()
+                assert sec48.locator("tbody tr[data-slug]").count() == 3
 
                 # 5. Flat List toggle restores flat table cleanly, By Tier restores grouped view; test desktop '?' why-ranked expansion
                 page.locator('#layout-group [data-layout="flat"]').click()

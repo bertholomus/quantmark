@@ -6658,6 +6658,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
     const CTX_FULL_ANCHOR = 262144;  /* 256K full-credit ceiling (2x min bar; native max of Qwen3.8/Gemma-4) */
     const FID_FLOOR_PCT = 80.0;      /* Site sweet_spot.min_fidelity_pct = 80.0 */
     const GROUPED_TIER_TOP_N = 5;
+    const MAKER_MIN_SIZE_DIFF_PCT = 0.20;
 
     /* Real usable GPU/Spark capacities & matched chart/list color palette:
        Discrete N GiB: reserve = 0.02*N (driver) + 1.0 (engine) + 0.75 (margin), budget = N - reserve.
@@ -7188,6 +7189,28 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         hostUsableGib, hostClassGb, kvSource: kv.source || "unknown", kvLabel: kv.source_label || "",
       };
     }
+    function selectDiverseTierTop(items, tier, limit = GROUPED_TIER_TOP_N, minSizeDiff = MAKER_MIN_SIZE_DIFF_PCT) {
+      const out = [];
+      const seenByMaker = new Map();
+      const isUnified = Boolean(tier && tier.kind === "unified");
+      for (const entry of items) {
+        const arm = entry.arm || entry;
+        const maker = String(arm.provider || "").trim().toLowerCase();
+        const rawFoot = runtimeFootprintGib(arm, isUnified);
+        const sz = isNum(rawFoot) ? Number(rawFoot) : (memOf(arm).vram ?? memOf(arm).total ?? 0);
+        const prevSizes = maker ? (seenByMaker.get(maker) || []) : [];
+        if (maker && prevSizes.some(ps => Math.abs(sz - ps) / Math.max(ps, sz, 0.1) < minSizeDiff)) {
+          continue;
+        }
+        out.push(entry);
+        if (maker) {
+          prevSizes.push(sz);
+          seenByMaker.set(maker, prevSizes);
+        }
+        if (out.length >= limit) break;
+      }
+      return out;
+    }
     function activeTiersForModel(familyKey, poolArms) {
       const discrete = HW_PRESETS.filter(p => p.kind === "gpu");
       const unified = HW_PRESETS.filter(p => p.kind === "unified");
@@ -7253,7 +7276,8 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
           }
           continue;
         }
-        const sig = `${items.length}|${items.slice(0, 5).map(x => x.arm.slug).join(",")}`;
+        const topSigItems = selectDiverseTierTop(items, tier);
+        const sig = `${items.length}|${topSigItems.map(x => x.arm.slug).join(",")}`;
         let redundantOf = null;
         if (tier.kind === "gpu" && prevDiscreteSig && sig === prevDiscreteSig) {
           const prevGpu = [...kept].reverse().find(k => k.tier.kind === "gpu" && k.items.length > 0);
@@ -9231,7 +9255,8 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         const overrideOpen = state.tierOpenOverrides.get(tier.slug);
         const isCollapsed = overrideOpen !== undefined ? !overrideOpen : Boolean(redundantOf);
         const expandedAll = state.tierExpanded.has(tier.slug);
-        const visible = expandedAll ? items : items.slice(0, GROUPED_TIER_TOP_N);
+        const diverseTop = selectDiverseTierTop(items, tier);
+        const visible = expandedAll ? items : diverseTop;
         const maxW128 = kv128 !== null ? Math.max(0, tier.budgetGib - kv128) : tier.budgetGib;
         const isNvmeModel = items.some(x => isNvmeStreamedOffload(x.arm)) || isNvmeStreamedOffload({ family_key: state.model });
         const ramInfo = tier.kind === "unified"
@@ -9251,8 +9276,11 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         if (isCollapsed) {
           rightBtns = `<button class="hw-group-btn" type="button" data-tier-toggle="${esc(tier.slug)}">Expand (${items.length})</button>`;
         } else {
-          if (items.length > GROUPED_TIER_TOP_N) {
-            rightBtns += `<button class="hw-group-btn" type="button" data-tier-more="${esc(tier.slug)}">${expandedAll ? `Top ${GROUPED_TIER_TOP_N}` : `Show all ${items.length}`}</button>`;
+          if (items.length > diverseTop.length) {
+            const moreTip = expandedAll
+              ? `Collapse back to top ${diverseTop.length} (best per maker within 20% size)`
+              : `Showing best per maker (at least 20% apart in size). Click to show all ${items.length} qualifying quants.`;
+            rightBtns += `<button class="hw-group-btn" type="button" data-tier-more="${esc(tier.slug)}" title="${esc(moreTip)}">${expandedAll ? `Top ${diverseTop.length}` : `Show all ${items.length}`}</button>`;
           }
           if (redundantOf) {
             rightBtns += `<button class="hw-group-btn" type="button" data-tier-toggle="${esc(tier.slug)}">Collapse</button>`;
@@ -9260,7 +9288,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         }
 
         const collapsedNote = isCollapsed && redundantOf
-          ? ` · Same top ${Math.min(5, items.length)} as ${esc(redundantOf)}`
+          ? ` · Same top ${diverseTop.length} as ${esc(redundantOf)}`
           : "";
 
         let bodyHtml = "";
