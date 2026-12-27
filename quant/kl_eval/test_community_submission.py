@@ -339,6 +339,12 @@ def test_htr_community_format():
     assert vs.validate_submission_dict(payload) == []
 
 
+def test_stq_community_format():
+    payload = reseal(dict(valid_submission(), format="stq", slug="qwen4-stq-3.000bpw",
+                          hf_repo="example/Qwen4-STQ", quant_file="Qwen4-STQ-3.000bpw-16GB.bin"))
+    assert vs.validate_submission_dict(payload) == []
+
+
 def test_mtp_exclusion_is_limited_by_the_teacher():
     assert vs.TEACHER_MTP_PARAMS.keys() == vs.TEACHERS.keys()
     # A full BF16 qwen4 MTP layer (1.599 GiB) is fine; more means other weights were left out.
