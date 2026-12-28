@@ -1279,7 +1279,7 @@ def test_final_review_hardening_guards(tmp_path: Path):
         with pytest.raises(ValueError, match="unsafe"):
             UTQAdapter(d_tr)
 
-    # 5. Non-UTQ folder (including MLX with stale utq_config.json) with symlinked index loads; UTQ folder still rejects it
+    # 5. Plain HF folder with a symlinked index loads; MLX (even with a stale utq_config.json) and UTQ folders reject it
     ext_dir = tmp_path / "external_idx"
     ext_dir.mkdir()
     hf_dir = tmp_path / "plain_hf_symlink_idx"
@@ -1309,6 +1309,10 @@ def test_final_review_hardening_guards(tmp_path: Path):
     (mlx_dir / "model.safetensors.index.json").symlink_to(ext_mlx_idx)
     (mlx_dir / "utq_config.json").write_text(json.dumps(_cfg()))
     (mlx_dir / "config.json").write_text(json.dumps({"quantization": {"bits": 4, "group_size": 64}}))
+    with pytest.raises(ValueError, match="escapes checkpoint root"):
+        resolve_adapter(mlx_dir)
+    (mlx_dir / "model.safetensors.index.json").unlink()
+    (mlx_dir / "model.safetensors.index.json").write_text(ext_mlx_idx.read_text())
     assert isinstance(resolve_adapter(mlx_dir), MLXAdapter)
 
     # Unindexed nested UTQ checkpoint (sub/utq_config.json + sub/weights/m.safetensors) still validates sub/utq_config.json

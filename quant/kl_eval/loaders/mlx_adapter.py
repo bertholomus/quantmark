@@ -25,7 +25,7 @@ import numpy as np
 import torch
 from safetensors import safe_open
 
-from ..inspect_quant import local_files, select_safetensors, st_report
+from ..inspect_quant import local_files, one_variant, select_safetensors, st_report
 from .base import EVAL_BACKEND_DEQUANT_REF, AdapterSpec, QuantAdapter
 from .mlx_tcq import tcq_weight
 from .utq_adapter import _check_safe_rel_path, _selected_shards_and_index, _variant_config_dirs
@@ -73,23 +73,72 @@ def dequant_mlx_affine(
     return torch.from_numpy(out.reshape(*w.shape[:-1], n_in)).to(dtype)
 
 
-def _select_files(ckpt_dir: Path, variant: str | None) -> tuple[dict[str, Any], list[str], Path]:
-    """``(local files, selected shards, config directory)`` of one checkpoint.
+def _index_of(files: dict[str, Any], variant: str | None) -> str | None:
+    """The index that ``select_safetensors`` will pick, or ``None`` for a checkpoint without one."""
+    indexes = [p for p in files if p.endswith(".safetensors.index.json")]
+    return one_variant(indexes, variant) if indexes else None
 
-    A subfolder variant uses the ``config.json`` nearest to its shards, as the model skeleton does."""
+
+def _has_config(d: Path) -> bool:
+    return (d / "config.json").is_file() or (d / "config.json").is_symlink()
+
+
+def _check_config(ckpt_dir: Path, cfg_dir: Path) -> None:
+    rel = str((cfg_dir / "config.json").relative_to(ckpt_dir))
+    _check_safe_rel_path(ckpt_dir, rel, f"config {rel!r}")
+
+
+def _locate(ckpt_dir: Path, variant: str | None) -> tuple[dict[str, Any], Path]:
+    """``(local files, config directory)`` of one checkpoint; each path is checked before it is read.
+
+    An index, shard or ``config.json`` outside ``ckpt_dir`` raises ``ValueError`` (Hugging Face cache symlinks are
+    allowed). A subfolder variant uses the ``config.json`` nearest to its shards, as the model skeleton does."""
     files = local_files(ckpt_dir)
-    shards, index = _selected_shards_and_index(ckpt_dir, files, variant, check_index_path=False)
-    dirs = _variant_config_dirs(ckpt_dir, shards, index)
-    return files, shards, next((d for d in dirs if (d / "config.json").is_file()), ckpt_dir)
-
-
-def _check_contained(ckpt_dir: Path, shards: list[str], cfg_dir: Path) -> None:
-    """Refuse shards or a ``config.json`` outside ``ckpt_dir`` (Hugging Face cache symlinks are allowed)."""
+    index = _index_of(files, variant)
+    if index is not None:
+        _check_safe_rel_path(ckpt_dir, index, f"checkpoint index {index!r}")
+    shards, _ = _selected_shards_and_index(ckpt_dir, files, index or variant)
     for s in shards:
         _check_safe_rel_path(ckpt_dir, s, f"checkpoint shard {s!r}")
-    if (cfg_dir / "config.json").is_file():
-        rel = str((cfg_dir / "config.json").relative_to(ckpt_dir))
-        _check_safe_rel_path(ckpt_dir, rel, f"config {rel!r}")
+    cfg_dir = next((d for d in _variant_config_dirs(ckpt_dir, shards, index) if _has_config(d)), ckpt_dir)
+    _check_config(ckpt_dir, cfg_dir)
+    return files, cfg_dir
+
+
+def refuse_outside_links(ckpt_dir: Path | str, variant: str | None = None) -> None:
+    """Raise ``ValueError`` if the selected safetensors checkpoint links outside its folder, before any adapter
+    reads it (Hugging Face cache symlinks are allowed).
+
+    A plain HF folder may keep only its index outside; next to an MLX ``config.json``, or one that cannot be read
+    safely, that is refused too."""
+    p = Path(ckpt_dir)
+    if not p.is_dir():
+        return
+    files = local_files(p)
+    shards = [f for f in files if f.endswith(".safetensors")]
+    try:
+        index = _index_of(files, variant)
+    except ValueError:  # no single checkpoint selected; select_safetensors reports it
+        return
+    if index is None and not _selected_shards_and_index(p, files, variant)[0]:  # for example a GGUF variant
+        return
+    if index is not None:
+        try:
+            _check_safe_rel_path(p, index, f"checkpoint index {index!r}")
+        except ValueError:
+            # The index must not be read, so its shards are unknown: look next to all of them.
+            for d in filter(_has_config, _variant_config_dirs(p, shards, index)):
+                try:
+                    _check_config(p, d)
+                    may_be_mlx = bool(mlx_quant_config(d))
+                except Exception:
+                    may_be_mlx = True
+                if may_be_mlx:
+                    raise
+            for s in shards:
+                _check_safe_rel_path(p, s, f"checkpoint shard {s!r}")
+            return
+    _locate(p, variant)
 
 
 def _config(ckpt_dir: Path) -> dict[str, Any]:
@@ -141,7 +190,7 @@ def is_mlx_checkpoint(ckpt_dir: Path | str, variant: str | None = None) -> bool:
     if not p.is_dir():
         return False
     try:
-        files, _, cfg_dir = _select_files(p, variant)
+        files, cfg_dir = _locate(p, variant)
         if not mlx_quant_config(cfg_dir):
             return False
         raw, _ = select_safetensors(files, variant)
@@ -175,8 +224,7 @@ class MLXAdapter(QuantAdapter):
         self.ckpt_dir = Path(ckpt_dir)
         if not self.ckpt_dir.is_dir():
             raise FileNotFoundError(f"MLX checkpoint folder not found: {self.ckpt_dir}")
-        files, shards, cfg_dir = _select_files(self.ckpt_dir, variant)
-        _check_contained(self.ckpt_dir, shards, cfg_dir)
+        files, cfg_dir = _locate(self.ckpt_dir, variant)
         self._q = mlx_quant_config(cfg_dir)
         if not self._q:
             raise ValueError("config.json has no MLX quantization block (bits + group_size, no quant_method)")
@@ -184,6 +232,8 @@ class MLXAdapter(QuantAdapter):
         self._tcq_shapes = {k: tuple(int(d) for d in v) for k, v in (tcq_shapes or {}).items()}
         self._dequant_fn = dequant_fn
         raw, owners = select_safetensors(files, variant)
+        for s in sorted(set(owners.values())):
+            _check_safe_rel_path(self.ckpt_dir, s, f"checkpoint shard {s!r}")
         self._raw_to_shard = {k: str(files[n]["full"]) for k, n in owners.items()}
         keys = set(self._raw_to_shard)
         if not _has_mlx_tensors(keys):

@@ -21,7 +21,13 @@ from .gguf_adapter import (
     dequantize_gguf_tensor,
     needs_engine_fallback,
 )
-from .mlx_adapter import MLXAdapter, dequant_mlx_affine, is_mlx_checkpoint, unpack_mlx_bits
+from .mlx_adapter import (
+    MLXAdapter,
+    dequant_mlx_affine,
+    is_mlx_checkpoint,
+    refuse_outside_links,
+    unpack_mlx_bits,
+)
 from .utq_adapter import (
     UTQAdapter,
     _open_utq_if_detected,
@@ -63,6 +69,8 @@ def resolve_adapter(
 
     if is_hf_repo:
         refuse_tcq_shapes("a remote repo")
+    else:
+        refuse_outside_links(source, variant)  # before anything reads the files
     probe = detect_wire_format(source, is_hf_repo=is_hf_repo, revision=revision, variant=variant)
     wire = probe["wire_format"]
     if wire == "gguf":
