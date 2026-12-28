@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Best GLM-5.4 Quants (KL Benchmark) | QuantMark</title>
+  <meta name="description" content="Compare 7 verified GLM-5.4 quantizations on exact full-vocabulary KL divergence against zai-org/GLM-5.4-BF16. Top quantized fidelity: GLM-5.4 EXLR8 (4.50 bpw) at 95.97% (exact KL 0.0412); official base reference Official BF16 included at 100.00%. GPU VRAM range: 176.2 to 1384.6 GiB across BF16, EXLR8, FITQ2, FP8.">
+  <meta name="theme-color" content="#FF6B1A">
+  <link rel="canonical" href="https://kindlingai.github.io/quantmark/models/glm54/">
+  <link rel="alternate" type="application/json" title="GLM-5.4 QuantMark JSON API" href="https://kindlingai.github.io/quantmark/api/v1/models/glm54.json">
+  <link rel="alternate" type="text/plain" title="QuantMark LLMs Guide" href="https://kindlingai.github.io/quantmark/llms.txt">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Kindling AI QuantMark">
+  <meta property="og:url" content="https://kindlingai.github.io/quantmark/models/glm54/">
+  <meta property="og:title" content="Best GLM-5.4 Quants (KL Benchmark) | QuantMark">
+  <meta property="og:description" content="Compare 7 verified GLM-5.4 quantizations on exact full-vocabulary KL divergence against zai-org/GLM-5.4-BF16. Top quantized fidelity: GLM-5.4 EXLR8 (4.50 bpw) at 95.97% (exact KL 0.0412); official base reference Official BF16 included at 100.00%. GPU VRAM range: 176.2 to 1384.6 GiB across BF16, EXLR8, FITQ2, FP8.">
+  <meta property="og:image" content="https://kindlingai.github.io/quantmark/assets/og-quantmark.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Best GLM-5.4 Quants (KL Benchmark) | QuantMark">
+  <meta name="twitter:description" content="Compare 7 verified GLM-5.4 quantizations on exact full-vocabulary KL divergence against zai-org/GLM-5.4-BF16. Top quantized fidelity: GLM-5.4 EXLR8 (4.50 bpw) at 95.97% (exact KL 0.0412); official base reference Official BF16 included at 100.00%. GPU VRAM range: 176.2 to 1384.6 GiB across BF16, EXLR8, FITQ2, FP8.">
+  <meta name="twitter:image" content="https://kindlingai.github.io/quantmark/assets/og-quantmark.png">
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<!-- Analytics Tracking Code -->
+<script>
+(function(w,d,s,u,t){w['AnalyticsObject']=t;w[t]=w[t]||function(){
+(w[t].q=w[t].q||[]).push(arguments)};w[t].l=1*new Date();
+var f=d.getElementsByTagName(s)[0],j=d.createElement(s);
+j.async=1;j.src=u;f.parentNode.insertBefore(j,f);
+})(window,document,'script','https://analytics.adaptdigitalsolutions.com/tracker.js','ac');
+ac('init', 'AC-AFC80809');
+ac('trackPageview');
+</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"Dataset","name":"Best GLM-5.4 Quants - QuantMark KL Benchmark","description":"Compare 7 verified GLM-5.4 quantizations on exact full-vocabulary KL divergence against zai-org/GLM-5.4-BF16. Top quantized fidelity: GLM-5.4 EXLR8 (4.50 bpw) at 95.97% (exact KL 0.0412); official base reference Official BF16 included at 100.00%. GPU VRAM range: 176.2 to 1384.6 GiB across BF16, EXLR8, FITQ2, FP8.","url":"https://kindlingai.github.io/quantmark/models/glm54/","dateModified":"2026-12-28T23:42:43Z","license":"https://www.apache.org/licenses/LICENSE-2.0","isAccessibleForFree":true,"creator":{"@type":"Organization","name":"Kindling AI","url":"https://github.com/kindlingai"},"isPartOf":{"@type":"Dataset","name":"QuantMark LLM Quantization Benchmark","url":"https://kindlingai.github.io/quantmark/"},"keywords":["GLM-5.4","zai-org/GLM-5.4-BF16","LLM quantization","KL divergence","BF16","EXLR8","FITQ2","FP8"],"variableMeasured":["Macro KL Divergence","Fidelity (%)","GPU VRAM (GiB)","RAM Offload (GiB)","Total Footprint (GiB)","Effective BPW","Benchmax Status"],"distribution":[{"@type":"DataDownload","name":"GLM-5.4 QuantMark JSON API","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/models/glm54.json"},{"@type":"DataDownload","name":"QuantMark Best Quants API v1","encodingFormat":"application/json","contentUrl":"https://kindlingai.github.io/quantmark/api/v1/best.json"}]}</script>
+  <style>
+    :root {
+      --ink: #16130F;
+      --canvas: #13100D;
+      --surface-1: #181410;
+      --surface-2: #1E1914;
+      --paper: #F2EDE4;
+      --muted: #A39A8C;
+      --dim: #7D7468;
+      --ember: #FF6B1A;
+      --amber: #FFC24A;
+      --white-hot: #FFF6E3;
+      --good: #6EE7A0;
+      --good-bg: rgba(110, 231, 160, 0.13);
+      --warn: #FFC24A;
+      --warn-bg: rgba(255, 194, 74, 0.14);
+      --bad: #EF6A50;
+      --bad-bg: rgba(239, 106, 80, 0.16);
+      --line: rgba(242, 237, 228, 0.10);
+      --line-strong: rgba(242, 237, 228, 0.18);
+      --font-display: "Space Grotesk", ui-sans-serif, system-ui, -apple-system, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background:
+        radial-gradient(900px 420px at 85% -6%, rgba(255, 107, 26, 0.11), transparent 60%),
+        var(--canvas);
+      color: var(--paper);
+      font-family: var(--font-display);
+      font-size: 15px;
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+    a { color: var(--amber); text-decoration: none; }
+    a:hover { color: var(--white-hot); text-decoration: underline; }
+    code, .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    .wrap { max-width: 1200px; margin: 0 auto; padding: 0 20px; }
+    .priv-banner { background: #3b1708; color: var(--amber); font-size: 13px; padding: 8px 0; border-bottom: 1px solid var(--ember); }
+    .site-header { position: sticky; top: 0; z-index: 20; background: rgba(19, 16, 13, 0.92); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+    .header-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; flex-wrap: wrap; padding: 8px 0; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--white-hot); font-weight: 700; text-decoration: none; }
+    .brand-sep { width: 1px; height: 20px; background: var(--line-strong); }
+    .nav { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 14px; }
+    .nav a { color: var(--muted); }
+    .nav a:hover { color: var(--white-hot); }
+    .hero { padding: 28px 0 20px; }
+    .kicker { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ember); font-weight: 600; margin-bottom: 8px; }
+    h1 { margin: 0 0 10px; font-size: clamp(26px, 4vw, 38px); line-height: 1.15; color: var(--white-hot); }
+    .lede { margin: 0 0 16px; color: var(--muted); max-width: 78ch; }
+    .cta-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 16px 0 14px; }
+    .btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 9px; font-weight: 600; font-size: 14px; border: 1px solid var(--line-strong); background: var(--surface-2); color: var(--paper); text-decoration: none; }
+    .btn:hover { border-color: var(--amber); color: var(--white-hot); text-decoration: none; }
+    .btn-primary { background: var(--ember); border-color: var(--ember); color: var(--ink); }
+    .btn-primary:hover { background: var(--amber); border-color: var(--amber); color: var(--ink); }
+    .cli-box { display: inline-block; max-width: 100%; overflow-wrap: anywhere; background: var(--surface-1); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font-size: 12.5px; color: var(--paper); }
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 18px 0; }
+    .stat { background: var(--surface-1); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+    .stat-k { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    .stat-v { font-size: 18px; font-weight: 700; color: var(--white-hot); margin-top: 3px; }
+    .stat-sub { font-size: 12px; color: var(--dim); margin-top: 2px; }
+    .panel { background: var(--surface-1); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin: 18px 0; }
+    .panel h2 { margin: 0 0 6px; font-size: 18px; color: var(--white-hot); }
+    .sub { margin: 0 0 14px; font-size: 13.5px; color: var(--muted); }
+    .table-wrap { width: 100%; overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); padding: 9px 10px; border-bottom: 1px solid var(--line-strong); white-space: nowrap; }
+    td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    tr:hover td { background: rgba(255, 107, 26, 0.06); }
+    .dim { color: var(--muted); font-size: 12px; }
+    .good { color: var(--good); font-weight: 600; }
+    .slug-sub { font-size: 11.5px; color: var(--dim); margin-top: 2px; }
+    .badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 5px; vertical-align: middle; }
+    .badge.fmt { background: var(--surface-2); border: 1px solid var(--line-strong); color: var(--paper); }
+    .badge.frontier { background: rgba(255, 107, 26, 0.16); color: var(--amber); border: 1px solid rgba(255, 107, 26, 0.4); }
+    .badge.frontier-total { background: rgba(110, 231, 160, 0.14); color: var(--good); border: 1px solid rgba(110, 231, 160, 0.38); }
+    .badge.exact { background: rgba(110, 231, 160, 0.12); color: var(--good); border: 1px solid rgba(110, 231, 160, 0.30); white-space: nowrap; }
+    .badge.comm { background: var(--warn-bg); color: var(--warn); white-space: nowrap; }
+    .table-footnote { margin: 12px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+    .badge.bm-ok { background: var(--good-bg); color: var(--good); }
+    .badge.bm-base { background: rgba(245, 194, 72, 0.16); color: #f5c248; border: 1px solid rgba(245, 194, 72, 0.42); }
+    .badge.bm-warn { background: var(--warn-bg); color: var(--warn); }
+    .badge.bm-bad { background: var(--bad-bg); color: var(--bad); }
+    .pills-cell { min-width: 190px; }
+    .uc-pill { display: inline-block; font-family: var(--font-mono); font-size: 11px; padding: 1px 5px; border-radius: 4px; margin: 1px 2px 1px 0; }
+    .pill-good { background: var(--good-bg); color: var(--good); }
+    .pill-warn { background: var(--warn-bg); color: var(--warn); }
+    .pill-bad { background: var(--bad-bg); color: var(--bad); }
+    .models-nav { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .model-link { padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); color: var(--paper); font-size: 13px; }
+    .model-link.current { border-color: var(--ember); color: var(--white-hot); background: rgba(255, 107, 26, 0.15); }
+    .site-footer { margin-top: 32px; padding: 20px 0 32px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+    .footer-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .footer-links { display: flex; gap: 14px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  
+  <header class="site-header">
+    <div class="wrap header-row">
+      <a class="brand" href="../../">
+        <img src="../../assets/kindling-lockup-on-dark.svg" alt="Kindling AI" height="26">
+        <span class="brand-sep"></span>
+        <span>QuantMark</span>
+      </a>
+      <nav class="nav" aria-label="Primary">
+        <a href="../../?model=glm54">Interactive Chart</a>
+        <a href="../../">All Models</a>
+        <a href="../../about.html">About</a>
+        <a href="../../llms.txt">llms.txt</a>
+        <a href="../../api/v1/models/glm54.json">Model JSON</a>
+        <a href="https://github.com/kindlingai/quantmark" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <div class="kicker">QuantMark KL Benchmark · Model Quantization Guide</div>
+      <h1>Best GLM-5.4 Quants</h1>
+      <p class="lede">Scored token-for-token against Native BF16 zai-org/GLM-5.4-BF16 teacher logits across full_release (1,152,174 scored tokens: ~418K 10-domain full_standard Macro KL + ~737K separate long_32k) and fast_core (146,938 scored tokens, 10-domain prefix of full_standard). Lower Macro KL (higher Fidelity %) means closer teacher agreement.</p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="../../?model=glm54">Open Interactive Chart</a>
+        <a class="btn" href="../../api/v1/models/glm54.json">Model JSON API</a>
+        <a class="btn" href="../../llms.txt">Agent Guide (llms.txt)</a>
+      </div>
+      <div class="cli-box mono">quantmark best --model glm54 --vram 256 --json</div>
+
+      <div class="stats-grid">
+        <div class="stat">
+          <div class="stat-k">Base Teacher</div>
+          <div class="stat-v" style="font-size:14px;"><a href="https://huggingface.co/zai-org/GLM-5.4-BF16" target="_blank" rel="noopener noreferrer"><code>zai-org/GLM-5.4-BF16</code></a></div>
+          <div class="stat-sub">Native BF16</div>
+        </div>
+        <div class="stat">
+          <div class="stat-k">Active Quants</div>
+          <div class="stat-v mono">7</div>
+          <div class="stat-sub">BF16, EXLR8, FITQ2, FP8</div>
+        </div>
+        <div class="stat">
+          <div class="stat-k">Top Fidelity</div>
+          <div class="stat-v mono good">100.00%</div>
+          <div class="stat-sub">Official BF16</div>
+        </div>
+        <div class="stat">
+          <div class="stat-k">Architecture</div>
+          <div class="stat-v" style="font-size:14px;">743B looped sparse MoE (78 physical layers, 28 looped x2 = 106 stages, 256 experts)</div>
+          <div class="stat-sub">VRAM 176.2-1384.6 GiB</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="vram-tiers-h">
+      <h2 id="vram-tiers-h">Best GLM-5.4 Quants by GPU VRAM Tier</h2>
+      <p class="sub">Highest teacher fidelity (lowest exact full-vocabulary Macro KL) fitting each GPU VRAM cap. Quarantined arms are excluded.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>VRAM Budget</th><th>Best Quant</th><th>Provider</th><th>Fidelity</th><th>Macro KL</th><th>GPU VRAM</th><th>Total</th><th>BPW</th><th>Weights</th></tr>
+          </thead>
+          <tbody>
+            <tr><td class="mono">&lt;=256GB</td><td><strong>GLM-5.4 EXLR8 (1.72 bpw Hotspots)</strong> <span class="badge fmt">EXLR8</span></td><td>EXLR8</td><td class="mono good">78.77%</td><td class="mono">0.2387</td><td class="mono">176.2 GiB</td><td class="mono">176.2 GiB</td><td class="mono">2.04</td><td><a href="https://huggingface.co/kindlingai/glm-5.4-exlr8/blob/ca0fd5a1fc4de590727a2c4242b0aef02ad682c6/manifests/exlr8-manifest-bit172-emp-hotspots-d25.json" target="_blank" rel="noopener noreferrer">HF &#8599;</a></td></tr>
+<tr><td class="mono">Unbounded</td><td><strong>Official BF16</strong> <span class="badge fmt">BF16</span></td><td>zai-org</td><td class="mono good">100.00%</td><td class="mono">0.0000</td><td class="mono">1384.6 GiB</td><td class="mono">1384.6 GiB</td><td class="mono">16.00</td><td><a href="https://huggingface.co/zai-org/GLM-5.4-BF16/blob/a546af7b525aac32187222e5fcff6a67ed960a08/model.safetensors.index.json" target="_blank" rel="noopener noreferrer">HF &#8599;</a></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    
+
+    <section class="panel" aria-labelledby="all-arms-h">
+      <h2 id="all-arms-h">All GLM-5.4 Quants Compared (7 Active)</h2>
+      <p class="sub">All 7 active arms are verified exact full-vocabulary KL evaluations (lower Macro KL is closer to the unmodified native teacher). Click <a href="../../?model=glm54">Open Interactive Chart</a> for Pareto zoom, 10-domain breakdowns, and side-by-side comparisons.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Quant</th>
+              <th>Provider</th>
+              <th>Method</th>
+              <th>Fidelity / KL</th>
+              <th>GPU VRAM</th>
+              <th>Total Footprint</th>
+              <th>BPW</th>
+              <th>Benchmax</th>
+              <th>Use Cases</th>
+              <th>Hugging Face</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td class="mono dim">1</td><td><strong>Official BF16</strong> <span class="badge fmt">BF16</span> <span class="badge bm-base">Base</span> <span class="badge frontier">&#9670; VRAM Frontier</span> <span class="badge frontier-total">&#9670; Total Frontier</span><div class="slug-sub mono">glm54-official-bf16</div></td><td>zai-org</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>100.00%</strong><div class="dim">KL 0.0000</div></td><td class="mono">1384.6 GiB</td><td class="mono">1384.6 GiB</td><td class="mono">16.00</td><td><span class="badge bm-base">BASE</span></td><td class="pills-cell"><span class="uc-pill pill-good">CODE 100.0%</span> <span class="uc-pill pill-good">AGENT 100.0%</span> <span class="uc-pill pill-good">LONG 100.0%</span> <span class="uc-pill pill-good">REASON 100.0%</span> <span class="uc-pill pill-good">PROSE 100.0%</span></td><td><a href="https://huggingface.co/zai-org/GLM-5.4-BF16/blob/a546af7b525aac32187222e5fcff6a67ed960a08/model.safetensors.index.json" target="_blank" rel="noopener noreferrer">zai-org/GLM-5.4-BF16 &#8599;</a></td></tr><tr><td class="mono dim">2</td><td><strong>GLM-5.4 EXLR8 (4.50 bpw)</strong> <span class="badge fmt">EXLR8</span> <span class="badge frontier">&#9670; VRAM Frontier</span> <span class="badge frontier-total">&#9670; Total Frontier</span><div class="slug-sub mono">glm54-exlr8-k4p5-v1</div></td><td>EXLR8</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>95.97%</strong><div class="dim">KL 0.0412</div></td><td class="mono">410.8 GiB</td><td class="mono">410.8 GiB</td><td class="mono">4.75</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-good">CODE 97.7%</span> <span class="uc-pill pill-good">AGENT 95.3%</span> <span class="uc-pill pill-good">LONG 98.6%</span> <span class="uc-pill pill-bad">REASON 78.3%</span> <span class="uc-pill pill-good">PROSE 98.6%</span></td><td><a href="https://huggingface.co/kindlingai/glm-5.4-exlr8/blob/ca0fd5a1fc4de590727a2c4242b0aef02ad682c6/manifests/exlr8-manifest-k4p5-v1.json" target="_blank" rel="noopener noreferrer">kindlingai/glm-5.4-exlr8 &#8599;</a></td></tr><tr><td class="mono dim">3</td><td><strong>GLM-5.4 EXLR8 (2.80 bpw Hotspots)</strong> <span class="badge fmt">EXLR8</span> <span class="badge frontier">&#9670; VRAM Frontier</span> <span class="badge frontier-total">&#9670; Total Frontier</span><div class="slug-sub mono">glm54-exlr8-bit280-emp-hotspots</div></td><td>EXLR8</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>92.45%</strong><div class="dim">KL 0.0785</div></td><td class="mono">267.4 GiB</td><td class="mono">267.4 GiB</td><td class="mono">3.09</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-warn">CODE 93.2%</span> <span class="uc-pill pill-warn">AGENT 88.3%</span> <span class="uc-pill pill-good">LONG 95.8%</span> <span class="uc-pill pill-bad">REASON 73.8%</span> <span class="uc-pill pill-good">PROSE 95.3%</span></td><td><a href="https://huggingface.co/kindlingai/glm-5.4-exlr8/blob/ca0fd5a1fc4de590727a2c4242b0aef02ad682c6/manifests/exlr8-manifest-bit280-emp-hotspots.json" target="_blank" rel="noopener noreferrer">kindlingai/glm-5.4-exlr8 &#8599;</a></td></tr><tr><td class="mono dim">4</td><td><strong>GLM-5.4 EXLR8 (1.72 bpw Hotspots)</strong> <span class="badge fmt">EXLR8</span> <span class="badge frontier">&#9670; VRAM Frontier</span> <span class="badge frontier-total">&#9670; Total Frontier</span><div class="slug-sub mono">glm54-exlr8-bit172-emp-hotspots-d25</div></td><td>EXLR8</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>78.77%</strong><div class="dim">KL 0.2387</div></td><td class="mono">176.2 GiB</td><td class="mono">176.2 GiB</td><td class="mono">2.04</td><td><span class="badge bm-ok">OK</span></td><td class="pills-cell"><span class="uc-pill pill-bad">CODE 80.9%</span> <span class="uc-pill pill-bad">AGENT 63.3%</span> <span class="uc-pill pill-bad">LONG 83.0%</span> <span class="uc-pill pill-bad">REASON 64.8%</span> <span class="uc-pill pill-bad">PROSE 79.4%</span></td><td><a href="https://huggingface.co/kindlingai/glm-5.4-exlr8/blob/ca0fd5a1fc4de590727a2c4242b0aef02ad682c6/manifests/exlr8-manifest-bit172-emp-hotspots-d25.json" target="_blank" rel="noopener noreferrer">kindlingai/glm-5.4-exlr8 &#8599;</a></td></tr><tr><td class="mono dim">5</td><td><strong>GLM-5.4 FITQ 2.0 K4 (wrldsuksgo2mars, 4.10 bpw)</strong> <span class="badge fmt">FITQ2</span> <span class="badge comm">Community</span><div class="slug-sub mono">glm54-fitq2-wrldsuksgo2mars-k4</div></td><td>wrldsuksgo2mars</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>95.10%</strong><div class="dim">KL 0.0502</div></td><td class="mono">354.4 GiB</td><td class="mono">354.4 GiB</td><td class="mono">4.09</td><td><span class="badge bm-warn">COMMUNITY</span></td><td class="pills-cell"><span class="dim">-</span></td><td><a href="https://huggingface.co/wrldsuksgo2mars/GLM-5.4-FITQ2-K4/blob/56c2f29778262b091d4d3301fa5a3486037de7a3/fitq_manifest.json" target="_blank" rel="noopener noreferrer">wrldsuksgo2mars/GLM-5.4-FITQ2-K4 &#8599;</a></td></tr><tr><td class="mono dim">6</td><td><strong>GLM-5.4 Official FP8</strong> <span class="badge fmt">FP8</span> <span class="badge comm">Community</span><div class="slug-sub mono">glm54-official-fp8</div></td><td>Zhipu AI</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>94.43%</strong><div class="dim">KL 0.0573</div></td><td class="mono">715.8 GiB</td><td class="mono">715.8 GiB</td><td class="mono">8.27</td><td><span class="badge bm-warn">COMMUNITY</span></td><td class="pills-cell"><span class="dim">-</span></td><td><a href="https://huggingface.co/zai-org/GLM-5.4/blob/e123c583d8cea643b7fec941d9b4b925a4ca4c2b/model.safetensors.index.json" target="_blank" rel="noopener noreferrer">zai-org/GLM-5.4 &#8599;</a></td></tr><tr><td class="mono dim">7</td><td><strong>GLM-5.4 FITQ 2.0 K3 (wrldsuksgo2mars, 3.12 bpw)</strong> <span class="badge fmt">FITQ2</span> <span class="badge comm">Community</span><div class="slug-sub mono">glm54-fitq2-wrldsuksgo2mars-k3</div></td><td>wrldsuksgo2mars</td><td><span class="badge exact">Exact Full-Vocab</span></td><td class="mono"><strong>92.19%</strong><div class="dim">KL 0.0813</div></td><td class="mono">270.0 GiB</td><td class="mono">270.0 GiB</td><td class="mono">3.12</td><td><span class="badge bm-warn">COMMUNITY</span></td><td class="pills-cell"><span class="dim">-</span></td><td><a href="https://huggingface.co/wrldsuksgo2mars/GLM-5.4-FITQ2-K3/blob/97ce732c66a3cae471ae1bafd055af9a95547ac1/fitq_manifest.json" target="_blank" rel="noopener noreferrer">wrldsuksgo2mars/GLM-5.4-FITQ2-K3 &#8599;</a></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="table-footnote">Frontier badges: VRAM Frontier marks non-dominated arms on GPU VRAM vs Macro KL; Total Frontier marks non-dominated arms on Total Footprint (GPU VRAM + System RAM offload) vs Macro KL.</p>
+    </section>
+
+    <section class="panel" aria-labelledby="other-models-h">
+      <h2 id="other-models-h">Other Benchmarked Models on QuantMark</h2>
+      <div class="models-nav"><a class="model-link" href="../qwen4/">Qwen4-35B-A3B (168)</a> <a class="model-link" href="../glm53/">GLM-5.3-Flash (81)</a> <a class="model-link" href="../muse-glimmer-30b/">Muse-Glimmer-1.5-30B (66)</a> <a class="model-link" href="../ds41/">DeepSeek-V4.1-Flash-1214 (53)</a> <a class="model-link" href="../qwen38/">Qwen3.8-27B (36)</a> <a class="model-link" href="../mistral5-nano/">Mistral-5-Nano-95B (35)</a> <a class="model-link" href="../gemma4-26b/">Gemma-4-26B-A4B (23)</a> <a class="model-link" href="../gemma4-31b/">Gemma-4-31B (22)</a> <a class="model-link current" href="../glm54/">GLM-5.4 (7)</a></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-row">
+      <span>Kindling AI · QuantMark Open Quantization Benchmark (Apache-2.0 License)</span>
+      <div class="footer-links">
+        <a href="../../?model=glm54">Interactive Chart</a>
+        <a href="../../">Leaderboard</a>
+        <a href="../../about.html">About</a>
+        <a href="../../llms.txt">llms.txt</a>
+        <a href="../../api/v1/best.json">Best API JSON</a>
+        <a href="../../api/v1/models/glm54.json">Model JSON</a>
+        <a href="https://github.com/kindlingai/quantmark" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
