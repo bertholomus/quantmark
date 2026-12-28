@@ -2,7 +2,7 @@
 
 > QuantMark measures exact FP64 full-vocabulary KL divergence of quantized LLMs against unmodified native-precision base teachers (BF16 or native FP8/FP4 with BF16 compute) across 10 domains (6 core + 4 held-out canary), 32K long-context, deterministic Layer-2 procedural splits, and a held-out Benchmax overfitting check. Higher Fidelity % (100 * exp(-Macro KL)) and lower Macro KL mean closer agreement with the full-precision teacher.
 
-Snapshot: 2026-12-28T19:29:59Z | 8 active model families | 483 active quants (quarantined arms excluded).
+Snapshot: 2026-12-28T19:51:24Z | 8 active model families | 483 active quants (quarantined arms excluded).
 
 ## Quick Machine-Readable Endpoints (Zero JS, 1 Fetch)
 
@@ -57,7 +57,7 @@ Teacher: `Qwen/Qwen4-35B-A3B` (Native BF16) | API: https://kindlingai.github.io/
 
 Total-footprint (unified memory / VRAM+RAM) winners: <=24GB: `qwen4-omko-iq2-s` (87.69%, 23.8 GiB total); <=32GB: `qwen4-fitq-launch80` (96.27%, 30.5 GiB total); <=48GB: `qwen4-exlr8-v3-64u` (97.50%, 44.8 GiB total); <=64GB: `qwen4-beinsezii-halo` (97.68%, 56.4 GiB total); <=96GB: `qwen4-exlr8-v3-48g` (97.75%, 66.0 GiB total); <=128GB: `qwen4-official-bf16` (100.00%, 103.4 GiB total).
 
-Best by format: BF16: `qwen4-official-bf16` (100.00%, 65.2 GiB) | EXL3: `qwen4-rexl3-5.64bpw` (97.51%, 25.6 GiB) | EXLR8: `qwen4-exlr8-v3-48g` (97.75%, 27.8 GiB) | FITQ: `qwen4-fitq-launch80` (96.27%, 20.6 GiB) | FITQ2: `qwen4-fitq2-wrldsuksgo2mars-4bpw` (95.72%, 18.1 GiB) | FP8: `qwen4-official-fp8` (97.33%, 36.9 GiB) | GGUF: `qwen4-beinsezii-halo` (97.68%, 36.1 GiB) | INT4: `qwen4-nxtlvltech-b-line-int4-autoround-g128` (94.56%, 20.9 GiB) | INT8: `qwen4-nxtlvltech-b-line-int8-w8r1` (97.56%, 35.4 GiB) | NVFP4: `qwen4-radixark-nvfp4` (92.15%, 22.1 GiB) | RAD: `qwen4-stilldeadcode-iq8r-v4-df2-1215` (98.22%, 33.1 GiB) | STQ: `qwen4-florian862-art-qwen4-35b-a3b-stq-3.000bpw-16gb.basalt` (94.21%, 14.1 GiB) | UTQ: `qwen4-swbiggart-utq-4.0bpw-19g` (95.51%, 17.8 GiB).
+Best by format: BF16: `qwen4-official-bf16` (100.00%, 65.2 GiB) | EXL3: `qwen4-rexl3-5.64bpw` (97.51%, 25.6 GiB) | EXLR8: `qwen4-exlr8-v3-48g` (97.75%, 27.8 GiB) | FITQ: `qwen4-fitq-launch80` (96.27%, 20.6 GiB) | FITQ2: `qwen4-fitq2-wrldsuksgo2mars-4bpw` (95.72%, 18.1 GiB) | FP8: `qwen4-official-fp8` (97.33%, 36.9 GiB) | GGUF: `qwen4-beinsezii-halo` (97.68%, 36.1 GiB) | INT4: `qwen4-nxtlvltech-b-line-int4-autoround-g128` (94.56%, 20.9 GiB) | INT8: `qwen4-nxtlvltech-b-line-int8-w8r1` (97.56%, 35.4 GiB) | NVFP4: `qwen4-radixark-nvfp4` (92.15%, 22.1 GiB) | RAD: `qwen4-stilldeadcode-iq8r-v4-df2-1215` (98.22%, 33.1 GiB) | STQ: `qwen4-florian862-art-qwen4-35b-a3b-stq-3.000bpw-16gb.basalt` (91.72%, 14.1 GiB) | UTQ: `qwen4-swbiggart-utq-4.0bpw-19g` (95.51%, 17.8 GiB).
 
 ### GLM-5.3-Flash (`glm53`)
 Teacher: `zai-org/GLM-5.3-Flash-BF16` (Native BF16) | API: https://kindlingai.github.io/quantmark/api/v1/models/glm53.json
@@ -94,7 +94,7 @@ Teacher: `deepseek-ai/DeepSeek-V4.1-Flash-1214` (Native FP8/FP4 (BF16 compute)) 
 | <=256GB | Unsloth UD-IQ3_S (`ds41-unsloth-ud-iq3-s`) | GGUF | 97.19% | 0.0285 | 244.1 GiB | 394.5 GiB | 3.80 | unsloth/DeepSeek-V4.1-Flash-1214-GGUF |
 | Unbounded | Official Native FP8/FP4 [Base] (`ds41-official-base`) | FP8-FP4 | 100.00% | 0.0000 | 277.8 GiB | 466.9 GiB | 4.32 | deepseek-ai/DeepSeek-V4.1-Flash-1214 |
 
-Best by format: EXL3: `ds41-vcruz305-sage-rexl3-2.84bpw` (95.73%, 194.2 GiB) | EXLR8: `ds41-exlr8-k4` (97.67%, 261.9 GiB) | FITQ2: `ds41-morrowmake-fitq2-2.60bpw` (94.92%, 168.6 GiB) | FP8-FP4: `ds41-official-base` (100.00%, 277.8 GiB) | GGUF: `ds41-unsloth-ud-q4-k-xl` (98.13%, 277.2 GiB) | HTR: `ds41-hstolte-htr-w1.1-3.125bpw` (96.47%, 204.6 GiB) | STQ: `ds41-florian862-art-deepseek-v4.1-flash-1214-stq-2.250bpw.basalt` (95.27%, 152.6 GiB).
+Best by format: EXL3: `ds41-vcruz305-sage-rexl3-2.84bpw` (95.73%, 194.2 GiB) | EXLR8: `ds41-exlr8-k4` (97.67%, 261.9 GiB) | FITQ2: `ds41-morrowmake-fitq2-2.60bpw` (94.92%, 168.6 GiB) | FP8-FP4: `ds41-official-base` (100.00%, 277.8 GiB) | GGUF: `ds41-unsloth-ud-q4-k-xl` (98.13%, 277.2 GiB) | HTR: `ds41-hstolte-htr-w1.1-3.125bpw` (96.47%, 204.6 GiB) | STQ: `ds41-florian862-art-deepseek-v4.1-flash-1214-stq-2.250bpw.basalt` (93.53%, 152.6 GiB).
 
 ### Qwen3.8-27B (`qwen38`)
 Teacher: `Qwen/Qwen3.8-27B` (Native BF16) | API: https://kindlingai.github.io/quantmark/api/v1/models/qwen38.json
