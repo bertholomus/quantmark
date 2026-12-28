@@ -1016,6 +1016,10 @@ def detect_quant_format(
 
     if any(f.endswith(".gguf") for f in low_files):
         return "gguf"
+    if re.search(r"(?:^|[^a-z0-9])stq(?:$|[^a-z0-9])", low_name) or any(
+        re.search(r"(?:^|[^a-z0-9])stq(?:$|[^a-z0-9])", f) for f in low_files
+    ):
+        return "stq"
     if "exlr8" in low_name or any("exlr8" in f for f in low_files):
         return "exlr8"
     if any(dt.startswith("EXL3") for dt in dtypes) or "exl3" in low_name or "exl3_config.json" in configs:

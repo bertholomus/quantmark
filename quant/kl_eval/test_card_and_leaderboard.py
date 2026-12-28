@@ -3107,3 +3107,25 @@ def test_int8_format_validation_detection_and_leaderboard_support() -> None:
     assert rec["url"] == "https://huggingface.co/org/model-int8" and rec["cmd"] == ""
     src = Path(bl.__file__).read_text(encoding="utf-8")
     assert "fmt_int8:" in src and 'if (u === "INT8") return "fmt_int8";' in src
+
+
+def test_stq_format_validation_detection_and_leaderboard_support() -> None:
+    from quant.kl_eval import inspect_quant as iq
+    from quant.kl_eval import seo_and_agents as saa
+    from quant.kl_eval import validate_submission as vs
+
+    assert "stq" in vs.VALID_FORMATS
+    assert "stq" in bl._MULTI_QUANT_REPO_FORMATS
+    assert bl.clean_format_label("stq") == "STQ"
+    assert bl._activation_quant_label("stq") == "W*A16 (BF16 acts)"
+    assert saa._normalize_format_query("stq") == "stq"
+    assert saa._normalize_format_query("STQ") == "stq"
+    assert saa._canonical_format({"format": "stq", "format_label": "STQ"}) == "stq"
+    assert iq.detect_quant_format("org/Qwen4-35B-A3B-STQ", ["Qwen4-35B-A3B-STQ-3.000bpw.bin"], [], {}) == "stq"
+    assert bl._norm_manifest_id("Qwen4-35B-A3B-STQ-3.000bpw-16GB.bin", "org/Qwen4-35B-A3B-STQ") != bl._norm_manifest_id(
+        "Qwen4-35B-A3B-STQ-2.500bpw-8GB.bin", "org/Qwen4-35B-A3B-STQ"
+    )
+    (rec,) = bl._build_serving_recipes({"family_key": "qwen4", "format": "stq", "hf_repo": "org/Qwen4-STQ"})
+    assert rec["url"] == "https://huggingface.co/org/Qwen4-STQ" and rec["cmd"] == ""
+    src = Path(bl.__file__).read_text(encoding="utf-8")
+    assert "fmt_stq:" in src and 'if (u === "STQ") return "fmt_stq";' in src
