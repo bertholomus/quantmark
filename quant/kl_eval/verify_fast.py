@@ -428,7 +428,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--top1-tol", type=float, default=DEFAULT_TOP1_TOL_PCT, help="Max per-row |top1%%| diff (default 0.5)")
     ap.add_argument("--strict-logit-hash", action="store_true", help="Require exact row_logit_hash match on every row")
     ap.add_argument("--seed", type=int, default=None, help="Optional RNG seed (default: cryptographic CSPRNG)")
-    ap.add_argument("--backend", choices=("auto", "hf", "gguf", "exl3", "utq"), default="auto")
+    ap.add_argument("--backend", choices=("auto", "hf", "gguf", "exl3", "utq", "mlx"), default="auto")
     ap.add_argument("--local-path", type=Path, default=None, help="Optional local quant path")
     ap.add_argument("--device", default="auto")
     ap.add_argument("--n-gpu-layers", type=int, default=-1)
@@ -471,11 +471,7 @@ def main(argv: list[str] | None = None) -> int:
     fmt_sub = str(payload.get("format") or "").lower()
     backend = args.backend
     if backend == "auto":
-        backend = (
-            "gguf" if fmt_sub == "gguf"
-            else ("exl3" if fmt_sub == "exl3"
-                  else ("utq" if fmt_sub == "utq" else "hf"))
-        )
+        backend = fmt_sub if fmt_sub in ("gguf", "exl3", "utq", "mlx") else "hf"
 
     hf_repo = str(payload["hf_repo"])
     commit_sha = str(payload["commit_sha"])
@@ -498,6 +494,11 @@ def main(argv: list[str] | None = None) -> int:
         row_fn, close_fn = er.make_utq_row_logit_fn(
             art, variant=quant_file or None, device=args.device, autopsy_out=utq_autopsy
         )
+    elif backend == "mlx":
+        art = er.resolve_local_or_hf_quant_artifact(
+            quant=hf_repo, fmt="mlx", commit_sha=commit_sha, quant_file=quant_file, local_path=args.local_path
+        )
+        row_fn, close_fn = er.make_mlx_row_logit_fn(art, variant=quant_file or None, device=args.device)
     else:
         art = er.resolve_local_or_hf_quant_artifact(
             quant=hf_repo, fmt="exl3", commit_sha=commit_sha, quant_file=quant_file, local_path=args.local_path

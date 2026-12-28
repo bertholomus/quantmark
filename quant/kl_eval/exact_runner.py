@@ -746,6 +746,9 @@ def _build_empty_utq_skeleton(
             raise
 
 
+_MLX_SWITCH_EXPERT_RE = re.compile(r"^(?P<pfx>.+\.experts)\.(?P<leaf>gate_up_proj|down_proj)$")
+
+
 def _utq_key_candidates(skel_key: str) -> list[str]:
     """Generate ordered UTQ logical tensor key candidates for a skeleton parameter/buffer."""
     cands: list[str] = []
@@ -1081,8 +1084,13 @@ def _materialize_utq_adapter_into_skeleton(
     device_map: dict[str, int | str] | None,
     default_device: Any,
     cpu_offload_leaves: set[str] | None = None,
+    decoder_only: bool = False,
 ) -> set[str]:
-    """Populate a `meta` skeleton directly from a `QuantAdapter` (`dequant_ref_only`), fail-closed."""
+    """Populate a `meta` skeleton directly from a `QuantAdapter` (`dequant_ref_only`), fail-closed.
+
+    ``decoder_only`` leaves vision / MTP modules unloaded (they are dropped in step 4). MLX stores vision
+    convolutions channels-last, so their shapes need not match the transformers skeleton.
+    """
     import torch
 
     adapter_keys = set(adapter.list_tensors())
@@ -1143,6 +1151,23 @@ def _materialize_utq_adapter_into_skeleton(
                     consumed_adapter_keys.add(sk)
                     parts.append(adapter.load_tensor(sk, device=target_dev, dtype=dtype))
                 return torch.cat(parts, dim=0)
+        # MLX stacks experts as `experts.switch_glu.{gate,up,down}_proj` [E, out, in]; the skeleton fuses gate + up.
+        m = _MLX_SWITCH_EXPERT_RE.match(skel_key)
+        if m is not None:
+            leaves = ("gate_proj", "up_proj") if m.group("leaf") == "gate_up_proj" else ("down_proj",)
+            for cand in _utq_key_candidates(m.group("pfx")):
+                keys = [f"{cand}.switch_glu.{leaf}.weight" for leaf in leaves]
+                if all(k in adapter_keys for k in keys):
+                    consumed_adapter_keys.update(keys)
+                    parts = [adapter.load_tensor(k, device=target_dev, dtype=dtype) for k in keys]
+                    if len(parts) == 1:
+                        return parts[0]
+                    if parts[0].ndim != 3 or parts[0].shape != parts[1].shape:
+                        raise ValueError(
+                            f"MLX expert gate/up shapes do not fuse for {skel_key!r}: "
+                            f"{tuple(parts[0].shape)} vs {tuple(parts[1].shape)}"
+                        )
+                    return torch.cat(parts, dim=1)
         m = _UTQ_SPLIT_EXPERT_RE.match(skel_key)
         if m is not None:
             layer_pfx = m.group("pfx")
@@ -1169,6 +1194,8 @@ def _materialize_utq_adapter_into_skeleton(
 
     # 1. Materialize every parameter (including tied names via remove_duplicate=False) and persistent buffer.
     for pname, meta_p in list(model.named_parameters(remove_duplicate=False)):
+        if decoder_only and _is_utq_optional_non_decoder_key(pname):
+            continue
         is_cpu_offload = _is_utq_optional_non_decoder_key(pname) or _in_cpu_leaves(pname)
         target_dev = (
             torch.device("cpu")
@@ -1199,6 +1226,8 @@ def _materialize_utq_adapter_into_skeleton(
             parent = getattr(parent, p)
         is_pers = parts[-1] not in set(getattr(parent, "_non_persistent_buffers_set", ()) or ())
         if not is_pers:
+            continue
+        if decoder_only and _is_utq_optional_non_decoder_key(bname):
             continue
         is_cpu_offload = _is_utq_optional_non_decoder_key(bname) or _in_cpu_leaves(bname)
         target_dev = (
@@ -1328,6 +1357,7 @@ def make_utq_row_logit_fn(
     autopsy_out: dict[str, Any] | None = None,
     _adapter: Any = None,
     _skeleton: Any = None,
+    _decoder_only: bool = False,
 ) -> tuple[Callable[[np.ndarray, np.ndarray], Any], Callable[[], None]]:
     """Build a `dequant_ref_only` full-vocab logit callable backed by `UTQAdapter`.
 
@@ -1382,6 +1412,7 @@ def make_utq_row_logit_fn(
             device_map=device_map,
             default_device=default_dev,
             cpu_offload_leaves=cpu_offload_leaves,
+            decoder_only=_decoder_only,
         )
     finally:
         if owns_adapter:
@@ -1431,6 +1462,31 @@ def make_utq_row_logit_fn(
             torch.cuda.empty_cache()
 
     return _run, _close
+
+
+def make_mlx_row_logit_fn(
+    ckpt_dir: Path | str,
+    *,
+    variant: str | None = None,
+    device: str = "auto",
+) -> tuple[Callable[[np.ndarray, np.ndarray], Any], Callable[[], None]]:
+    """Build a `dequant_ref_only` full-vocab logit callable for a local MLX folder (affine or TCQ).
+
+    `MLXAdapter` dequantizes every tensor into the same BF16 `transformers` skeleton the UTQ path uses,
+    so MLX itself is not needed. Vision and MTP weights are not loaded.
+    """
+    if __package__:
+        from .loaders.mlx_adapter import MLXAdapter
+    else:
+        from loaders.mlx_adapter import MLXAdapter
+
+    adapter = MLXAdapter(ckpt_dir, variant=variant)
+    try:
+        return make_utq_row_logit_fn(
+            ckpt_dir, variant=variant, device=device, _adapter=adapter, _decoder_only=True
+        )
+    finally:
+        adapter.close()
 
 
 def _extract_utq_footprint(autopsy_report: dict[str, Any]) -> dict[str, Any]:
@@ -1584,7 +1640,7 @@ def resolve_local_or_hf_quant_artifact(
             for part in parts
         ]
         return paths[0]
-    if fmt in ("exl3", "utq"):
+    if fmt in ("exl3", "utq", "mlx"):
         return Path(snapshot_download(repo_id=quant, revision=commit_sha))
     raise ValueError(f"Unsupported local artifact download format: {fmt!r}")
 
@@ -1617,28 +1673,28 @@ def run_exact_full_standard_cli(argv: list[str] | None = None) -> int:
     ap.add_argument("--suite", default="full_standard", choices=("full_standard",), help="Evaluation suite")
     ap.add_argument("--model", required=True, help="Model family key (e.g. qwen4) or base teacher HF repo")
     ap.add_argument("--quant", required=True, help="Quant HF repo ID (owner/repo)")
-    ap.add_argument("--quant-format", default="", help="Quant weight format (e.g. gguf, exl3, utq, nvfp4, fp8, mxfp4, awq, int4)")
-    ap.add_argument("--format", default="", help="Optional backend/format alias (gguf, exl3, utq, hf)")
+    ap.add_argument("--quant-format", default="", help="Quant weight format (e.g. gguf, exl3, utq, mlx, nvfp4, fp8, mxfp4, awq, int4)")
+    ap.add_argument("--format", default="", help="Optional backend/format alias (gguf, exl3, utq, mlx, hf)")
     ap.add_argument("--file", default="", help="Quant filename/variant inside --quant repo")
     ap.add_argument("--local-path", type=Path, default=None, help="Optional local path to quant weights")
     ap.add_argument("--commit-sha", default="", help="Exact 40-hex HF commit SHA (auto-resolved if omitted)")
     ap.add_argument("--file-sha256", default="", help="Optional SHA-256 of the quant weight file")
     ap.add_argument("--provider", default="", help="Provider label (auto-inferred if omitted)")
     ap.add_argument("--display-label", default="", help="Display label on leaderboard")
-    ap.add_argument("--disk-size-gib", type=float, default=None, help="Quant weight size on disk (GiB; auto-measured if omitted)")
+    ap.add_argument("--disk-size-gib", type=float, default=None, help="Quant weight size on disk (GiB; auto-measured if omitted, required for mlx)")
     ap.add_argument("--gpu-vram-gib", type=float, default=None, help="GPU-resident weight footprint (GiB)")
     ap.add_argument("--ram-offload-gib", type=float, default=None, help="Host RAM offloaded footprint (GiB)")
     ap.add_argument("--offload-note", default="", help="Short note describing host-RAM offload")
     ap.add_argument("--mtp-excluded-gib", type=float, default=None)
     ap.add_argument("--visual-excluded-gib", type=float, default=None)
     ap.add_argument("--container-overhead-gib", type=float, default=None)
-    ap.add_argument("--effective-bpw", type=float, default=None)
+    ap.add_argument("--effective-bpw", type=float, default=None, help="Effective bits per weight (required for mlx)")
     ap.add_argument("--routed-bpw", type=float, default=None)
     ap.add_argument("--hardware", default="local-gpu", help="GPU/system descriptor")
     ap.add_argument("--submitter", default="community", help="GitHub/HF handle of submitter")
     ap.add_argument("--teacher-pack", type=Path, default=None, help="Local exact full_standard teacher pack dir")
     ap.add_argument("--teacher-pack-repo", default=DEFAULT_TEACHER_PACK_REPO, help="HF dataset repo for teacher packs")
-    ap.add_argument("--device", default="auto", help="Device for HF/EXL3/UTQ backend (default: auto)")
+    ap.add_argument("--device", default="auto", help="Device for HF/EXL3/UTQ/MLX backend (default: auto)")
     ap.add_argument("--n-gpu-layers", type=int, default=-1, help="GPU layers for GGUF backend (-1 = all)")
     ap.add_argument("--chunk-size", type=int, default=256, help="Token chunk size for exact full-vocab KL")
     ap.add_argument("--out", type=Path, required=True, help="Output v1.1 submission JSON path")
@@ -1646,15 +1702,15 @@ def run_exact_full_standard_cli(argv: list[str] | None = None) -> int:
 
     raw_fmt = (args.quant_format or args.format or "").strip().lower()
     if not raw_fmt:
-        ap.error("Specify --quant-format (e.g. gguf, exl3, utq, nvfp4, fp8) or --format (gguf, exl3, utq, hf)")
-    fmt_in = (
-        "gguf" if raw_fmt == "gguf"
-        else ("exl3" if raw_fmt == "exl3" else ("utq" if raw_fmt == "utq" else "hf"))
-    )
-    if args.format and args.format.strip().lower() in ("gguf", "exl3", "utq", "hf"):
+        ap.error("Specify --quant-format (e.g. gguf, exl3, utq, mlx, nvfp4, fp8) or --format (gguf, exl3, utq, mlx, hf)")
+    fmt_in = raw_fmt if raw_fmt in ("gguf", "exl3", "utq", "mlx") else "hf"
+    if args.format and args.format.strip().lower() in ("gguf", "exl3", "utq", "mlx", "hf"):
         fmt_in = args.format.strip().lower()
     if fmt_in == "hf" and not args.quant_format.strip():
         ap.error("--quant-format (e.g. fp8, nvfp4, mxfp4, awq, int4) is required when using --format hf")
+    if "mlx" in (fmt_in, raw_fmt) and (args.disk_size_gib is None or args.effective_bpw is None):
+        # The generic safetensors header report does not know MLX's packed uint32 weights and `.biases`.
+        ap.error("MLX folders need explicit --disk-size-gib and --effective-bpw (no MLX footprint auto-measure yet)")
 
     fam_key = resolve_family_key(args.model)
     commit_sha = resolve_pinned_commit_sha(args.quant, args.commit_sha)
@@ -1753,6 +1809,7 @@ def run_exact_full_standard_cli(argv: list[str] | None = None) -> int:
         "gguf": "quantmark_exact_gguf_v1_1",
         "exl3": "quantmark_exact_exl3_v1_1",
         "utq": "quantmark_exact_utq_v1_1",
+        "mlx": "quantmark_exact_mlx_v1_1",
     }.get(fmt_in)
     if runner_name is None:
         if utq_adapter is not None:
@@ -1840,6 +1897,15 @@ def run_exact_full_standard_cli(argv: list[str] | None = None) -> int:
             local_path=args.local_path,
         )
         row_fn, close_fn = make_exl3_row_logit_fn(artifact, device=args.device)
+    elif fmt_in == "mlx":
+        artifact = resolve_local_or_hf_quant_artifact(
+            quant=args.quant,
+            fmt="mlx",
+            commit_sha=commit_sha,
+            quant_file=args.file,
+            local_path=args.local_path,
+        )
+        row_fn, close_fn = make_mlx_row_logit_fn(artifact, variant=args.file or None, device=args.device)
     else:
         assert utq_artifact is not None and utq_adapter is not None
         try:

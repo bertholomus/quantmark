@@ -1,5 +1,8 @@
 """MLXAdapter tests (no MLX needed): pack codes the way MLX does, write a tiny checkpoint, compare."""
 import json
+import os
+import sys
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -169,3 +172,159 @@ def test_trellis_without_rotations_is_refused(tmp_path):
     save_file(t, str(tmp_path / "model.safetensors"))
     with pytest.raises(RuntimeError, match="suh"):
         MLXAdapter(tmp_path)
+
+
+def _add_index(d, shard="model.safetensors", index=None):
+    from safetensors import safe_open
+    with safe_open(str(d / shard), framework="pt") as f:
+        wmap = {k: shard for k in f.keys()}
+    (d / (index or f"{shard}.index.json")).write_text(json.dumps({"weight_map": wmap}))
+
+
+def _link_out(d, name, content=None):
+    """Move ``d/name`` out of the checkpoint (or write ``content`` there) and leave a symlink in its place."""
+    out = d.parent / "outside" / Path(name).name
+    out.parent.mkdir(exist_ok=True)
+    if content is None:
+        (d / name).rename(out)
+    else:
+        (d / name).unlink()
+        out.write_bytes(content)
+    (d / name).symlink_to(out)
+    return out
+
+
+_WATCH: list[set[str]] = []
+
+
+def _audit(event, args):
+    if event == "open" and _WATCH and isinstance(args[0], (str, bytes)):
+        _WATCH[-1].add(os.path.realpath(os.fsdecode(args[0])))
+
+
+sys.addaudithook(_audit)
+
+
+def _assert_refused_unread(d, out, variant=None):
+    """All three entry points refuse ``d`` without opening ``out``."""
+    _WATCH.append(set())
+    try:
+        assert not is_mlx_checkpoint(d, variant)
+        for load in (MLXAdapter, resolve_adapter):  # resolve_adapter must not fall back to another adapter
+            with pytest.raises(ValueError, match="escapes checkpoint root"):
+                load(d, variant=variant)
+    finally:
+        opened = _WATCH.pop()
+    assert str(out.resolve()) not in opened
+
+
+@pytest.mark.parametrize("name,indexed", [
+    ("model.safetensors", False), ("model.safetensors", True), ("config.json", False), ("config.json", True),
+    ("model.safetensors.index.json", True)])
+def test_symlink_out_of_the_checkpoint_is_refused(tmp_path, name, indexed):
+    d = tmp_path / "ckpt"
+    d.mkdir()
+    _ckpt(d)
+    if indexed:
+        _add_index(d)
+    _assert_refused_unread(d, _link_out(d, name))
+
+
+@pytest.mark.parametrize("name", ["model.safetensors", "config.json", "model.safetensors.index.json"])
+@pytest.mark.parametrize("content", [b"{}", b"not a checkpoint file", b"GGUF" + bytes(64)])
+def test_symlink_to_an_outside_non_mlx_file_is_refused(tmp_path, name, content):
+    """What the outside file holds makes no difference: it is refused before it is read."""
+    d = tmp_path / "ckpt"
+    d.mkdir()
+    _ckpt(d)
+    _add_index(d)
+    _assert_refused_unread(d, _link_out(d, name, content))
+
+
+def test_outside_plain_hf_shard_or_config_does_not_reach_the_hf_adapter(tmp_path):
+    from quant.kl_eval.loaders import HFQuantAdapter
+    d = tmp_path / "ckpt"
+    d.mkdir()
+    save_file({"model.norm.weight": torch.ones(8)}, str(d / "model.safetensors"))
+    (d / "config.json").write_text(json.dumps({"model_type": "tiny"}))
+    assert isinstance(resolve_adapter(d), HFQuantAdapter)
+    for name in ("model.safetensors", "config.json"):
+        out = _link_out(d, name)
+        _assert_refused_unread(d, out)
+        (d / name).unlink()
+        out.rename(d / name)
+    _add_index(d)
+    _link_out(d, "model.safetensors.index.json")
+    assert isinstance(resolve_adapter(d), HFQuantAdapter)  # only the index may be outside
+    _assert_refused_unread(d, _link_out(d, "model.safetensors"))
+
+
+def test_gguf_variant_ignores_an_outside_config(tmp_path):
+    from quant.kl_eval.loaders.mlx_adapter import refuse_outside_links
+    d = tmp_path / "ckpt"
+    d.mkdir()
+    _ckpt(d)
+    (d / "m.gguf").write_bytes(b"GGUF")
+    _link_out(d, "config.json")
+    refuse_outside_links(d, "m.gguf")
+    with pytest.raises(ValueError, match="escapes checkpoint root"):
+        refuse_outside_links(d)
+
+
+def test_outside_index_is_refused_with_the_config_next_to_the_shards(tmp_path):
+    d = tmp_path / "ckpt"
+    (d / "weights").mkdir(parents=True)
+    _ckpt(d / "weights")
+    _add_index(d, "weights/model.safetensors", "model.safetensors.index.json")
+    assert isinstance(resolve_adapter(d), MLXAdapter)
+    _assert_refused_unread(d, _link_out(d, "model.safetensors.index.json"))
+
+
+def test_outside_link_is_refused_next_to_an_unreadable_config(tmp_path):
+    d = tmp_path / "ckpt"
+    (d / "Q4").mkdir(parents=True)
+    _ckpt(d / "Q4")
+    (d / "Q4" / "config.json").write_text("{not json")
+    _assert_refused_unread(d, _link_out(d, "Q4/model.safetensors"), "Q4")
+
+
+def test_index_variant_is_checked_as_select_safetensors_picks_it(tmp_path):
+    """Variant names match without case, so the checked index must be the one that is read."""
+    d = tmp_path / "ckpt"
+    d.mkdir()
+    _ckpt(d)
+    for n in ("Q4", "x-Q4"):
+        (d / f"{n}.safetensors").write_bytes((d / "model.safetensors").read_bytes())
+        _add_index(d, f"{n}.safetensors")
+    (d / "model.safetensors").unlink()
+    variant = "q4.safetensors.index"  # a substring of both names, an exact stem only without case
+    assert MLXAdapter(d, variant=variant).list_tensors()
+    _assert_refused_unread(d, _link_out(d, "Q4.safetensors.index.json"), variant)
+
+
+def test_hf_cache_snapshot_symlinks_are_accepted(tmp_path):
+    repo = tmp_path / "models--org--m"
+    snap, blobs = repo / "snapshots" / "abc", repo / "blobs"
+    snap.mkdir(parents=True)
+    blobs.mkdir()
+    _ckpt(snap)
+    _add_index(snap)
+    for i, f in enumerate(sorted(snap.iterdir())):
+        f.rename(blobs / str(i))
+        f.symlink_to(blobs / str(i))
+    assert is_mlx_checkpoint(snap) and MLXAdapter(snap).list_tensors()
+
+
+def test_subfolder_variant_uses_its_own_config(tmp_path):
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir()
+    b.mkdir()
+    _ckpt(a)
+    want = MLXAdapter(a)
+    (a / "model.safetensors").rename(b / "b.safetensors")
+    (a / "config.json").rename(b / "config.json")
+    (tmp_path / "config.json").write_text(json.dumps({"model_type": "tiny"}))  # no MLX block at the root
+    assert is_mlx_checkpoint(tmp_path, "b")
+    got = MLXAdapter(tmp_path, variant="b")
+    assert got.list_tensors() == want.list_tensors()
+    assert all(got.tensor_bits(k) == want.tensor_bits(k) for k in got.list_tensors())
