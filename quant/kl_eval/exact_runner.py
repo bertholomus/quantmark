@@ -746,6 +746,9 @@ def _build_empty_utq_skeleton(
             raise
 
 
+_MLX_SWITCH_EXPERT_RE = re.compile(r"^(?P<pfx>.+\.experts)\.(?P<leaf>gate_up_proj|down_proj)$")
+
+
 def _utq_key_candidates(skel_key: str) -> list[str]:
     """Generate ordered UTQ logical tensor key candidates for a skeleton parameter/buffer."""
     cands: list[str] = []
@@ -1081,8 +1084,13 @@ def _materialize_utq_adapter_into_skeleton(
     device_map: dict[str, int | str] | None,
     default_device: Any,
     cpu_offload_leaves: set[str] | None = None,
+    decoder_only: bool = False,
 ) -> set[str]:
-    """Populate a `meta` skeleton directly from a `QuantAdapter` (`dequant_ref_only`), fail-closed."""
+    """Populate a `meta` skeleton directly from a `QuantAdapter` (`dequant_ref_only`), fail-closed.
+
+    ``decoder_only`` leaves vision / MTP modules unloaded (they are dropped in step 4). MLX stores vision
+    convolutions channels-last, so their shapes need not match the transformers skeleton.
+    """
     import torch
 
     adapter_keys = set(adapter.list_tensors())
@@ -1143,6 +1151,16 @@ def _materialize_utq_adapter_into_skeleton(
                     consumed_adapter_keys.add(sk)
                     parts.append(adapter.load_tensor(sk, device=target_dev, dtype=dtype))
                 return torch.cat(parts, dim=0)
+        # MLX stacks experts as `experts.switch_glu.{gate,up,down}_proj` [E, out, in]; the skeleton fuses gate + up.
+        m = _MLX_SWITCH_EXPERT_RE.match(skel_key)
+        if m is not None:
+            leaves = ("gate_proj", "up_proj") if m.group("leaf") == "gate_up_proj" else ("down_proj",)
+            for cand in _utq_key_candidates(m.group("pfx")):
+                keys = [f"{cand}.switch_glu.{leaf}.weight" for leaf in leaves]
+                if all(k in adapter_keys for k in keys):
+                    consumed_adapter_keys.update(keys)
+                    parts = [adapter.load_tensor(k, device=target_dev, dtype=dtype) for k in keys]
+                    return parts[0] if len(parts) == 1 else torch.cat(parts, dim=1)
         m = _UTQ_SPLIT_EXPERT_RE.match(skel_key)
         if m is not None:
             layer_pfx = m.group("pfx")
@@ -1169,6 +1187,8 @@ def _materialize_utq_adapter_into_skeleton(
 
     # 1. Materialize every parameter (including tied names via remove_duplicate=False) and persistent buffer.
     for pname, meta_p in list(model.named_parameters(remove_duplicate=False)):
+        if decoder_only and _is_utq_optional_non_decoder_key(pname):
+            continue
         is_cpu_offload = _is_utq_optional_non_decoder_key(pname) or _in_cpu_leaves(pname)
         target_dev = (
             torch.device("cpu")
@@ -1199,6 +1219,8 @@ def _materialize_utq_adapter_into_skeleton(
             parent = getattr(parent, p)
         is_pers = parts[-1] not in set(getattr(parent, "_non_persistent_buffers_set", ()) or ())
         if not is_pers:
+            continue
+        if decoder_only and _is_utq_optional_non_decoder_key(bname):
             continue
         is_cpu_offload = _is_utq_optional_non_decoder_key(bname) or _in_cpu_leaves(bname)
         target_dev = (
@@ -1328,6 +1350,7 @@ def make_utq_row_logit_fn(
     autopsy_out: dict[str, Any] | None = None,
     _adapter: Any = None,
     _skeleton: Any = None,
+    _decoder_only: bool = False,
 ) -> tuple[Callable[[np.ndarray, np.ndarray], Any], Callable[[], None]]:
     """Build a `dequant_ref_only` full-vocab logit callable backed by `UTQAdapter`.
 
@@ -1382,6 +1405,7 @@ def make_utq_row_logit_fn(
             device_map=device_map,
             default_device=default_dev,
             cpu_offload_leaves=cpu_offload_leaves,
+            decoder_only=_decoder_only,
         )
     finally:
         if owns_adapter:
@@ -1431,6 +1455,31 @@ def make_utq_row_logit_fn(
             torch.cuda.empty_cache()
 
     return _run, _close
+
+
+def make_mlx_row_logit_fn(
+    ckpt_dir: Path | str,
+    *,
+    variant: str | None = None,
+    device: str = "auto",
+) -> tuple[Callable[[np.ndarray, np.ndarray], Any], Callable[[], None]]:
+    """Build a `dequant_ref_only` full-vocab logit callable for a local MLX folder (affine or TCQ).
+
+    `MLXAdapter` dequantizes every tensor into the same BF16 `transformers` skeleton the UTQ path uses,
+    so MLX itself is not needed. Vision and MTP weights are not loaded.
+    """
+    if __package__:
+        from .loaders.mlx_adapter import MLXAdapter
+    else:
+        from loaders.mlx_adapter import MLXAdapter
+
+    adapter = MLXAdapter(ckpt_dir, variant=variant)
+    try:
+        return make_utq_row_logit_fn(
+            ckpt_dir, variant=variant, device=device, _adapter=adapter, _decoder_only=True
+        )
+    finally:
+        adapter.close()
 
 
 def _extract_utq_footprint(autopsy_report: dict[str, Any]) -> dict[str, Any]:
@@ -1584,7 +1633,7 @@ def resolve_local_or_hf_quant_artifact(
             for part in parts
         ]
         return paths[0]
-    if fmt in ("exl3", "utq"):
+    if fmt in ("exl3", "utq", "mlx"):
         return Path(snapshot_download(repo_id=quant, revision=commit_sha))
     raise ValueError(f"Unsupported local artifact download format: {fmt!r}")
 
@@ -1617,8 +1666,8 @@ def run_exact_full_standard_cli(argv: list[str] | None = None) -> int:
     ap.add_argument("--suite", default="full_standard", choices=("full_standard",), help="Evaluation suite")
     ap.add_argument("--model", required=True, help="Model family key (e.g. qwen4) or base teacher HF repo")
     ap.add_argument("--quant", required=True, help="Quant HF repo ID (owner/repo)")
-    ap.add_argument("--quant-format", default="", help="Quant weight format (e.g. gguf, exl3, utq, nvfp4, fp8, mxfp4, awq, int4)")
-    ap.add_argument("--format", default="", help="Optional backend/format alias (gguf, exl3, utq, hf)")
+    ap.add_argument("--quant-format", default="", help="Quant weight format (e.g. gguf, exl3, utq, mlx, nvfp4, fp8, mxfp4, awq, int4)")
+    ap.add_argument("--format", default="", help="Optional backend/format alias (gguf, exl3, utq, mlx, hf)")
     ap.add_argument("--file", default="", help="Quant filename/variant inside --quant repo")
     ap.add_argument("--local-path", type=Path, default=None, help="Optional local path to quant weights")
     ap.add_argument("--commit-sha", default="", help="Exact 40-hex HF commit SHA (auto-resolved if omitted)")
@@ -1646,12 +1695,9 @@ def run_exact_full_standard_cli(argv: list[str] | None = None) -> int:
 
     raw_fmt = (args.quant_format or args.format or "").strip().lower()
     if not raw_fmt:
-        ap.error("Specify --quant-format (e.g. gguf, exl3, utq, nvfp4, fp8) or --format (gguf, exl3, utq, hf)")
-    fmt_in = (
-        "gguf" if raw_fmt == "gguf"
-        else ("exl3" if raw_fmt == "exl3" else ("utq" if raw_fmt == "utq" else "hf"))
-    )
-    if args.format and args.format.strip().lower() in ("gguf", "exl3", "utq", "hf"):
+        ap.error("Specify --quant-format (e.g. gguf, exl3, utq, mlx, nvfp4, fp8) or --format (gguf, exl3, utq, mlx, hf)")
+    fmt_in = raw_fmt if raw_fmt in ("gguf", "exl3", "utq", "mlx") else "hf"
+    if args.format and args.format.strip().lower() in ("gguf", "exl3", "utq", "mlx", "hf"):
         fmt_in = args.format.strip().lower()
     if fmt_in == "hf" and not args.quant_format.strip():
         ap.error("--quant-format (e.g. fp8, nvfp4, mxfp4, awq, int4) is required when using --format hf")
@@ -1753,6 +1799,7 @@ def run_exact_full_standard_cli(argv: list[str] | None = None) -> int:
         "gguf": "quantmark_exact_gguf_v1_1",
         "exl3": "quantmark_exact_exl3_v1_1",
         "utq": "quantmark_exact_utq_v1_1",
+        "mlx": "quantmark_exact_mlx_v1_1",
     }.get(fmt_in)
     if runner_name is None:
         if utq_adapter is not None:
@@ -1840,6 +1887,15 @@ def run_exact_full_standard_cli(argv: list[str] | None = None) -> int:
             local_path=args.local_path,
         )
         row_fn, close_fn = make_exl3_row_logit_fn(artifact, device=args.device)
+    elif fmt_in == "mlx":
+        artifact = resolve_local_or_hf_quant_artifact(
+            quant=args.quant,
+            fmt="mlx",
+            commit_sha=commit_sha,
+            quant_file=args.file,
+            local_path=args.local_path,
+        )
+        row_fn, close_fn = make_mlx_row_logit_fn(artifact, variant=args.file or None, device=args.device)
     else:
         assert utq_artifact is not None and utq_adapter is not None
         try:

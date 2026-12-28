@@ -45,6 +45,9 @@ Dalcu, MIT License. Trellis-coded quantization after QTIP (Tseng et al., NeurIPS
 
 from __future__ import annotations
 
+import os
+from concurrent.futures import ThreadPoolExecutor
+
 import numpy as np
 import torch
 
@@ -99,7 +102,7 @@ def decode_codes(states: np.ndarray, n: int) -> tuple[np.ndarray, np.ndarray]:
     return _half_pair(p, m0), _half_pair(r, m1)
 
 
-def trellis_dense(trellis: np.ndarray, n: int | None = None, *, chunk: int = 64) -> np.ndarray:
+def trellis_dense(trellis: np.ndarray, n: int | None = None, *, chunk: int = 16) -> np.ndarray:
     """Coded matrix ``C [in_pad, out_pad]`` (float32, tile scale applied) from ``trellis [OP, IT, 2, n/2]``.
 
     Equals ``dense()`` in glimmer_trellis.py (which returns it as float16)."""
@@ -111,7 +114,8 @@ def trellis_dense(trellis: np.ndarray, n: int | None = None, *, chunk: int = 64)
     if n != 2 * nw or n not in PAIR1:
         raise ValueError(f"trellis n={n} does not match words per tile {nw} or has no PAIR1 constants")
     out = np.empty((it * 16, op * 32), np.float32)
-    for o0 in range(0, op, chunk):
+
+    def _decode(o0: int) -> None:                               # each chunk writes its own columns of ``out``
         blk = t[o0:o0 + chunk]                                  # [ob, IT, 2, nw]
         a, b = decode_codes(_windows(blk, n), n)                # [ob, IT, 2, 128] fp16
         a = (a * np.float16(TILE_SCALE)).astype(np.float32)
@@ -122,6 +126,9 @@ def trellis_dense(trellis: np.ndarray, n: int | None = None, *, chunk: int = 64)
         tile[..., _ROW + 1, _COL] = b
         # in = i*16 + row ; out = op*32 + p*16 + col
         out[:, o0 * 32:(o0 + ob) * 32] = tile.transpose(1, 3, 0, 2, 4).reshape(it * 16, ob * 32)
+
+    with ThreadPoolExecutor(min(8, os.cpu_count() or 1)) as pool:   # numpy releases the GIL here
+        list(pool.map(_decode, range(0, op, chunk)))
     return out
 
 
