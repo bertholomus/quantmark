@@ -179,9 +179,9 @@ def test_symlink_out_of_the_checkpoint_is_refused(tmp_path, name):
     _ckpt(d)
     (d / name).rename(outside / name)
     (d / name).symlink_to(outside / name)
-    with pytest.raises(ValueError, match="escapes checkpoint root"):
-        MLXAdapter(d)
-    assert not is_mlx_checkpoint(d)
+    for load in (MLXAdapter, resolve_adapter):  # resolve_adapter must not fall back to the generic HF adapter
+        with pytest.raises(ValueError, match="escapes checkpoint root"):
+            load(d)
 
 
 def test_hf_cache_snapshot_symlinks_are_accepted(tmp_path):
