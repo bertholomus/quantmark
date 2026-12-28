@@ -12,9 +12,6 @@ from quant.kl_eval.loaders.mlx_adapter import dequant_mlx_affine
 from quant.kl_eval.loaders.mlx_tcq import tcq_weight
 from quant.kl_eval.test_mlx_adapter import pack_mlx, quantize_np
 
-transformers = pytest.importorskip("transformers")
-pytest.importorskip("transformers.models.muse_glimmer")
-
 H, V, N_TCQ = 128, 320, 40
 TEXT = dict(model_type="muse_glimmer_text", hidden_size=H, intermediate_size=256, num_hidden_layers=2,
             num_attention_heads=4, num_key_value_heads=2, head_dim=32, vocab_size=V, sliding_window=16,
@@ -26,6 +23,8 @@ VISION = dict(hidden_size=32, intermediate_size=64, num_hidden_layers=1, num_att
 
 def _tiny_mlx_glimmer(d):
     """Write a small MLX-style Glimmer folder; return the reference transformers model with the same weights."""
+    transformers = pytest.importorskip("transformers")
+    pytest.importorskip("transformers.models.muse_glimmer")
     d.mkdir(parents=True, exist_ok=True)
     cfg = {"architectures": ["MuseGlimmerForConditionalGeneration"], "model_type": "muse_glimmer",
            "text_config": TEXT, "vision_config": VISION, "out_hidden_size": 128, "projector_hidden_size": 64}
@@ -154,6 +153,22 @@ def test_mlx_stacked_experts_fill_the_fused_gate_up_tensor(tmp_path):
     save_file({k: v.contiguous() for k, v in out.items()}, str(d / "model.safetensors"))
     with pytest.raises(ValueError):
         er.make_mlx_row_logit_fn(d, device="cpu")
+
+
+@pytest.mark.parametrize("fmt", [["--format", "mlx"], ["--quant-format", "mlx"],
+                                 ["--quant-format", "mlx", "--format", "hf"]])
+@pytest.mark.parametrize("given", [[], ["--disk-size-gib", "1.0"], ["--effective-bpw", "4.5"]])
+def test_mlx_eval_needs_explicit_size_and_bpw(monkeypatch, capsys, fmt: list[str], given: list[str]) -> None:
+    """The generic header report inflates the bpw of MLX folders, so an MLX eval must not fall back to it."""
+    def _no_measure(**_):
+        raise AssertionError("auto-measure must not run for MLX")
+
+    monkeypatch.setattr(er, "_auto_measure_footprint", _no_measure)
+    with pytest.raises(SystemExit) as e:
+        er.run_exact_full_standard_cli(["--model", "muse-glimmer-30b", "--quant", "org/Model-MLX", *fmt,
+                                        "--commit-sha", "a" * 40, "--out", "unused.json", *given])
+    assert e.value.code == 2
+    assert "--disk-size-gib and --effective-bpw" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("backend", ["auto", "mlx"])

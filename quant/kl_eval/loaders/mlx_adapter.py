@@ -28,6 +28,7 @@ from safetensors import safe_open
 from ..inspect_quant import local_files, select_safetensors, st_report
 from .base import EVAL_BACKEND_DEQUANT_REF, AdapterSpec, QuantAdapter
 from .mlx_tcq import tcq_weight
+from .utq_adapter import _check_safe_rel_path, _selected_shards_and_index, _variant_config_dirs
 
 MLX_AFFINE_BITS: frozenset[int] = frozenset({2, 3, 4, 5, 6, 8})
 
@@ -70,6 +71,22 @@ def dequant_mlx_affine(
     q = q.reshape(*q.shape[:-1], n_in // group_size, group_size)
     out = q * s[..., None] + b[..., None]
     return torch.from_numpy(out.reshape(*w.shape[:-1], n_in)).to(dtype)
+
+
+def _safe_files(ckpt_dir: Path, variant: str | None) -> tuple[dict[str, Any], Path]:
+    """``(local files, config directory)`` of the selected checkpoint, before a shard or ``config.json`` is opened.
+
+    Shards and ``config.json`` must stay inside ``ckpt_dir`` (Hugging Face cache symlinks are allowed). A subfolder
+    variant uses the ``config.json`` nearest to its shards, as the model skeleton does."""
+    files = local_files(ckpt_dir)
+    shards, index = _selected_shards_and_index(ckpt_dir, files, variant, check_index_path=False)
+    for s in shards:
+        _check_safe_rel_path(ckpt_dir, s, f"checkpoint shard {s!r}")
+    cfg_dir = next((d for d in _variant_config_dirs(ckpt_dir, shards, index) if (d / "config.json").is_file()), ckpt_dir)
+    if (cfg_dir / "config.json").is_file():
+        rel = str((cfg_dir / "config.json").relative_to(ckpt_dir))
+        _check_safe_rel_path(ckpt_dir, rel, f"config {rel!r}")
+    return files, cfg_dir
 
 
 def _config(ckpt_dir: Path) -> dict[str, Any]:
@@ -118,10 +135,13 @@ def _has_mlx_tensors(keys: set[str]) -> bool:
 def is_mlx_checkpoint(ckpt_dir: Path | str, variant: str | None = None) -> bool:
     """True for a local folder with an MLX quantization block AND MLX-style ``.weight`` + ``.scales`` tensors."""
     p = Path(ckpt_dir)
-    if not (p.is_dir() and mlx_quant_config(p)):
+    if not p.is_dir():
         return False
     try:
-        raw, _ = select_safetensors(local_files(p), variant)
+        files, cfg_dir = _safe_files(p, variant)
+        if not mlx_quant_config(cfg_dir):
+            return False
+        raw, _ = select_safetensors(files, variant)
     except Exception:
         return False
     return _has_mlx_tensors(set(raw))
@@ -152,13 +172,13 @@ class MLXAdapter(QuantAdapter):
         self.ckpt_dir = Path(ckpt_dir)
         if not self.ckpt_dir.is_dir():
             raise FileNotFoundError(f"MLX checkpoint folder not found: {self.ckpt_dir}")
-        self._q = mlx_quant_config(self.ckpt_dir)
+        files, cfg_dir = _safe_files(self.ckpt_dir, variant)
+        self._q = mlx_quant_config(cfg_dir)
         if not self._q:
             raise ValueError("config.json has no MLX quantization block (bits + group_size, no quant_method)")
-        self._trellis = mlx_trellis_config(self.ckpt_dir)
+        self._trellis = mlx_trellis_config(cfg_dir)
         self._tcq_shapes = {k: tuple(int(d) for d in v) for k, v in (tcq_shapes or {}).items()}
         self._dequant_fn = dequant_fn
-        files = local_files(self.ckpt_dir)
         raw, owners = select_safetensors(files, variant)
         self._raw_to_shard = {k: str(files[n]["full"]) for k, n in owners.items()}
         keys = set(self._raw_to_shard)

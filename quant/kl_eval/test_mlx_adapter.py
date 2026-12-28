@@ -169,3 +169,43 @@ def test_trellis_without_rotations_is_refused(tmp_path):
     save_file(t, str(tmp_path / "model.safetensors"))
     with pytest.raises(RuntimeError, match="suh"):
         MLXAdapter(tmp_path)
+
+
+@pytest.mark.parametrize("name", ["model.safetensors", "config.json"])
+def test_symlink_out_of_the_checkpoint_is_refused(tmp_path, name):
+    d, outside = tmp_path / "ckpt", tmp_path / "outside"
+    d.mkdir()
+    outside.mkdir()
+    _ckpt(d)
+    (d / name).rename(outside / name)
+    (d / name).symlink_to(outside / name)
+    with pytest.raises(ValueError, match="escapes checkpoint root"):
+        MLXAdapter(d)
+    assert not is_mlx_checkpoint(d)
+
+
+def test_hf_cache_snapshot_symlinks_are_accepted(tmp_path):
+    repo = tmp_path / "models--org--m"
+    snap, blobs = repo / "snapshots" / "abc", repo / "blobs"
+    snap.mkdir(parents=True)
+    blobs.mkdir()
+    _ckpt(snap)
+    for i, f in enumerate(sorted(snap.iterdir())):
+        f.rename(blobs / str(i))
+        f.symlink_to(blobs / str(i))
+    assert is_mlx_checkpoint(snap) and MLXAdapter(snap).list_tensors()
+
+
+def test_subfolder_variant_uses_its_own_config(tmp_path):
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir()
+    b.mkdir()
+    _ckpt(a)
+    want = MLXAdapter(a)
+    (a / "model.safetensors").rename(b / "b.safetensors")
+    (a / "config.json").rename(b / "config.json")
+    (tmp_path / "config.json").write_text(json.dumps({"model_type": "tiny"}))  # no MLX block at the root
+    assert is_mlx_checkpoint(tmp_path, "b")
+    got = MLXAdapter(tmp_path, variant="b")
+    assert got.list_tensors() == want.list_tensors()
+    assert all(got.tensor_bits(k) == want.tensor_bits(k) for k in got.list_tensors())

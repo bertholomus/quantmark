@@ -1160,7 +1160,14 @@ def _materialize_utq_adapter_into_skeleton(
                 if all(k in adapter_keys for k in keys):
                     consumed_adapter_keys.update(keys)
                     parts = [adapter.load_tensor(k, device=target_dev, dtype=dtype) for k in keys]
-                    return parts[0] if len(parts) == 1 else torch.cat(parts, dim=1)
+                    if len(parts) == 1:
+                        return parts[0]
+                    if parts[0].ndim != 3 or parts[0].shape != parts[1].shape:
+                        raise ValueError(
+                            f"MLX expert gate/up shapes do not fuse for {skel_key!r}: "
+                            f"{tuple(parts[0].shape)} vs {tuple(parts[1].shape)}"
+                        )
+                    return torch.cat(parts, dim=1)
         m = _UTQ_SPLIT_EXPERT_RE.match(skel_key)
         if m is not None:
             layer_pfx = m.group("pfx")
@@ -1674,20 +1681,20 @@ def run_exact_full_standard_cli(argv: list[str] | None = None) -> int:
     ap.add_argument("--file-sha256", default="", help="Optional SHA-256 of the quant weight file")
     ap.add_argument("--provider", default="", help="Provider label (auto-inferred if omitted)")
     ap.add_argument("--display-label", default="", help="Display label on leaderboard")
-    ap.add_argument("--disk-size-gib", type=float, default=None, help="Quant weight size on disk (GiB; auto-measured if omitted)")
+    ap.add_argument("--disk-size-gib", type=float, default=None, help="Quant weight size on disk (GiB; auto-measured if omitted, required for mlx)")
     ap.add_argument("--gpu-vram-gib", type=float, default=None, help="GPU-resident weight footprint (GiB)")
     ap.add_argument("--ram-offload-gib", type=float, default=None, help="Host RAM offloaded footprint (GiB)")
     ap.add_argument("--offload-note", default="", help="Short note describing host-RAM offload")
     ap.add_argument("--mtp-excluded-gib", type=float, default=None)
     ap.add_argument("--visual-excluded-gib", type=float, default=None)
     ap.add_argument("--container-overhead-gib", type=float, default=None)
-    ap.add_argument("--effective-bpw", type=float, default=None)
+    ap.add_argument("--effective-bpw", type=float, default=None, help="Effective bits per weight (required for mlx)")
     ap.add_argument("--routed-bpw", type=float, default=None)
     ap.add_argument("--hardware", default="local-gpu", help="GPU/system descriptor")
     ap.add_argument("--submitter", default="community", help="GitHub/HF handle of submitter")
     ap.add_argument("--teacher-pack", type=Path, default=None, help="Local exact full_standard teacher pack dir")
     ap.add_argument("--teacher-pack-repo", default=DEFAULT_TEACHER_PACK_REPO, help="HF dataset repo for teacher packs")
-    ap.add_argument("--device", default="auto", help="Device for HF/EXL3/UTQ backend (default: auto)")
+    ap.add_argument("--device", default="auto", help="Device for HF/EXL3/UTQ/MLX backend (default: auto)")
     ap.add_argument("--n-gpu-layers", type=int, default=-1, help="GPU layers for GGUF backend (-1 = all)")
     ap.add_argument("--chunk-size", type=int, default=256, help="Token chunk size for exact full-vocab KL")
     ap.add_argument("--out", type=Path, required=True, help="Output v1.1 submission JSON path")
@@ -1701,6 +1708,9 @@ def run_exact_full_standard_cli(argv: list[str] | None = None) -> int:
         fmt_in = args.format.strip().lower()
     if fmt_in == "hf" and not args.quant_format.strip():
         ap.error("--quant-format (e.g. fp8, nvfp4, mxfp4, awq, int4) is required when using --format hf")
+    if "mlx" in (fmt_in, raw_fmt) and (args.disk_size_gib is None or args.effective_bpw is None):
+        # The generic safetensors header report does not know MLX's packed uint32 weights and `.biases`.
+        ap.error("MLX folders need explicit --disk-size-gib and --effective-bpw (no MLX footprint auto-measure yet)")
 
     fam_key = resolve_family_key(args.model)
     commit_sha = resolve_pinned_commit_sha(args.quant, args.commit_sha)
