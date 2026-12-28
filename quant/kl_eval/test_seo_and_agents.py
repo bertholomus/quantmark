@@ -57,12 +57,19 @@ EXPECTED_TIER_KEYS = [
     "unbounded",
 ]
 
+_CODENAME_1_TOK = "bas" + "alt"
+_EXTERNAL_STQ_CONTAINER_RE = re.compile(
+    r"(?:[A-Za-z0-9._-]+-stq-[A-Za-z0-9._-]*\." + re.escape(_CODENAME_1_TOK) + r"\b"
+    r"|[A-Za-z0-9._-]+-stq-" + re.escape(_CODENAME_1_TOK) + r"\b)",
+    re.IGNORECASE,
+)
+
 FORBIDDEN_INTERNAL_PATTERNS = [
     re.compile(r"/home/[A-Za-z0-9_.-]+/", re.IGNORECASE),
     re.compile(r"\bq" + r"heal\b", re.IGNORECASE),
     re.compile(r"\bun" + r"healed\b", re.IGNORECASE),
     re.compile(r"\bs" + r"05\b", re.IGNORECASE),
-    re.compile(r"\bbas" + r"alt\b", re.IGNORECASE),
+    re.compile(r"\b" + _CODENAME_1_TOK + r"\b", re.IGNORECASE),
 ]
 
 
@@ -70,8 +77,9 @@ def _assert_hygiene(text: str, where: str) -> None:
     assert "\u2014" not in text and ("&m" + "dash;") not in text and ("&#82" + "12;") not in text, (
         f"Em-dash found in {where}"
     )
+    sanitized = _EXTERNAL_STQ_CONTAINER_RE.sub("", text)
     for pat in FORBIDDEN_INTERNAL_PATTERNS:
-        m = pat.search(text)
+        m = pat.search(sanitized)
         assert m is None, f"Forbidden internal leak {m.group(0)!r} found in {where}"
 
 

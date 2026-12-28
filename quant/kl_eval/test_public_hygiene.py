@@ -112,6 +112,18 @@ def _iter_public_repo_files() -> list[Path]:
     return files
 
 
+_EXTERNAL_STQ_CONTAINER_RE = re.compile(
+    r"(?:[A-Za-z0-9._-]+-stq-[A-Za-z0-9._-]*\." + re.escape(_TOK_CODENAME_1) + r"\b"
+    r"|[A-Za-z0-9._-]+-stq-" + re.escape(_TOK_CODENAME_1) + r"\b)",
+    re.IGNORECASE,
+)
+
+
+def _strip_allowed_external_stq_refs(text: str) -> str:
+    """Allow third-party external *-STQ-<ext> repo/file names while keeping all other matches banned."""
+    return _EXTERNAL_STQ_CONTAINER_RE.sub("", text)
+
+
 def test_repo_contains_zero_internal_jargon_leaks() -> None:
     """Fail if any scanned public file, script, submission, receipt, or code/test file leaks restricted terms."""
     violations: list[str] = []
@@ -124,11 +136,21 @@ def test_repo_contains_zero_internal_jargon_leaks() -> None:
             continue
         rel = path.relative_to(REPO_ROOT).as_posix()
         for label, pat in _BANNED_PATTERNS:
-            m = pat.search(text)
+            scan_text = _strip_allowed_external_stq_refs(text) if label == "codename_1" else text
+            m = pat.search(scan_text)
             if m is not None:
-                line_no = text.count("\n", 0, m.start()) + 1
+                line_no = scan_text.count("\n", 0, m.start()) + 1
                 violations.append(f"{rel}:{line_no} matched {label}")
     assert violations == [], "Public hygiene leak(s) detected:\n" + "\n".join(violations)
+
+
+def test_codename_1_scope_still_blocks_internal_usage() -> None:
+    """Verify external *-STQ-* container identifiers are allowed while any other usage remains banned."""
+    codename_pat = dict(_BANNED_PATTERNS)["codename_1"]
+    assert codename_pat.search(_strip_allowed_external_stq_refs(f"florian862-art/Qwen4-35B-A3B-STQ-{_TOK_CODENAME_1.title()}")) is None
+    assert codename_pat.search(_strip_allowed_external_stq_refs(f"Qwen4-35B-A3B-STQ-3.000bpw-16GB.{_TOK_CODENAME_1}")) is None
+    assert codename_pat.search(_strip_allowed_external_stq_refs(f"internal {_TOK_CODENAME_1} release")) is not None
+    assert codename_pat.search(_strip_allowed_external_stq_refs(f"kindling-{_TOK_CODENAME_1}")) is not None
 
 
 def test_render_card_scrub_still_blocks_restricted_terms() -> None:
