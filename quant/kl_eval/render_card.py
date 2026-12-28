@@ -279,6 +279,7 @@ PUBLIC_THIRD_PARTY_FITQ_REPOS: frozenset[str] = frozenset(
         "bobmaster/muse-glimmer-1.5-30b-fitq-3.80bpw-16gb",
         "pora1245/muse-glimmer-1.5-30b-fitq-lightning",
         "morrowmake/deepseek-v4.1-flash-1214-fitq2-2.60bpw",
+        "0xwhitemage/qwen4-35b-a3b-kearuga-fitq2-5.7bpw",
     }
 )
 _HF_OWNER_REPO_RE = re.compile(r"^[a-z0-9_.-]+/[a-z0-9_.-]+$")
