@@ -6710,6 +6710,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
     const CTX_ZERO_ANCHOR = 8192;    /* QuantMark 8192_plus position bucket anchor */
     const CTX_FULL_ANCHOR = 262144;  /* 256K full-credit ceiling (2x min bar; native max of Qwen3.8/Gemma-4) */
     const FID_FLOOR_PCT = 80.0;      /* Site sweet_spot.min_fidelity_pct = 80.0 */
+    const TIER_FALLBACK_MIN_FID_PCT = 75.0; /* Empty-tier fallback floor: show best >=75% fit when a tier has 0 >=80% qualifiers */
     const GROUPED_TIER_TOP_N = 5;
     const MAKER_MIN_SIZE_DIFF_PCT = 0.20;
 
@@ -7062,6 +7063,11 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         b: "Sweet Spot focuses the chart and table on practical quants that meaningfully shrink official base weights (<= 6.0 GPU bpw for BF16/FP8-base models, or <= 90% of official decoder size for native FP4/MXFP4 models) while keeping >= 80% teacher fidelity.",
         h: "Every benchmarked quant stays 1 click away under All and in the API, share cards, and SEO pages."
       },
+      below_sweet_floor: {
+        t: "Below 80% Sweet Spot Floor (Empty-Tier Fallback)",
+        b: "This quant sits just below the 80% Sweet Spot fidelity floor (75-80%). It is shown here because no >= 80% quant for this model fits this hardware tier at 128K context. Its 10-domain QuantMark Score stays 0.0 because the 80% QualityFit floor is unchanged.",
+        h: "Check Fidelity / KL and domain scores before deploying, or move up a hardware tier for >= 80% fidelity."
+      },
       qm_score: {
         t: "QuantMark Score (0-100, Zero-Slider Formula)",
         b: "Composite hardware-tier score = 100 * QualityFit * ContextFit * HostFit among quants that pass the real usable VRAM budget, 128K context minimum, and host-RAM fit gate. QualityFit = clamp((Fidelity - 80) / 20); ContextFit = clamp(log2(MaxCtx / 8K) / log2(256K / 8K)) with hard floor >= 128K; HostFit checks offloaded tables against paired system RAM (1.0 on unified memory).",
@@ -7178,7 +7184,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       }
       return null;
     }
-    function tierEvaluation(arm, tier, customRamGib = null) {
+    function tierEvaluation(arm, tier, customRamGib = null, allowBelowFloorFallback = false, forceSweetCheck = false) {
       const m = memOf(arm);
       const kv = modelKvSpec(arm.family_key);
       const unified = tier.kind === "unified";
@@ -7186,7 +7192,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       const foot = (unified && !nvmeOffload) ? m.total : m.vram;
       const budgetGib = isNum(tier.budgetGib) ? Number(tier.budgetGib) : (isNum(tier.cap) ? Number(tier.cap) : null);
       if (foot === null || budgetGib === null) {
-        return { qualifies: false, reason: "Missing weight size", score: 0, maxCtx: null, freeGib: null, kv128Gib: null, qFit: 0, cFit: 0, hFit: 0, hostUsableGib: null, hostClassGb: null, kvSource: kv.source || "unknown", kvLabel: kv.source_label || "" };
+        return { qualifies: false, isBelowFloorFallback: false, reason: "Missing weight size", score: 0, maxCtx: null, freeGib: null, kv128Gib: null, qFit: 0, cFit: 0, hFit: 0, hostUsableGib: null, hostClassGb: null, kvSource: kv.source || "unknown", kvLabel: kv.source_label || "" };
       }
       const freeGib = budgetGib - foot;
       let maxCtx = null;
@@ -7216,6 +7222,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       }
       const sl = primarySlice(arm);
       const fid = sl ? qualityFidVal(sl) : null;
+      const rawFid = (sl && isNum(sl.fidelity_pct)) ? Number(sl.fidelity_pct) : null;
       const qFit = fid !== null ? Math.max(0, Math.min(1, (fid - FID_FLOOR_PCT) / (100.0 - FID_FLOOR_PCT))) : 0;
       let ctxOk = false;
       let cFit = 0;
@@ -7233,9 +7240,21 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         ctxOk = freeGib > 0;
         cFit = ctxOk ? 1.0 : 0.0;
       }
+      const effectiveScope = forceSweetCheck ? "sweet" : state.scopeMode;
       const fidOk = fid !== null && fid >= FID_FLOOR_PCT - 1e-9;
+      const rawFidOk = rawFid !== null && rawFid >= FID_FLOOR_PCT - 1e-9;
       const hostOk = hFit > 1e-6;
-      const qualifies = freeGib > 0 && ctxOk && hostOk && (state.scopeMode === "all" ? (fid !== null) : fidOk);
+      const fitsBudgetAndCtx = freeGib > 0 && ctxOk && hostOk;
+      const isBelowFloorFallback = Boolean(
+        allowBelowFloorFallback
+        && effectiveScope === "sweet"
+        && fitsBudgetAndCtx
+        && !rawFidOk
+        && rawFid !== null
+        && rawFid >= TIER_FALLBACK_MIN_FID_PCT - 1e-9
+        && passesSweetSizeCap(arm)
+      );
+      const qualifies = fitsBudgetAndCtx && (effectiveScope === "all" ? (fid !== null) : (fidOk || isBelowFloorFallback));
       const score = (ctxOk && hostOk && qFit > 0) ? (100.0 * qFit * cFit * hFit) : 0.0;
       let reason = "";
       if (freeGib <= 0) reason = `Weights exceed usable ${budgetGib.toFixed(1)} GiB budget by ${Math.abs(freeGib).toFixed(2)} GiB`;
@@ -7243,7 +7262,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       else if (!hostOk) reason = `Needs ${m.ram.toFixed(1)} GiB host RAM (exceeds ${hostClassGb} GB system profile)`;
       else if (!fidOk) reason = `Fidelity ${fid !== null ? fid.toFixed(1) : "?"}% is below 80% floor`;
       return {
-        qualifies, reason, score, maxCtx, freeGib, kv128Gib, qFit, cFit, hFit,
+        qualifies, isBelowFloorFallback, reason, score, maxCtx, freeGib, kv128Gib, qFit, cFit, hFit,
         hostUsableGib, hostClassGb, kvSource: kv.source || "unknown", kvLabel: kv.source_label || "",
       };
     }
@@ -7269,12 +7288,17 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       }
       return out;
     }
-    function activeTiersForModel(familyKey, poolArms) {
+    function activeTiersForModel(familyKey, poolArms, fallbackPool = []) {
       const discrete = HW_PRESETS.filter(p => p.kind === "gpu");
       const unified = HW_PRESETS.filter(p => p.kind === "unified");
-      const maxArmVram = poolArms.reduce((mx, a) => Math.max(mx, memOf(a).vram ?? 0), 0);
-      const maxArmUni = poolArms.reduce((mx, a) => Math.max(mx, runtimeFootprintGib(a, true) ?? 0), 0);
-      const minArmUni = poolArms.reduce((mn, a) => Math.min(mn, runtimeFootprintGib(a, true) ?? 9999), 9999);
+      const eligibleFallback = fallbackPool.filter(isEligibleNearFloorFallbackArm);
+      const unfilteredFamilySweet = familyArms(familyKey).filter(
+        a => inSweetSpot(a, modelMetaByKey(familyKey)) || a.is_official_base === true
+      );
+      const allPool = eligibleFallback.length ? [...poolArms, ...eligibleFallback] : poolArms;
+      const maxArmVram = allPool.reduce((mx, a) => Math.max(mx, memOf(a).vram ?? 0), 0);
+      const maxArmUni = allPool.reduce((mx, a) => Math.max(mx, runtimeFootprintGib(a, true) ?? 0), 0);
+      const minArmUni = allPool.reduce((mn, a) => Math.min(mn, runtimeFootprintGib(a, true) ?? 9999), 9999);
       const ladder = [];
       /* Standard single-machine discrete tiers up to 96 GB, plus 192 GB if model needs >96 GB */
       for (const p of discrete) {
@@ -7298,8 +7322,21 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       const evaluated = ladder.map(tier => {
         const items = [];
         for (const a of poolArms) {
-          const ev = tierEvaluation(a, tier, state.customRam);
+          const ev = tierEvaluation(a, tier, state.customRam, false);
           if (ev.qualifies) items.push({ arm: a, ev });
+        }
+        let isBelowFloorTier = false;
+        if (items.length === 0 && state.scopeMode === "sweet" && eligibleFallback.length > 0) {
+          const familyHasSweetOnTier = unfilteredFamilySweet.some(
+            a => tierEvaluation(a, tier, state.customRam, false, true).qualifies
+          );
+          if (!familyHasSweetOnTier) {
+            for (const a of eligibleFallback) {
+              const ev = tierEvaluation(a, tier, state.customRam, true);
+              if (ev.qualifies && ev.isBelowFloorFallback) items.push({ arm: a, ev });
+            }
+            if (items.length > 0) isBelowFloorTier = true;
+          }
         }
         items.sort((x, y) => {
           const g = rankGroup(x.arm) - rankGroup(y.arm);
@@ -7312,7 +7349,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
           if (Math.abs(dkl) > 1e-9) return dkl;
           return (memOf(x.arm).total ?? 999) - (memOf(y.arm).total ?? 999);
         });
-        return { tier, items };
+        return { tier, items, isBelowFloorTier };
       });
       /* Smart pruning: drop empty tiers strictly below the one tier immediately preceding the first qualifying tier,
          and drop empty multi-node tiers above the ceiling; keep every tier that adds qualifiers or is DGX Spark 128 GB. */
@@ -7405,7 +7442,11 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
           ? `Why this QuantMark Score? (${isBestFitFallback ? "best fit: " : ""}${tierLabel})`
           : "How QuantMark Score works");
       let summaryTxt = "";
-      if (isQmRanked && rankIdx !== null && totalInGroup && tierLabel && !isBestFitFallback) {
+      if (ev.isBelowFloorFallback && tierLabel) {
+        const rawFid = (s && isNum(s.fidelity_pct)) ? Number(s.fidelity_pct) : fid;
+        const mLbl = modelShortName(arm) || "model";
+        summaryTxt = `Shown on ${tierLabel} because no >= 80% ${mLbl} quant fits this tier at 128K context. 10-domain fidelity is ${rawFid !== null ? rawFid.toFixed(2) + "%" : "-"} (just below the 80% Sweet Spot floor); QualityFit = ${ev.qFit.toFixed(3)} and QuantMark Score is ${ev.score.toFixed(1)} / 100.`;
+      } else if (isQmRanked && rankIdx !== null && totalInGroup && tierLabel && !isBestFitFallback) {
         summaryTxt = `Ranked #${rankIdx + 1} of ${totalInGroup} qualifying quants on ${tierLabel} by QuantMark Score (${ev.score.toFixed(1)} / 100), balancing fidelity, context headroom (>= 128K min), and host RAM fit.`;
       } else if (!isQmRanked && rankIdx !== null && totalInGroup && tierLabel && !isBestFitFallback) {
         summaryTxt = `Ranked #${rankIdx + 1} of ${totalInGroup} qualifying quants on ${tierLabel} by Pure KL (${fid !== null ? fid.toFixed(2) + "%" : "-"} fidelity, ${kl !== null ? kl.toFixed(5) : "-"} KL). Its QuantMark Score on this tier is ${ev.score.toFixed(1)} / 100.`;
@@ -7565,12 +7606,8 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         rule_text: "<= 6.0 GPU bpw and >= 80% fidelity (hides near-base Q6/Q8/FP8 and broken ultra-low-bit quants)",
       };
     }
-    function inSweetSpot(arm, meta) {
+    function passesSweetSizeCap(arm, meta) {
       const spec = modelSweetSpotSpec(meta || modelMetaByKey(arm && arm.family_key));
-      const sl = primarySlice(arm);
-      if (isNum(spec.min_fidelity_pct) && sl && isNum(sl.fidelity_pct)) {
-        if (Number(sl.fidelity_pct) < Number(spec.min_fidelity_pct) - 1e-9) return false;
-      }
       if (spec.mode === "ratio_of_base" && isNum(spec.max_gpu_vram_gib)) {
         const v = memOf(arm).vram;
         if (v !== null) return v <= Number(spec.max_gpu_vram_gib) + 1e-9;
@@ -7581,9 +7618,26 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       }
       return true;
     }
+    function isEligibleNearFloorFallbackArm(arm) {
+      if (!arm || arm.is_official_base === true) return false;
+      const meta = modelMetaByKey(arm.family_key);
+      if (inSweetSpot(arm, meta) || !passesSweetSizeCap(arm, meta)) return false;
+      const sl = primarySlice(arm);
+      const rawFid = (sl && isNum(sl.fidelity_pct)) ? Number(sl.fidelity_pct) : null;
+      return rawFid !== null && rawFid >= TIER_FALLBACK_MIN_FID_PCT - 1e-9 && rawFid < FID_FLOOR_PCT - 1e-9;
+    }
+    function inSweetSpot(arm, meta) {
+      const spec = modelSweetSpotSpec(meta || modelMetaByKey(arm && arm.family_key));
+      const sl = primarySlice(arm);
+      if (isNum(spec.min_fidelity_pct) && sl && isNum(sl.fidelity_pct)) {
+        if (Number(sl.fidelity_pct) < Number(spec.min_fidelity_pct) - 1e-9) return false;
+      }
+      return passesSweetSizeCap(arm, meta);
+    }
     function modelScopeCounts() {
       const arms = activePoolArms();
-      const sweet = arms.filter(a => inSweetSpot(a, modelMetaByKey(a.family_key))).length;
+      const hwFb = isHardwareMode() ? hardwareFallbackSlugsForRig(rigSpec(), true) : null;
+      const sweet = arms.filter(a => inSweetSpot(a, modelMetaByKey(a.family_key)) || (hwFb && hwFb.has(a.slug))).length;
       return { sweet, all: arms.length };
     }
     function renderScopeBar() {
@@ -8105,6 +8159,12 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       }
       return "";
     }
+    function belowFloorBadgeHtml(arm, ev) {
+      if (ev && ev.isBelowFloorFallback) {
+        return ` <span class="warn-badge" data-tip="below_sweet_floor" tabindex="0">&lt;80%</span>`;
+      }
+      return "";
+    }
     function actQuantBadgeHtml(arm) {
       const aq = String(arm.activation_quant || "");
       if (/^w4a[48]/i.test(aq)) {
@@ -8306,7 +8366,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       return Math.max(0, Number(rig.budgetGib) - used);
     }
     // false = does not fit; "vram" = fits in GPU VRAM (>=128K); "off" = VRAM fits + host RAM fits; "uni" = fits unified pool (>=128K)
-    function rigFit(a, rig) {
+    function rigFit(a, rig, allowBelowFloorFallback = false) {
       if (!rig) return null;
       const m = memOf(a);
       const nvme = isNvmeStreamedOffload(a);
@@ -8314,19 +8374,44 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         if (!rig.unified && rig.ram !== null && !nvme && m.ram > rig.ram + 1e-9) return false;
         return (m.ram > 0 && !nvme) ? "off" : "vram";
       }
-      const ev = tierEvaluation(a, rig, rig.ram);
+      const ev = tierEvaluation(a, rig, rig.ram, allowBelowFloorFallback);
       if (!ev.qualifies) return false;
       if (rig.unified) return "uni";
       return (m.ram > 0 && !nvme) ? "off" : "vram";
     }
-    function fitPillHtml(a) {
+    let _hwFbCacheKey = "";
+    let _hwFbCacheSet = null;
+    function hardwareFallbackSlugsForRig(rig, ignoreScopeMode = false) {
+      if (!RAW || !rig || rig.budgetGib === null) return new Set();
+      if (!ignoreScopeMode && state.scopeMode !== "sweet") return new Set();
+      const arms = RAW.arms || [];
+      const key = `${rig.slug}|${rig.budgetGib}|${rig.ram}|${rig.unified}|${state.qualityMode}|${ignoreScopeMode ? "any" : state.scopeMode}|${arms.length}`;
+      if (_hwFbCacheKey === key && _hwFbCacheSet) return _hwFbCacheSet;
+      const out = new Set();
+      const famsWithSweet = new Set();
+      for (const a of arms) {
+        if (!(inSweetSpot(a, modelMetaByKey(a.family_key)) || a.is_official_base === true)) continue;
+        if (tierEvaluation(a, rig, rig.ram, false, true).qualifies) famsWithSweet.add(a.family_key);
+      }
+      for (const a of arms) {
+        if (famsWithSweet.has(a.family_key) || !isEligibleNearFloorFallbackArm(a)) continue;
+        const ev = tierEvaluation(a, rig, rig.ram, true, true);
+        if (ev.qualifies && ev.isBelowFloorFallback) out.add(a.slug);
+      }
+      _hwFbCacheKey = key;
+      _hwFbCacheSet = out;
+      return out;
+    }
+    function fitPillHtml(a, precomputedFbSlugs = null) {
       const rig = rigSpec();
       if (!rig) return "";
-      const f = rigFit(a, rig);
+      const fbSet = precomputedFbSlugs || (isHardwareMode() ? hardwareFallbackSlugsForRig(rig) : null);
+      const allowFb = Boolean(fbSet && fbSet.has(a.slug));
+      const f = rigFit(a, rig, allowFb);
       if (!f) return "";
       const m = memOf(a);
       const nvme = isNvmeStreamedOffload(a);
-      const ev = rig.budgetGib !== null ? tierEvaluation(a, rig, rig.ram) : null;
+      const ev = rig.budgetGib !== null ? tierEvaluation(a, rig, rig.ram, allowFb) : null;
       const ctxPart = ev && ev.maxCtx !== null ? ` · ${fmtCtxTokens(ev.maxCtx)} ctx` : "";
       const kvLeft = kvHeadroomGib(a, rig);
       const kvTxt = kvLeft !== null ? ` · ${kvLeft.toFixed(1)} GiB KV left` : "";
@@ -8347,7 +8432,8 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       if (!RAW) return [];
       const rig = rigSpec();
       if (!rig) return [...(RAW.arms || [])];
-      return (RAW.arms || []).filter(a => rigFit(a, rig) !== false);
+      const fbSlugs = hardwareFallbackSlugsForRig(rig);
+      return (RAW.arms || []).filter(a => rigFit(a, rig) !== false || fbSlugs.has(a.slug));
     }
     function activePoolArms() {
       if (!isHardwareMode()) return modelArms();
@@ -8365,12 +8451,14 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       const rig = rigSpec();
       const pool = activePoolArms();
       const allowBase = Boolean(includeBaseInSweet || isHardwareMode());
+      const hwFbSlugs = (isHardwareMode() && rig) ? hardwareFallbackSlugsForRig(rig) : null;
       const rows = pool.filter(a => {
-        if (!ignoreScope && state.scopeMode === "sweet" && !inSweetSpot(a, modelMetaByKey(a.family_key)) && !(allowBase && a.is_official_base === true)) return false;
+        const isHwFb = Boolean(hwFbSlugs && hwFbSlugs.has(a.slug));
+        if (!ignoreScope && state.scopeMode === "sweet" && !isHwFb && !inSweetSpot(a, modelMetaByKey(a.family_key)) && !(allowBase && a.is_official_base === true)) return false;
         if (state.format !== "ALL" && a.format_label !== state.format) return false;
         if (!ignoreMakers && state.makers && !state.makers.has(a.provider)) return false;
         if (state.tier !== "ALL" && a.trust_tier !== state.tier) return false;
-        if (rig && rigFit(a, rig) === false) return false;
+        if (rig && !isHwFb && rigFit(a, rig) === false) return false;
         if (q) {
           const hay = `${a.display_label} ${a.arm} ${a.provider} ${a.format_label} ${a.family_display || ""} ${a.family_short || ""} ${a.family_key || ""} ${a.hf_repo || ""}`.toLowerCase();
           if (!hay.includes(q)) return false;
@@ -8672,8 +8760,9 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       const rig = rigSpec();
       if (!rig) { sumEl.innerHTML = ""; if (stripWrap) stripWrap.hidden = true; return; }
       const allFit = hardwareAllFittingArms();
+      const hwFbSlugs = hardwareFallbackSlugsForRig(rig);
       const scopedFit = state.scopeMode === "sweet"
-        ? allFit.filter(a => inSweetSpot(a, modelMetaByKey(a.family_key)) || a.is_official_base === true)
+        ? allFit.filter(a => inSweetSpot(a, modelMetaByKey(a.family_key)) || a.is_official_base === true || hwFbSlugs.has(a.slug))
         : allFit;
       const activeModelsTotal = (RAW.models || []).filter(m => m.arms_count > 0).length;
       const byModelAll = new Map();
@@ -8932,7 +9021,8 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       const rig = rigSpec();
       if (!rig) { sum.innerHTML = ""; return; }
       const arms = hwOn ? (RAW ? RAW.arms || [] : []) : modelArms();
-      const fits = arms.map(a => rigFit(a, rig));
+      const rigFb = hwOn ? hardwareFallbackSlugsForRig(rig) : null;
+      const fits = arms.map(a => rigFit(a, rig, Boolean(rigFb && rigFb.has(a.slug))));
       const nV = fits.filter(f => f === "vram").length, nO = fits.filter(f => f === "off").length;
       const nU = fits.filter(f => f === "uni").length, nNo = fits.filter(f => f === false).length;
       sum.innerHTML = rig.unified
@@ -9272,7 +9362,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       }
       el.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
     }
-    function renderGroupedTable(rows, allModelCount) {
+    function renderGroupedTable(rows, allModelCount, fallbackRows = []) {
       const groupedEl = document.getElementById("hw-grouped-shell");
       const flatScroll = document.getElementById("flat-table-scroll");
       const mCards = document.getElementById("mobile-cards");
@@ -9284,7 +9374,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       const fk = state.model;
       const kv = modelKvSpec(fk);
       const kv128 = kv128GibForFamily(fk);
-      const tiers = activeTiersForModel(fk, rows);
+      const tiers = activeTiersForModel(fk, rows, fallbackRows);
       const isQm = state.rankMode === "qmscore";
       const scoreColLabel = isQm ? "QuantMark Score" : "Fidelity / KL";
       const scoreColSub = isQm ? "Quality x Ctx x Host" : "128K+ qualifiers";
@@ -9314,7 +9404,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
           <span class="tier-gate-note" data-tip="max_ctx"><strong>${isQm ? "QuantMark Score" : "Pure KL"}</strong> · ${esc(kvNoteTxt)}</span>
         </div>`;
 
-      const sectionsHtml = tiers.map(({ tier, items, redundantOf }) => {
+      const sectionsHtml = tiers.map(({ tier, items, redundantOf, isBelowFloorTier }) => {
         const overrideOpen = state.tierOpenOverrides.get(tier.slug);
         const isCollapsed = overrideOpen !== undefined ? !overrideOpen : Boolean(redundantOf);
         const expandedAll = state.tierExpanded.has(tier.slug);
@@ -9331,8 +9421,13 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
           ? `Usable <strong>${tier.budgetGib.toFixed(1)} GiB</strong> · Max <strong>&le; ${maxW128.toFixed(1)} GiB</strong> weights @ 128K · ${esc(ramInfo)}`
           : `Usable <strong>${tier.budgetGib.toFixed(1)} GiB</strong> · ${esc(ramInfo)}`;
         const topItem = items[0] || null;
+        const topMetricTxt = topItem
+          ? (topItem.ev.isBelowFloorFallback
+            ? `${fmtFid(primarySlice(topItem.arm)?.fidelity_pct)} (<80%)`
+            : (isQm ? `QM ${topItem.ev.score.toFixed(1)}` : fmtFid(primarySlice(topItem.arm)?.fidelity_pct)))
+          : "";
         const topPickHtml = topItem
-          ? `<span class="hw-group-pick">#1 ${esc(paretoShortLabel(topItem.arm, 22))} · ${isQm ? `QM ${topItem.ev.score.toFixed(1)}` : fmtFid(primarySlice(topItem.arm)?.fidelity_pct)}${topItem.ev.maxCtx !== null ? ` · ${fmtCtxTokens(topItem.ev.maxCtx)}` : ""}</span>`
+          ? `<span class="hw-group-pick">#1 ${esc(paretoShortLabel(topItem.arm, 22))} · ${topMetricTxt}${topItem.ev.maxCtx !== null ? ` · ${fmtCtxTokens(topItem.ev.maxCtx)}` : ""}</span>`
           : "";
 
         let rightBtns = "";
@@ -9410,7 +9505,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
                     <div class="q-cell">
                       <span class="rank-num">${idx + 1}</span>
                       <div class="q-text">
-                        <div class="q-name">${esc(a.display_label || a.arm)}${baseBadgeHtml(a)}${frontierBadgeHtml(a)}${scoringModeBadgeHtml(a)}</div>
+                        <div class="q-name">${esc(a.display_label || a.arm)}${baseBadgeHtml(a)}${belowFloorBadgeHtml(a, ev)}${frontierBadgeHtml(a)}${scoringModeBadgeHtml(a)}</div>
                         <div class="q-meta">
                           <span>${esc(a.provider)}</span>
                           <span class="${fmtBadgeClass(a.format_label)}" data-tip="${fmtTipKey(a.format_label)}">${esc(a.format_label)}</span>
@@ -9468,7 +9563,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
                       </label>
                       <span class="m-rank">${idx + 1}</span>
                       <div class="m-title-wrap">
-                        <div class="m-title">${esc(a.display_label || a.arm)}${baseBadgeHtml(a)}${frontierBadgeHtml(a)}</div>
+                        <div class="m-title">${esc(a.display_label || a.arm)}${baseBadgeHtml(a)}${belowFloorBadgeHtml(a, ev)}${frontierBadgeHtml(a)}</div>
                         <div class="m-meta">
                           <span>${esc(a.provider)}</span>
                           <span class="${fmtBadgeClass(a.format_label)}">${esc(a.format_label)}</span>
@@ -9531,7 +9626,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
             <div class="hw-group-head${isCollapsed ? " is-collapsed" : ""}" ${isCollapsed ? `data-tier-toggle="${esc(tier.slug)}" role="button" tabindex="0"` : ""}>
               <div class="hw-group-head-l">
                 <span class="hw-group-badge"><span class="tier-jump-dot"></span>${esc(tier.label)}</span>
-                <span class="hw-group-meta">${capInfo} · <strong>${items.length}</strong> qualify${collapsedNote}</span>
+                <span class="hw-group-meta">${capInfo} · <strong>${items.length}</strong> ${isBelowFloorTier ? 'fits (<80% Sweet Spot)' : 'qualify'}${collapsedNote}</span>
               </div>
               <div class="hw-group-head-r">
                 ${topPickHtml}
@@ -9613,13 +9708,20 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       syncPinUi();
       syncRigUi();
       const scCounts = modelScopeCounts();
-      const groupedInScope = activePoolArms().filter(a => inSweetSpot(a, modelMetaByKey(a.family_key)) || a.is_official_base === true).length;
+      const shownFbSlugs = new Set();
+      tiers.forEach(t => {
+        if (t.isBelowFloorTier) t.items.forEach(it => shownFbSlugs.add(it.arm.slug));
+      });
+      const groupedInScope = activePoolArms().filter(
+        a => inSweetSpot(a, modelMetaByKey(a.family_key)) || a.is_official_base === true || shownFbSlugs.has(a.slug)
+      ).length;
+      const matchedCount = rows.length + shownFbSlugs.size;
       const hiddenOutside = Math.max(0, scCounts.all - groupedInScope);
       const scopeFootNote = (state.scopeMode === "sweet" && hiddenOutside > 0)
         ? ` in Sweet Spot (${hiddenOutside} outside hidden)`
         : "";
       foot.innerHTML = `
-        <span>Grouped into ${tiers.length} hardware tier${tiers.length === 1 ? "" : "s"} (${rows.length} matching ${rows.length === 1 ? "entry" : "entries"}${esc(scopeFootNote)}) · Ranked by <strong>${isQm ? "QuantMark Score" : "Pure KL"}</strong> with real usable VRAM &amp; 128K minimum context.</span>
+        <span>Grouped into ${tiers.length} hardware tier${tiers.length === 1 ? "" : "s"} (${matchedCount} matching ${matchedCount === 1 ? "entry" : "entries"}${esc(scopeFootNote)}) · Ranked by <strong>${isQm ? "QuantMark Score" : "Pure KL"}</strong> with real usable VRAM &amp; 128K minimum context.</span>
         <div><button class="btn" type="button" id="switch-flat-btn">Switch to All Quants</button></div>`;
       const sf = document.getElementById("switch-flat-btn");
       if (sf) sf.addEventListener("click", () => setLayoutMode("flat"));
@@ -9643,8 +9745,11 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
 
       if (useGroupedHardwareLayout()) {
         const groupedRows = filteredArms(false, false, true);
-        if (groupedRows.length > 0) {
-          renderGroupedTable(groupedRows, allModelCount);
+        const fallbackRows = state.scopeMode === "sweet"
+          ? filteredArms(true, false, true).filter(isEligibleNearFloorFallbackArm)
+          : [];
+        if (groupedRows.length > 0 || (fallbackRows.length > 0 && activeTiersForModel(state.model, groupedRows, fallbackRows).some(t => t.items.length > 0))) {
+          renderGroupedTable(groupedRows, allModelCount, fallbackRows);
           return;
         }
       }
@@ -9705,11 +9810,13 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
       }
       const maxCvar = Math.max(0, ...rows.map(a => metricVal(a, "cvar") ?? 0));
       const flatWhyTemplates = [];
+      const flatHwFbSlugs = (hwOn && showCtxCol) ? hardwareFallbackSlugsForRig(rigNow) : null;
       body.innerHTML = visible.map((a, idx) => {
         const s = primarySlice(a);
         const t = tiers[idx];
         const ri = runInfo[idx];
-        const ev = showCtxCol ? tierEvaluation(a, rigNow, rigNow.ram) : null;
+        const allowFb = Boolean(flatHwFbSlugs && flatHwFbSlugs.has(a.slug));
+        const ev = showCtxCol ? tierEvaluation(a, rigNow, rigNow.ram, allowFb) : null;
         const { size, bpw, memSub, memTip } = sizeStrings(a);
         const scCls = s ? fmtScoreClass(s.macro_all_kl) : "";
         const topCls = idx === 0 ? "top-1" : (idx === 1 ? "top-2" : (idx === 2 ? "top-3" : ""));
@@ -9791,7 +9898,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
               <div class="q-cell">
                 <span class="rank-num">${idx + 1}</span>
                 <div class="q-text">
-                  <div class="q-name">${esc(a.display_label || a.arm)}${baseBadgeHtml(a)}${frontierBadgeHtml(a)}${scoringModeBadgeHtml(a)}</div>
+                  <div class="q-name">${esc(a.display_label || a.arm)}${baseBadgeHtml(a)}${belowFloorBadgeHtml(a, ev)}${frontierBadgeHtml(a)}${scoringModeBadgeHtml(a)}</div>
                   <div class="q-meta">
                     ${modelBadgeHtml(a)}
                     <span>${esc(a.provider)}</span>
@@ -9806,7 +9913,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
               ${memSub ? `<div class="mem-sub">${esc(memSub)}</div>` : `<div class="host-need-none">0 GiB host RAM</div>`}
               <div class="size-sub">${esc(bpw)}</div>
               ${footprintScopeBadgeHtml(a)}
-              ${fitPillHtml(a)}
+              ${fitPillHtml(a, flatHwFbSlugs)}
             </td>
             ${showCtxCol ? `<td class="right">${ctxCellHtml(ev)}</td>` : ""}
             <td class="right">${qmCellFlatHtml}</td>
@@ -9839,7 +9946,8 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         const s = primarySlice(a);
         const t = tiers[idx];
         const ri = runInfo[idx];
-        const ev = showCtxCol ? tierEvaluation(a, rigNow, rigNow.ram) : null;
+        const allowFb = Boolean(flatHwFbSlugs && flatHwFbSlugs.has(a.slug));
+        const ev = showCtxCol ? tierEvaluation(a, rigNow, rigNow.ram, allowFb) : null;
         const { size, bpwShort, memSubShort, memTip } = sizeStrings(a);
         const scCls = s ? fmtScoreClass(s.macro_all_kl) : "";
         const topCls = idx === 0 ? "top-1" : (idx === 1 ? "top-2" : (idx === 2 ? "top-3" : ""));
@@ -9906,13 +10014,13 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
                 </label>
                 <span class="m-rank">${idx + 1}</span>
                 <div class="m-title-wrap">
-                  <div class="m-title">${esc(a.display_label || a.arm)}${baseBadgeHtml(a)}${frontierBadgeHtml(a)}${scoringModeBadgeHtml(a)}</div>
+                  <div class="m-title">${esc(a.display_label || a.arm)}${baseBadgeHtml(a)}${belowFloorBadgeHtml(a, ev)}${frontierBadgeHtml(a)}${scoringModeBadgeHtml(a)}</div>
                   <div class="m-meta">
                     ${modelBadgeHtml(a)}
                     <span>${esc(a.provider)}</span>
                     <span class="${fmtBadgeClass(a.format_label)}" data-tip="${fmtTipKey(a.format_label)}">${esc(a.format_label)}</span>
                     ${actQuantBadgeHtml(a)}${qatBadgeHtml(a)}${tierHtml(a)}${pinBadgeHtml(a)}
-                    ${footprintScopeBadgeHtml(a)}${fitPillHtml(a)}
+                    ${footprintScopeBadgeHtml(a)}${fitPillHtml(a, flatHwFbSlugs)}
                   </div>
                 </div>
               </div>
@@ -10015,7 +10123,7 @@ quantmark validate --check-hf submissions/qwen4/unsloth/ud-q4-k-xl.json</div>
         : "";
       const scCounts = modelScopeCounts();
       const flatInScope = hwOn
-        ? activePoolArms().filter(a => inSweetSpot(a, modelMetaByKey(a.family_key)) || a.is_official_base === true).length
+        ? activePoolArms().filter(a => inSweetSpot(a, modelMetaByKey(a.family_key)) || a.is_official_base === true || Boolean(flatHwFbSlugs && flatHwFbSlugs.has(a.slug))).length
         : scCounts.sweet;
       const hiddenOutsideFlat = Math.max(0, scCounts.all - flatInScope);
       const scopeFootNote = (state.scopeMode === "sweet" && hiddenOutsideFlat > 0)

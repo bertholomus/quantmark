@@ -3129,3 +3129,20 @@ def test_stq_format_validation_detection_and_leaderboard_support() -> None:
     assert rec["url"] == "https://huggingface.co/org/Qwen4-STQ" and rec["cmd"] == ""
     src = Path(bl.__file__).read_text(encoding="utf-8")
     assert "fmt_stq:" in src and 'if (u === "STQ") return "fmt_stq";' in src
+
+
+def test_empty_tier_near_floor_fallback_contract() -> None:
+    """Empty hardware tiers in Sweet Spot mode fall back to >=75% fits with <80% badge without altering FID_FLOOR_PCT=80."""
+    src = Path(bl.__file__).read_text(encoding="utf-8")
+    assert "const FID_FLOOR_PCT = 80.0;" in src
+    assert "const TIER_FALLBACK_MIN_FID_PCT = 75.0;" in src
+    assert "function passesSweetSizeCap(arm, meta)" in src
+    assert "function isEligibleNearFloorFallbackArm(arm)" in src
+    assert "function belowFloorBadgeHtml(arm, ev)" in src
+    assert "function hardwareFallbackSlugsForRig(rig, ignoreScopeMode = false)" in src
+    assert "below_sweet_floor:" in src
+    assert "isBelowFloorFallback" in src
+    assert "isBelowFloorTier" in src
+    html = bl.build_index_html(public=True)
+    assert "\u2014" not in html and "&mdash;" not in html.lower()
+
