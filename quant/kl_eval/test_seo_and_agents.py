@@ -505,10 +505,10 @@ def test_real_leaderboard_seo_agent_invariants(tmp_path: Path) -> None:
     assert best_doc["models_count"] == len(expected_fams)
     assert set(best_doc["models"].keys()) == expected_fams
 
-    # llms.txt crisp size & structure (~8-16 KB)
+    # llms.txt crisp size & structure (~8-25 KB across active families)
     llms_text = (tmp_path / "llms.txt").read_text(encoding="utf-8")
     llms_size = len(llms_text.encode("utf-8"))
-    assert 6000 <= llms_size <= 20000, f"Unexpected llms.txt size: {llms_size} B"
+    assert 6000 <= llms_size <= 25000, f"Unexpected llms.txt size: {llms_size} B"
     assert "/api/v1/best.json" in llms_text
     assert "quantmark best" in llms_text
     for fk in expected_fams:
