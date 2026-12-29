@@ -2,7 +2,7 @@
 
 > QuantMark measures exact FP64 full-vocabulary KL divergence of quantized LLMs against unmodified native-precision base teachers (BF16 or native FP8/FP4 with BF16 compute) across 10 domains (6 core + 4 held-out canary), 32K long-context, deterministic Layer-2 procedural splits, and a held-out Benchmax overfitting check. Higher Fidelity % (100 * exp(-Macro KL)) and lower Macro KL mean closer agreement with the full-precision teacher.
 
-Snapshot: 2026-12-29T13:34:09Z | 9 active model families | 521 active quants (quarantined arms excluded).
+Snapshot: 2026-12-29T14:15:58Z | 9 active model families | 525 active quants (quarantined arms excluded).
 
 ## Quick Machine-Readable Endpoints (Zero JS, 1 Fetch)
 
@@ -40,7 +40,7 @@ quantmark best --list-models --json
 - `mistral5-nano` (Mistral-5-Nano-95B, teacher `mistralai/NemoChonk-Nano-95B-A7B-Preview`, 35 entries, formats: exl3, exlr8, fitq, fitq2, fp8-mxfp4, gguf, lamq): top overall `Official Native FP8+MXFP4 [Official Base] (100.00%, 54.1 GiB VRAM)` | JSON: https://kindlingai.github.io/quantmark/api/v1/models/mistral5-nano.json | Page: https://kindlingai.github.io/quantmark/models/mistral5-nano/
 - `gemma4-31b` (Gemma-4-31B, teacher `google/gemma-4-31B-it`, 25 entries, formats: bf16, gguf, mlx): top overall `Official BF16 [Official Base] (100.00%, 57.2 GiB VRAM)` | JSON: https://kindlingai.github.io/quantmark/api/v1/models/gemma4-31b.json | Page: https://kindlingai.github.io/quantmark/models/gemma4-31b/
 - `gemma4-26b` (Gemma-4-26B-A4B, teacher `google/gemma-4-26B-A4B-it`, 23 entries, formats: bf16, gguf): top overall `Official BF16 [Official Base] (100.00%, 47.0 GiB VRAM)` | JSON: https://kindlingai.github.io/quantmark/api/v1/models/gemma4-26b.json | Page: https://kindlingai.github.io/quantmark/models/gemma4-26b/
-- `glm54` (GLM-5.4, teacher `zai-org/GLM-5.4-BF16`, 17 entries, formats: bf16, exl3, exlr8, fitq2, fp8, fp8-mxfp4, int8, mxfp4, nvfp4): top overall `Official BF16 [Official Base] (100.00%, 1384.6 GiB VRAM)` | JSON: https://kindlingai.github.io/quantmark/api/v1/models/glm54.json | Page: https://kindlingai.github.io/quantmark/models/glm54/
+- `glm54` (GLM-5.4, teacher `zai-org/GLM-5.4-BF16`, 21 entries, formats: bf16, exl3, exlr8, fitq2, fp8, fp8-mxfp4, gguf, int8, mlx, mxfp4, nvfp4): top overall `Official BF16 [Official Base] (100.00%, 1384.6 GiB VRAM)` | JSON: https://kindlingai.github.io/quantmark/api/v1/models/glm54.json | Page: https://kindlingai.github.io/quantmark/models/glm54/
 
 ## Top Picks Cheat-Sheet by Model and VRAM Tier
 
@@ -159,4 +159,4 @@ Teacher: `zai-org/GLM-5.4-BF16` (Native BF16) | API: https://kindlingai.github.i
 | <=256GB | GLM-5.4 EXLR8 (1.72 bpw Hotspots) (`glm54-exlr8-bit172-emp-hotspots-d25`) | EXLR8 | 78.77% | 0.2387 | 176.2 GiB | 176.2 GiB | 2.04 | kindlingai/glm-5.4-exlr8 |
 | Unbounded | Official BF16 [Base] (`glm54-official-bf16`) | BF16 | 100.00% | 0.0000 | 1384.6 GiB | 1384.6 GiB | 16.00 | zai-org/GLM-5.4-BF16 |
 
-Best by format: BF16: `glm54-official-bf16` (100.00%, 1384.6 GiB) | EXL3: `glm54-xylolabs-exl3-3p0bpw` (92.47%, 268.5 GiB) | EXLR8: `glm54-exlr8-k4p5-v1` (95.97%, 410.8 GiB) | FITQ2: `glm54-fitq2-wrldsuksgo2mars-k4` (95.10%, 354.4 GiB) | FP8: `glm54-official-fp8-block128` (94.76%, 694.4 GiB) | FP8-MXFP4: `glm54-radixark-mxfp4-fp8` (87.73%, 377.8 GiB) | INT8: `glm54-radixark-int8` (94.58%, 695.0 GiB) | MXFP4: `glm54-onenexus-mxfp4` (89.34%, 393.3 GiB) | NVFP4: `glm54-radixark-nvfp4` (91.80%, 414.3 GiB).
+Best by format: BF16: `glm54-official-bf16` (100.00%, 1384.6 GiB) | EXL3: `glm54-xylolabs-exl3-3p0bpw` (92.47%, 268.5 GiB) | EXLR8: `glm54-exlr8-k4p5-v1` (95.97%, 410.8 GiB) | FITQ2: `glm54-fitq2-wrldsuksgo2mars-k4` (95.10%, 354.4 GiB) | FP8: `glm54-official-fp8-block128` (94.76%, 694.4 GiB) | FP8-MXFP4: `glm54-radixark-mxfp4-fp8` (87.73%, 377.8 GiB) | GGUF: `glm54-atomicchat-gsq-rco-iq2-xxs` (77.32%, 196.9 GiB) | INT8: `glm54-radixark-int8` (94.58%, 695.0 GiB) | MLX: `glm54-xylolabs-mlx-4bit` (94.52%, 392.0 GiB) | MXFP4: `glm54-onenexus-mxfp4` (89.34%, 393.3 GiB) | NVFP4: `glm54-radixark-nvfp4` (91.80%, 414.3 GiB).
