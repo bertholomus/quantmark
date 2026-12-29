@@ -282,6 +282,8 @@ PUBLIC_THIRD_PARTY_FITQ_REPOS: frozenset[str] = frozenset(
         "0xwhitemage/qwen4-35b-a3b-kearuga-fitq2-5.7bpw",
         "wrldsuksgo2mars/glm-5.4-fitq2-k3",
         "wrldsuksgo2mars/glm-5.4-fitq2-k4",
+        "wrldsuksgo2mars/glm-5.4-fitq2-3.25bpw",
+        "wrldsuksgo2mars/glm-5.4-fitq2-2bpw",
     }
 )
 _HF_OWNER_REPO_RE = re.compile(r"^[a-z0-9_.-]+/[a-z0-9_.-]+$")
